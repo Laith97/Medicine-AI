@@ -636,6 +636,8 @@ class DashboardController extends Controller
                 ->toArray();
 
             return response()->json($patients);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            throw $e;
         } catch (\Exception $e) {
             Log::error('Patient search error: ' . $e->getMessage(), [
                 'trace' => $e->getTraceAsString(),

@@ -22,8 +22,11 @@ class DoctorController extends Controller
         $this->middleware(function ($request, $next) {
             $user = Auth::user();
 
-            // Allow super admin direct access
+            // Allow super admin direct access only when a hospital context exists
             if ($user->role === 'admin') {
+                if (!$user->hospital) {
+                    abort(403, 'Access denied. Hospital association required.');
+                }
                 return $next($request);
             }
 

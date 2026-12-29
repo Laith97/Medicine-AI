@@ -785,6 +785,8 @@ class ClaimController extends Controller
      */
     public function getFailedSubmissions(Request $request)
     {
+        abort_unless(Auth::user()->hospital_id, 403, 'Access denied. Hospital association required.');
+
         try {
             $filters = $request->only(['provider', 'date_from', 'date_to']);
             $failedSubmissions = $this->claimSubmissionService->getFailedSubmissions(
@@ -884,6 +886,8 @@ class ClaimController extends Controller
      */
     public function generateComplianceReport(Request $request)
     {
+        abort_unless(Auth::user()->hospital_id, 403, 'Access denied. Hospital association required.');
+
         $request->validate([
             'start_date' => 'nullable|date',
             'end_date' => 'nullable|date|after_or_equal:start_date'
@@ -1103,6 +1107,8 @@ class ClaimController extends Controller
      */
     public function generateViolationReport(Request $request)
     {
+        abort_unless(Auth::user()->hospital_id, 403, 'Access denied. Hospital association required.');
+
         $request->validate([
             'start_date' => 'nullable|date',
             'end_date' => 'nullable|date|after_or_equal:start_date'
@@ -1158,6 +1164,8 @@ class ClaimController extends Controller
      */
     public function exportAuditTrail(Request $request)
     {
+        abort_unless(Auth::user()->hospital_id, 403, 'Access denied. Hospital association required.');
+
         $request->validate([
             'start_date' => 'nullable|date',
             'end_date' => 'nullable|date|after_or_equal:start_date',

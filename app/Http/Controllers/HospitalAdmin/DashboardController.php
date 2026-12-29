@@ -13,20 +13,18 @@ class DashboardController extends Controller
         $this->middleware(function ($request, $next) {
             $user = Auth::user();
             
-            // Allow access if admin is impersonating
-            if (session()->has('impersonating_admin_id')) {
+            // Allow impersonating admin or super admin only when a hospital context exists
+            if (session()->has('impersonating_admin_id') || $user->role === 'admin') {
+                if (!$user->hospital) {
+                    abort(403, 'Access denied. Hospital association required.');
+                }
                 return $next($request);
             }
-            
-            // Allow super admin direct access
-            if ($user->role === 'admin') {
-                return $next($request);
-            }
-            
+
             if (!$user->isHospitalAdmin()) {
                 abort(403, 'Access denied. Hospital admin role required.');
             }
-            
+
             if (!$user->hospital) {
                 abort(403, 'Access denied. Hospital association required.');
             }

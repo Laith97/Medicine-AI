@@ -129,7 +129,7 @@ class MetricsService
             $metrics[] = "database_query_duration_seconds_count 0";
             $metrics[] = "database_query_duration_seconds_sum 0";
 
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             $metrics[] = "# Database metrics collection failed";
         }
 
@@ -166,7 +166,7 @@ class MetricsService
                 $hitRatio = 0;
                 $metrics[] = "cache_hit_ratio $hitRatio";
             }
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             $metrics[] = "# Cache metrics collection failed";
         }
 
@@ -229,7 +229,7 @@ class MetricsService
             $metrics[] = "# TYPE streaming_connection_errors_total counter";
             $metrics[] = "streaming_connection_errors_total " . 0;
 
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             $metrics[] = "# Streaming metrics collection failed";
         }
 
@@ -307,7 +307,7 @@ class MetricsService
             $metrics[] = "# TYPE waitlist_system_health_score gauge";
             $metrics[] = "waitlist_system_health_score $indicators[system_health_score]";
 
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             $metrics[] = "# Waitlist metrics collection failed: " . $e->getMessage();
         }
 
@@ -356,7 +356,7 @@ class MetricsService
                 'message' => $migrationsPending ? 'Database connected but no migrations found' : 'Database connection healthy',
                 'timestamp' => now()->toISOString(),
             ];
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             return [
                 'status' => 'unhealthy',
                 'message' => 'Database connection failed: ' . $e->getMessage(),
@@ -384,7 +384,7 @@ class MetricsService
                     'timestamp' => now()->toISOString(),
                 ];
             }
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             return [
                 'status' => 'unhealthy',
                 'message' => 'Cache system failed: ' . $e->getMessage(),
@@ -413,7 +413,7 @@ class MetricsService
                     'timestamp' => now()->toISOString(),
                 ];
             }
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             return [
                 'status' => 'unhealthy',
                 'message' => 'Analytics system failed: ' . $e->getMessage(),
@@ -432,7 +432,7 @@ class MetricsService
                 'message' => 'Streaming system ' . $health['status'],
                 'timestamp' => now()->toISOString(),
             ];
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             return [
                 'status' => 'unhealthy',
                 'message' => 'Streaming system failed: ' . $e->getMessage(),
@@ -486,7 +486,7 @@ class MetricsService
                 'message' => 'Waitlist system healthy - ' . $metrics['waitlist_backlog']['total_active_waitlists'] . ' active waitlists',
                 'timestamp' => now()->toISOString(),
             ];
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             return [
                 'status' => 'unhealthy',
                 'message' => 'Waitlist system failed: ' . $e->getMessage(),
@@ -528,7 +528,7 @@ class MetricsService
                 'message' => 'Redis connection healthy',
                 'timestamp' => now()->toISOString(),
             ];
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             return [
                 'status' => 'unhealthy',
                 'message' => 'Redis connection failed: ' . $e->getMessage(),
@@ -562,7 +562,7 @@ class MetricsService
                 'message' => 'Queue system healthy',
                 'timestamp' => now()->toISOString(),
             ];
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             return [
                 'status' => 'unhealthy',
                 'message' => 'Queue health check failed: ' . $e->getMessage(),
@@ -600,7 +600,7 @@ class MetricsService
                 'message' => 'Storage system healthy',
                 'timestamp' => now()->toISOString(),
             ];
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             return [
                 'status' => 'unhealthy',
                 'message' => 'Storage health check failed: ' . $e->getMessage(),
@@ -662,7 +662,7 @@ class MetricsService
                 'message' => 'System resources healthy',
                 'timestamp' => now()->toISOString(),
             ];
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             return [
                 'status' => 'unhealthy',
                 'message' => 'System resources check failed: ' . $e->getMessage(),
@@ -716,7 +716,7 @@ class MetricsService
                     '15min' => round($load[2], 2),
                 ] : null;
             }
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             // Ignore errors
         }
 
@@ -741,7 +741,7 @@ class MetricsService
                 'message' => 'OpenAI service configured',
                 'timestamp' => now()->toISOString(),
             ];
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             return [
                 'status' => 'unhealthy',
                 'message' => 'OpenAI health check failed: ' . $e->getMessage(),
@@ -767,7 +767,7 @@ class MetricsService
                 'message' => 'Email service configured',
                 'timestamp' => now()->toISOString(),
             ];
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             return [
                 'status' => 'unhealthy',
                 'message' => 'Email health check failed: ' . $e->getMessage(),
@@ -793,7 +793,7 @@ class MetricsService
                 'message' => 'SMS service configured',
                 'timestamp' => now()->toISOString(),
             ];
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             return [
                 'status' => 'unhealthy',
                 'message' => 'SMS health check failed: ' . $e->getMessage(),

@@ -861,7 +861,9 @@ public function destroy(User $user)
         $totalHospitals = \App\Models\Hospital::count();
         $hospitalsWithCustomProvider = \App\Models\Hospital::whereNotNull('sms_provider')->where('sms_provider','!=','')->count();
         $totalDoctorsWithOverrides = \App\Models\Doctor::whereNotNull('sms_provider')->where('sms_provider','!=','')->count();
-        $hospitals = \App\Models\Hospital::with(['doctors.user', 'doctors' => function($q){ $q->with('user'); }])->get()->map(function($hospital){
+        $hospitals = \App\Models\Hospital::with(['doctors' => function ($q) {
+            $q->with(['doctor.specialty', 'setting']);
+        }])->get()->map(function($hospital){
             $doctors = $hospital->doctors; // users with role doctor via hospital_id
             $doctorModels = \App\Models\Doctor::whereIn('user_id', $doctors->pluck('id'))->get()->keyBy('user_id');
             $overrides = $doctors->filter(function($u) use ($doctorModels){

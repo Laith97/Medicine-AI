@@ -332,7 +332,7 @@ class KioskController extends Controller
                 return response()->json([
                     'success' => false,
                     'error' => 'Kiosk configuration is invalid. Please reconfigure your kiosk.'
-                ], 500);
+                ], 422);
             }
 
             // Generate a secure URL with token
@@ -355,6 +355,17 @@ class KioskController extends Controller
                 'expires_in' => '24 hours', // Token validity period
             ]);
 
+        } catch (KioskConfigurationException $e) {
+            return response()->json([
+                'success' => false,
+                'error' => $e->getMessage(),
+                'setup_url' => route('doctor.kiosk.setup'),
+            ], 422);
+        } catch (KioskSecurityException $e) {
+            return response()->json([
+                'success' => false,
+                'error' => $e->getMessage(),
+            ], 429);
         } catch (\Exception $e) {
             Log::error('Failed to generate kiosk access URL', [
                 'user_id' => Auth::id(),
@@ -584,17 +595,31 @@ class KioskController extends Controller
                     ];
                 }
 
-                // Get appointment creation rate with optimized query
+                // Get appointment creation rate from the actual kiosk tables
+                $sessionIds = DB::table('kiosk_sessions')
+                    ->whereIn('kiosk_id', $appointmentKioskIds)
+                    ->where('created_at', '>=', now()->subDays(30))
+                    ->pluck('session_id');
+
                 $appointmentStats = DB::table('kiosk_sessions')
                     ->whereIn('kiosk_id', $appointmentKioskIds)
                     ->where('created_at', '>=', now()->subDays(30))
                     ->selectRaw('
                         COUNT(*) as total_sessions,
-                        COUNT(CASE WHEN appointment_created_at IS NOT NULL THEN 1 END) as appointments_created,
-                        COUNT(CASE WHEN payment_status = "completed" THEN 1 END) as payments_completed,
-                        AVG(CASE WHEN duration_minutes IS NOT NULL THEN duration_minutes END) as avg_session_duration
+                        AVG(TIMESTAMPDIFF(MINUTE, start_time, end_time)) as avg_session_duration
                     ')
                     ->first();
+
+                $appointmentStats->appointments_created = $sessionIds->isEmpty()
+                    ? 0
+                    : DB::table('kiosk_checkins')->whereIn('kiosk_session_id', $sessionIds)->count();
+
+                $appointmentStats->payments_completed = $sessionIds->isEmpty()
+                    ? 0
+                    : DB::table('kiosk_payments')
+                        ->whereIn('kiosk_session_id', $sessionIds)
+                        ->where('status', 'succeeded')
+                        ->count();
 
                 $conversionRate = $appointmentStats->total_sessions > 0
                     ? round(($appointmentStats->appointments_created / $appointmentStats->total_sessions) * 100, 2)
@@ -642,6 +667,12 @@ class KioskController extends Controller
                 'data' => $analytics,
             ]);
 
+        } catch (KioskSecurityException $e) {
+            return response()->json([
+                'success' => false,
+                'error' => $e->getMessage(),
+                'data' => null,
+            ], 429);
         } catch (\Exception $e) {
             Log::error('Kiosk analytics failed', [
                 'user_id' => Auth::id(),

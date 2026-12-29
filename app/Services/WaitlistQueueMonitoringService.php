@@ -16,13 +16,16 @@ class WaitlistQueueMonitoringService
      */
     public function getQueueHealthMetrics(): array
     {
+        $queueStatus = $this->getQueueStatus();
+        $failureRates = $this->getFailureRates();
+
         return [
-            'queue_status' => $this->getQueueStatus(),
+            'queue_status' => $queueStatus,
             'job_counts' => $this->getJobCounts(),
             'processing_times' => $this->getProcessingTimes(),
-            'failure_rates' => $this->getFailureRates(),
+            'failure_rates' => $failureRates,
             'waitlist_backlog' => $this->getWaitlistBacklog(),
-            'performance_indicators' => $this->getPerformanceIndicators(),
+            'performance_indicators' => $this->getPerformanceIndicators($queueStatus, $failureRates),
         ];
     }
 
@@ -169,12 +172,12 @@ class WaitlistQueueMonitoringService
     /**
      * Get performance indicators
      */
-    private function getPerformanceIndicators(): array
+    private function getPerformanceIndicators(array $queueStatus = [], array $failureRates = []): array
     {
         return [
             'slot_fulfillment_rate' => $this->calculateSlotFulfillmentRate(),
             'patient_satisfaction_score' => $this->getPatientSatisfactionScore(),
-            'system_health_score' => $this->calculateSystemHealthScore(),
+            'system_health_score' => $this->calculateSystemHealthScore($queueStatus, $failureRates),
             'alerts_count' => $this->getActiveAlertsCount(),
         ];
     }
@@ -299,24 +302,22 @@ class WaitlistQueueMonitoringService
     /**
      * Calculate system health score
      */
-    private function calculateSystemHealthScore(): float
+    private function calculateSystemHealthScore(array $queueStatus = [], array $failureRates = []): float
     {
-        $metrics = $this->getQueueHealthMetrics();
-
         $score = 100;
 
         // Deduct points for queue issues
-        foreach ($metrics['queue_status'] as $queueStatus) {
-            if (!$queueStatus['active']) {
+        foreach ($queueStatus as $status) {
+            if (!$status['active']) {
                 $score -= 20;
             }
-            if ($queueStatus['stalled_jobs'] > 0) {
+            if ($status['stalled_jobs'] > 0) {
                 $score -= 10;
             }
         }
 
         // Deduct points for high failure rates
-        foreach ($metrics['failure_rates'] as $rate) {
+        foreach ($failureRates as $rate) {
             if ($rate > 5) {
                 $score -= 15;
             }

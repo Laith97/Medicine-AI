@@ -242,7 +242,7 @@ class SmsSettingsController extends Controller
         }
 
         // System level
-        return $this->smsService->getSystemProvider();
+        return $this->smsService->getSystemProviderPublic();
     }
 
     /**

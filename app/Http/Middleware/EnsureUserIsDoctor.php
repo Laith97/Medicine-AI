@@ -53,7 +53,7 @@ class EnsureUserIsDoctor
         if ($user->isSubUser()) {
             // Block deactivated sub-users unless under a valid admin impersonation session
             if (!$isValidAdminImpersonation && $user->is_active === false) {
-                auth()->logout();
+                auth('web')->logout();
                 $request->session()->invalidate();
                 $request->session()->regenerateToken();
 
@@ -122,7 +122,7 @@ class EnsureUserIsDoctor
                 ]);
 
                 // Log out the user to prevent session caching issues
-                auth()->logout();
+                auth('web')->logout();
                 $request->session()->invalidate();
                 $request->session()->regenerateToken();
 

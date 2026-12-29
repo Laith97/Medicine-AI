@@ -70,9 +70,12 @@ class Phase6FrontendAssetsTest extends TestCase
         $this->assertStringNotContainsString('mix(', $analytics);
         $this->assertStringContainsString("@vite(['resources/js/analytics-dashboard/main.tsx'])", $analytics);
 
-        foreach (['resources/views/layouts/admin.blade.php', 'resources/views/layouts/guest.blade.php', 'resources/views/welcome.blade.php'] as $layout) {
+        foreach (['resources/views/layouts/admin.blade.php', 'resources/views/welcome.blade.php'] as $layout) {
             $this->assertStringContainsString('@viteReactRefresh', $this->read($layout), "Missing @viteReactRefresh in {$layout}");
         }
+
+        // Guest auth layout uses static CSS only and does not load Vite/React.
+        $this->assertStringNotContainsString('@vite(', $this->read('resources/views/layouts/guest.blade.php'));
 
         $welcome = $this->read('resources/views/welcome.blade.php');
         $this->assertStringNotContainsString('tailwindcss v4', $welcome);

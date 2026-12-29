@@ -29,368 +29,89 @@
                     <form method="POST" action="{{ route('notifications.preferences.update') }}">
                         @csrf
 
-                        <div class="mb-4">
-                            <h5 class="mb-3">
-                                <i class="bi bi-calendar-event me-2 text-primary"></i>
-                                Appointment Notifications
-                            </h5>
+                        <h5 class="mb-3"><i class="bi bi-send me-2 text-primary"></i>Delivery Channels</h5>
+                        <div class="notification-category mb-4">
+                            @foreach (['in_app_enabled' => 'In-App Notifications', 'email_enabled' => 'Email Notifications', 'sms_enabled' => 'SMS Notifications'] as $field => $label)
+                                <div class="notification-item mb-2 p-3 border rounded">
+                                    <div class="form-check form-switch mb-0">
+                                        <input class="form-check-input" type="checkbox" name="{{ $field }}" id="{{ $field }}" value="1"
+                                            {{ $userPreferences->{$field} ? 'checked' : '' }}>
+                                        <label class="form-check-label fw-semibold" for="{{ $field }}">{{ $label }}</label>
+                                    </div>
+                                </div>
+                            @endforeach
+                        </div>
 
-                            <div class="notification-category">
-                                @foreach ($notificationTypes->where('category', 'appointments') as $type)
-                                    @php
-                                        $preference = $userPreferences->where('notification_type_id', $type->id)->first();
-                                        $enabled = $preference ? $preference->enabled : $type->default_enabled;
-                                        $channels = $preference ? json_decode($preference->channels) : json_decode($type->default_channels);
-                                    @endphp
+                        <h5 class="mb-3"><i class="bi bi-clock me-2 text-primary"></i>Delivery Timing</h5>
+                        <div class="row g-3 mb-4">
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold" for="frequency">Frequency</label>
+                                <select class="form-select" id="frequency" name="frequency">
+                                    @foreach (['immediate', 'hourly', 'daily', 'weekly'] as $option)
+                                        <option value="{{ $option }}" {{ $userPreferences->frequency === $option ? 'selected' : '' }}>{{ ucfirst($option) }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-semibold" for="quiet_hours_start">Quiet Hours Start</label>
+                                <input class="form-control" type="time" id="quiet_hours_start" name="quiet_hours_start"
+                                    value="{{ $userPreferences->quiet_hours_start ? \Carbon\Carbon::parse($userPreferences->quiet_hours_start)->format('H:i') : '' }}">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-semibold" for="quiet_hours_end">Quiet Hours End</label>
+                                <input class="form-control" type="time" id="quiet_hours_end" name="quiet_hours_end"
+                                    value="{{ $userPreferences->quiet_hours_end ? \Carbon\Carbon::parse($userPreferences->quiet_hours_end)->format('H:i') : '' }}">
+                            </div>
+                            <div class="col-12">
+                                <div class="form-check form-switch">
+                                    <input class="form-check-input" type="checkbox" name="respect_quiet_hours" id="respect_quiet_hours" value="1"
+                                        {{ $userPreferences->respect_quiet_hours ? 'checked' : '' }}>
+                                    <label class="form-check-label" for="respect_quiet_hours">Respect quiet hours</label>
+                                </div>
+                            </div>
+                        </div>
 
-                                    <div class="notification-item mb-3 p-3 border rounded">
-                                        <div class="form-check form-switch mb-2">
+                        <h5 class="mb-3"><i class="bi bi-list-check me-2 text-primary"></i>Notification Types</h5>
+                        @foreach ($notificationTypes->groupBy('category') as $category => $types)
+                            <div class="mb-4">
+                                <h6 class="fw-bold text-capitalize mb-3">{{ str_replace('_', ' ', $category) }}</h6>
+                                @foreach ($types as $type)
+                                    @php $isEditable = $editableColumns->has($type->type); @endphp
+                                    <div class="notification-item mb-2 p-3 border rounded">
+                                        <div class="form-check form-switch mb-1">
                                             <input class="form-check-input" type="checkbox"
-                                                   name="preferences[{{ $type->id }}][enabled]"
-                                                   id="pref-{{ $type->id }}"
-                                                   value="1"
-                                                   {{ $enabled ? 'checked' : '' }}>
+                                                name="preferences[{{ $type->type }}]" id="pref-{{ $type->id }}" value="1"
+                                                {{ $isEditable ? ($userPreferences->{$type->type} ? 'checked' : '') : 'checked disabled' }}>
                                             <label class="form-check-label fw-semibold" for="pref-{{ $type->id }}">
                                                 {{ $type->name }}
                                             </label>
                                         </div>
-                                        <p class="text-muted mb-2 small">{{ $type->description }}</p>
-
-                                        <div class="channels-options">
-                                            <label class="form-label small fw-semibold">Delivery Channels:</label>
-                                            <div class="form-check form-check-inline">
-                                                <input class="form-check-input" type="checkbox"
-                                                       name="preferences[{{ $type->id }}][channels][]"
-                                                       id="channel-{{ $type->id }}-database"
-                                                       value="database"
-                                                       {{ in_array('database', $channels) ? 'checked' : '' }}>
-                                                <label class="form-check-label small" for="channel-{{ $type->id }}-database">
-                                                    In-App
-                                                </label>
-                                            </div>
-                                            <div class="form-check form-check-inline">
-                                                <input class="form-check-input" type="checkbox"
-                                                       name="preferences[{{ $type->id }}][channels][]"
-                                                       id="channel-{{ $type->id }}-mail"
-                                                       value="mail"
-                                                       {{ in_array('mail', $channels) ? 'checked' : '' }}>
-                                                <label class="form-check-label small" for="channel-{{ $type->id }}-mail">
-                                                    Email
-                                                </label>
-                                            </div>
-                                            <div class="form-check form-check-inline">
-                                                <input class="form-check-input" type="checkbox"
-                                                       name="preferences[{{ $type->id }}][channels][]"
-                                                       id="channel-{{ $type->id }}-sms"
-                                                       value="sms"
-                                                       {{ in_array('sms', $channels) ? 'checked' : '' }}>
-                                                <label class="form-check-label small" for="channel-{{ $type->id }}-sms">
-                                                    SMS
-                                                </label>
-                                            </div>
-                                        </div>
+                                        <p class="text-muted mb-1 small">{{ $type->description }}</p>
+                                        <small class="text-muted">Default channels: {{ implode(', ', (array) $type->default_channels) }}</small>
                                     </div>
                                 @endforeach
                             </div>
+                        @endforeach
+
+                        <h5 class="mb-3"><i class="bi bi-hourglass-split me-2 text-primary"></i>Waitlist Channels</h5>
+                        <div class="notification-category mb-4">
+                            @foreach (['database' => 'In-App', 'mail' => 'Email', 'sms' => 'SMS'] as $channel => $label)
+                                <div class="form-check form-check-inline">
+                                    <input class="form-check-input" type="checkbox" name="waitlist_channels[]"
+                                        id="waitlist-channel-{{ $channel }}" value="{{ $channel }}"
+                                        {{ in_array($channel, (array) $userPreferences->waitlist_channels, true) ? 'checked' : '' }}>
+                                    <label class="form-check-label" for="waitlist-channel-{{ $channel }}">{{ $label }}</label>
+                                </div>
+                            @endforeach
                         </div>
 
-                        <div class="mb-4">
-                            <h5 class="mb-3">
-                                <i class="bi bi-file-medical me-2 text-success"></i>
-                                Diagnosis Notifications
-                            </h5>
-
-                            <div class="notification-category">
-                                @foreach ($notificationTypes->where('category', 'diagnosis') as $type)
-                                    @php
-                                        $preference = $userPreferences->where('notification_type_id', $type->id)->first();
-                                        $enabled = $preference ? $preference->enabled : $type->default_enabled;
-                                        $channels = $preference ? json_decode($preference->channels) : json_decode($type->default_channels);
-                                    @endphp
-
-                                    <div class="notification-item mb-3 p-3 border rounded">
-                                        <div class="form-check form-switch mb-2">
-                                            <input class="form-check-input" type="checkbox"
-                                                   name="preferences[{{ $type->id }}][enabled]"
-                                                   id="pref-{{ $type->id }}"
-                                                   value="1"
-                                                   {{ $enabled ? 'checked' : '' }}>
-                                            <label class="form-check-label fw-semibold" for="pref-{{ $type->id }}">
-                                                {{ $type->name }}
-                                            </label>
-                                        </div>
-                                        <p class="text-muted mb-2 small">{{ $type->description }}</p>
-
-                                        <div class="channels-options">
-                                            <label class="form-label small fw-semibold">Delivery Channels:</label>
-                                            <div class="form-check form-check-inline">
-                                                <input class="form-check-input" type="checkbox"
-                                                       name="preferences[{{ $type->id }}][channels][]"
-                                                       id="channel-{{ $type->id }}-database"
-                                                       value="database"
-                                                       {{ in_array('database', $channels) ? 'checked' : '' }}>
-                                                <label class="form-check-label small" for="channel-{{ $type->id }}-database">
-                                                    In-App
-                                                </label>
-                                            </div>
-                                            <div class="form-check form-check-inline">
-                                                <input class="form-check-input" type="checkbox"
-                                                       name="preferences[{{ $type->id }}][channels][]"
-                                                       id="channel-{{ $type->id }}-mail"
-                                                       value="mail"
-                                                       {{ in_array('mail', $channels) ? 'checked' : '' }}>
-                                                <label class="form-check-label small" for="channel-{{ $type->id }}-mail">
-                                                    Email
-                                                </label>
-                                            </div>
-                                            <div class="form-check form-check-inline">
-                                                <input class="form-check-input" type="checkbox"
-                                                       name="preferences[{{ $type->id }}][channels][]"
-                                                       id="channel-{{ $type->id }}-sms"
-                                                       value="sms"
-                                                       {{ in_array('sms', $channels) ? 'checked' : '' }}>
-                                                <label class="form-check-label small" for="channel-{{ $type->id }}-sms">
-                                                    SMS
-                                                </label>
-                                            </div>
-                                        </div>
-                                    </div>
-                                @endforeach
-                            </div>
-                        </div>
-
-                        <div class="mb-4">
-                            <h5 class="mb-3">
-                                <i class="bi bi-star me-2 text-warning"></i>
-                                Review Notifications
-                            </h5>
-
-                            <div class="notification-category">
-                                @foreach ($notificationTypes->where('category', 'reviews') as $type)
-                                    @php
-                                        $preference = $userPreferences->where('notification_type_id', $type->id)->first();
-                                        $enabled = $preference ? $preference->enabled : $type->default_enabled;
-                                        $channels = $preference ? json_decode($preference->channels) : json_decode($type->default_channels);
-                                    @endphp
-
-                                    <div class="notification-item mb-3 p-3 border rounded">
-                                        <div class="form-check form-switch mb-2">
-                                            <input class="form-check-input" type="checkbox"
-                                                   name="preferences[{{ $type->id }}][enabled]"
-                                                   id="pref-{{ $type->id }}"
-                                                   value="1"
-                                                   {{ $enabled ? 'checked' : '' }}>
-                                            <label class="form-check-label fw-semibold" for="pref-{{ $type->id }}">
-                                                {{ $type->name }}
-                                            </label>
-                                        </div>
-                                        <p class="text-muted mb-2 small">{{ $type->description }}</p>
-
-                                        <div class="channels-options">
-                                            <label class="form-label small fw-semibold">Delivery Channels:</label>
-                                            <div class="form-check form-check-inline">
-                                                <input class="form-check-input" type="checkbox"
-                                                       name="preferences[{{ $type->id }}][channels][]"
-                                                       id="channel-{{ $type->id }}-database"
-                                                       value="database"
-                                                       {{ in_array('database', $channels) ? 'checked' : '' }}>
-                                                <label class="form-check-label small" for="channel-{{ $type->id }}-database">
-                                                    In-App
-                                                </label>
-                                            </div>
-                                            <div class="form-check form-check-inline">
-                                                <input class="form-check-input" type="checkbox"
-                                                       name="preferences[{{ $type->id }}][channels][]"
-                                                       id="channel-{{ $type->id }}-mail"
-                                                       value="mail"
-                                                       {{ in_array('mail', $channels) ? 'checked' : '' }}>
-                                                <label class="form-check-label small" for="channel-{{ $type->id }}-mail">
-                                                    Email
-                                                </label>
-                                            </div>
-                                            <div class="form-check form-check-inline">
-                                                <input class="form-check-input" type="checkbox"
-                                                       name="preferences[{{ $type->id }}][channels][]"
-                                                       id="channel-{{ $type->id }}-sms"
-                                                       value="sms"
-                                                       {{ in_array('sms', $channels) ? 'checked' : '' }}>
-                                                <label class="form-check-label small" for="channel-{{ $type->id }}-sms">
-                                                    SMS
-                                                </label>
-                                            </div>
-                                        </div>
-                                    </div>
-                                @endforeach
-                            </div>
-                        </div>
-
-                        <div class="mb-4">
-                            <h5 class="mb-3">
-                                <i class="bi bi-microphone me-2 text-info"></i>
-                                Voice Assistant Notifications
-                            </h5>
-
-                            <div class="notification-category">
-                                @foreach ($notificationTypes->where('category', 'voice_assistant') as $type)
-                                    @php
-                                        $preference = $userPreferences->where('notification_type_id', $type->id)->first();
-                                        $enabled = $preference ? $preference->enabled : $type->default_enabled;
-                                        $channels = $preference ? json_decode($preference->channels) : json_decode($type->default_channels);
-                                    @endphp
-
-                                    <div class="notification-item mb-3 p-3 border rounded">
-                                        <div class="form-check form-switch mb-2">
-                                            <input class="form-check-input" type="checkbox"
-                                                   name="preferences[{{ $type->id }}][enabled]"
-                                                   id="pref-{{ $type->id }}"
-                                                   value="1"
-                                                   {{ $enabled ? 'checked' : '' }}>
-                                            <label class="form-check-label fw-semibold" for="pref-{{ $type->id }}">
-                                                {{ $type->name }}
-                                            </label>
-                                        </div>
-                                        <p class="text-muted mb-2 small">{{ $type->description }}</p>
-
-                                        <div class="channels-options">
-                                            <label class="form-label small fw-semibold">Delivery Channels:</label>
-                                            <div class="form-check form-check-inline">
-                                                <input class="form-check-input" type="checkbox"
-                                                       name="preferences[{{ $type->id }}][channels][]"
-                                                       id="channel-{{ $type->id }}-database"
-                                                       value="database"
-                                                       {{ in_array('database', $channels) ? 'checked' : '' }}>
-                                                <label class="form-check-label small" for="channel-{{ $type->id }}-database">
-                                                    In-App
-                                                </label>
-                                            </div>
-                                            <div class="form-check form-check-inline">
-                                                <input class="form-check-input" type="checkbox"
-                                                       name="preferences[{{ $type->id }}][channels][]"
-                                                       id="channel-{{ $type->id }}-mail"
-                                                       value="mail"
-                                                       {{ in_array('mail', $channels) ? 'checked' : '' }}>
-                                                <label class="form-check-label small" for="channel-{{ $type->id }}-mail">
-                                                    Email
-                                                </label>
-                                            </div>
-                                            <div class="form-check form-check-inline">
-                                                <input class="form-check-input" type="checkbox"
-                                                       name="preferences[{{ $type->id }}][channels][]"
-                                                       id="channel-{{ $type->id }}-sms"
-                                                       value="sms"
-                                                       {{ in_array('sms', $channels) ? 'checked' : '' }}>
-                                                <label class="form-check-label small" for="channel-{{ $type->id }}-sms">
-                                                    SMS
-                                                </label>
-                                            </div>
-                                        </div>
-                                    </div>
-                                @endforeach
-                            </div>
-                        </div>
-
-                        <div class="mb-4">
-                            <h5 class="mb-3">
-                                <i class="bi bi-exclamation-triangle me-2 text-danger"></i>
-                                System Notifications
-                            </h5>
-
-                            <div class="notification-category">
-                                @foreach ($notificationTypes->where('category', 'system') as $type)
-                                    @php
-                                        $preference = $userPreferences->where('notification_type_id', $type->id)->first();
-                                        $enabled = $preference ? $preference->enabled : $type->default_enabled;
-                                        $channels = $preference ? json_decode($preference->channels) : json_decode($type->default_channels);
-                                    @endphp
-
-                                    <div class="notification-item mb-3 p-3 border rounded">
-                                        <div class="form-check form-switch mb-2">
-                                            <input class="form-check-input" type="checkbox"
-                                                   name="preferences[{{ $type->id }}][enabled]"
-                                                   id="pref-{{ $type->id }}"
-                                                   value="1"
-                                                   {{ $enabled ? 'checked' : '' }}>
-                                            <label class="form-check-label fw-semibold" for="pref-{{ $type->id }}">
-                                                {{ $type->name }}
-                                            </label>
-                                        </div>
-                                        <p class="text-muted mb-2 small">{{ $type->description }}</p>
-
-                                        <div class="channels-options">
-                                            <label class="form-label small fw-semibold">Delivery Channels:</label>
-                                            <div class="form-check form-check-inline">
-                                                <input class="form-check-input" type="checkbox"
-                                                       name="preferences[{{ $type->id }}][channels][]"
-                                                       id="channel-{{ $type->id }}-database"
-                                                       value="database"
-                                                       {{ in_array('database', $channels) ? 'checked' : '' }}>
-                                                <label class="form-check-label small" for="channel-{{ $type->id }}-database">
-                                                    In-App
-                                                </label>
-                                            </div>
-                                            <div class="form-check form-check-inline">
-                                                <input class="form-check-input" type="checkbox"
-                                                       name="preferences[{{ $type->id }}][channels][]"
-                                                       id="channel-{{ $type->id }}-mail"
-                                                       value="mail"
-                                                       {{ in_array('mail', $channels) ? 'checked' : '' }}>
-                                                <label class="form-check-label small" for="channel-{{ $type->id }}-mail">
-                                                    Email
-                                                </label>
-                                            </div>
-                                            <div class="form-check form-check-inline">
-                                                <input class="form-check-input" type="checkbox"
-                                                       name="preferences[{{ $type->id }}][channels][]"
-                                                       id="channel-{{ $type->id }}-sms"
-                                                       value="sms"
-                                                       {{ in_array('sms', $channels) ? 'checked' : '' }}>
-                                                <label class="form-check-label small" for="channel-{{ $type->id }}-sms">
-                                                    SMS
-                                                </label>
-                                            </div>
-                                        </div>
-                                    </div>
-                                @endforeach
-                            </div>
-                        </div>
-
-                        <div class="d-flex justify-content-between align-items-center">
-                            <div>
-                                <button type="button" class="btn btn-outline-secondary" onclick="selectAll(true)">
-                                    <i class="bi bi-check-all me-1"></i>
-                                    Enable All
-                                </button>
-                                <button type="button" class="btn btn-outline-secondary" onclick="selectAll(false)">
-                                    <i class="bi bi-x-circle me-1"></i>
-                                    Disable All
-                                </button>
-                            </div>
-                            <button type="submit" class="btn btn-primary">
-                                <i class="bi bi-save me-1"></i>
-                                Save Preferences
-                            </button>
-                        </div>
+                        <button type="submit" class="btn btn-primary">
+                            <i class="bi bi-check2 me-1"></i>Save Preferences
+                        </button>
                     </form>
                 </div>
             </div>
         </div>
     </div>
 </div>
-
-@push('scripts')
-<script>
-function selectAll(enable) {
-    const checkboxes = document.querySelectorAll('input[type="checkbox"][name*="[enabled]"]');
-    checkboxes.forEach(checkbox => {
-        checkbox.checked = enable;
-    });
-
-    // Also select all channel checkboxes
-    const channelCheckboxes = document.querySelectorAll('input[type="checkbox"][name*="[channels]"]');
-    channelCheckboxes.forEach(checkbox => {
-        checkbox.checked = enable;
-    });
-}
-</script>
-@endpush
 @endsection

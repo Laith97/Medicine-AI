@@ -149,7 +149,7 @@ class MetricsCollectionMiddleware
      */
     public static function getHistogramStats(string $metricName): array
     {
-        $empty = ['count' => 0, 'avg' => 0, 'p50' => 0, 'p95' => 0, 'p99' => 0];
+        $empty = ['count' => 0, 'sum' => 0.0, 'avg' => 0, 'p50' => 0, 'p95' => 0, 'p99' => 0];
 
         if (! config('monitoring.metrics.enabled', false)) {
             return $empty;

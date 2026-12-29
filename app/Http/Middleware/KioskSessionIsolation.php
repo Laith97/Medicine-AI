@@ -20,9 +20,12 @@ class KioskSessionIsolation
             // Ensure kiosk session is isolated
             $this->isolateKioskSession();
 
-            // Prevent regular user authentication for kiosk routes
-            if (Auth::check()) {
-                Auth::logout();
+            // Prevent regular web user authentication for kiosk routes.
+            // Use the web guard explicitly: an earlier auth:sanctum request can
+            // switch the default guard to the stateless sanctum RequestGuard.
+            $webGuard = Auth::guard('web');
+            if ($webGuard->check()) {
+                $webGuard->logout();
                 $request->session()->invalidate();
                 $request->session()->regenerateToken();
             }

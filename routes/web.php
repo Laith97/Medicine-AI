@@ -142,9 +142,13 @@ Route::get('/api/notification-diagnostics', function () {
     ]);
 })->middleware(['auth']);
 
-// Notification debug test page
+// Notification debug endpoint (local-only; debug Blade view removed during cleanup)
 Route::get('/notification-debug', function () {
-    return view('test-notification-debug');
+    return response()->json([
+        'user_id' => Auth::id(),
+        'unread_count' => Auth::user()?->unreadNotifications()->count() ?? 0,
+        'recent' => Auth::user()?->notifications()->latest()->limit(10)->get(['id', 'type', 'read_at', 'created_at']),
+    ]);
 })->middleware(['auth'])->name('notification.debug');
 
 // Test notification endpoint
@@ -1292,9 +1296,13 @@ Route::get('/test-dropdown-fix', function () {
     return view('test-dropdown-fix');
 })->name('test.dropdown.fix');
 
-// Authenticated Pusher test
+// Authenticated Pusher test (local-only; debug Blade view removed during cleanup)
 Route::get('/pusher-auth-test', function () {
-    return view('pusher-auth-test');
+    return response()->json([
+        'authenticated' => true,
+        'user_id' => Auth::id(),
+        'pusher_configured' => (bool) config('broadcasting.connections.pusher.key'),
+    ]);
 })->middleware('auth');
 
 // Test notification route

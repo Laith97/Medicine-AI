@@ -32,7 +32,11 @@ class GoogleController extends Controller
             return redirect()->back()->withErrors(['error' => 'You must be a doctor to connect Google account.']);
         }
 
-        $authUrl = $this->googleService->getAuthUrl();
+        try {
+            $authUrl = $this->googleService->getAuthUrl();
+        } catch (\Throwable $e) {
+            return redirect()->back()->withErrors(['error' => 'Google OAuth is not configured. Please contact support.']);
+        }
 
         return redirect($authUrl);
     }

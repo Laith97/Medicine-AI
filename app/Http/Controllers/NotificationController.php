@@ -307,16 +307,12 @@ class NotificationController extends Controller
     public function preferences()
     {
         $user = Auth::user();
-        // For now, we'll use a simple array of notification types
-        $notificationTypes = [
-            ['id' => 'appointment', 'name' => 'Appointment Notifications'],
-            ['id' => 'diagnosis', 'name' => 'Diagnosis Notifications'],
-            ['id' => 'review', 'name' => 'Review Notifications'],
-            ['id' => 'system', 'name' => 'System Notifications'],
-        ];
-        $userPreferences = NotificationPreference::where('user_id', $user->id)->get();
+        $notificationTypes = \App\Models\NotificationType::orderBy('id')->get();
+        $userPreferences = NotificationPreference::firstOrCreate(['user_id' => $user->id]);
+        $editableColumns = collect($userPreferences->getFillable())
+            ->flip();
 
-        return view('notifications.preferences', compact('notificationTypes', 'userPreferences'));
+        return view('notifications.preferences', compact('notificationTypes', 'userPreferences', 'editableColumns'));
     }
 
     /**
@@ -325,22 +321,48 @@ class NotificationController extends Controller
     public function updatePreferences(Request $request)
     {
         $user = Auth::user();
-        $preferences = $request->input('preferences', []);
+        $preferences = NotificationPreference::firstOrCreate(['user_id' => $user->id]);
+        $fillable = $preferences->getFillable();
 
-        foreach ($preferences as $typeId => $prefData) {
-            NotificationPreference::updateOrCreate(
-                [
-                    'user_id' => $user->id,
-                    'notification_type_id' => $typeId,
-                ],
-                [
-                    'enabled' => isset($prefData['enabled']),
-                    'channels' => json_encode($prefData['channels'] ?? ['database']),
-                ]
-            );
+        $data = $request->validate([
+            'email_enabled' => 'sometimes|boolean',
+            'sms_enabled' => 'sometimes|boolean',
+            'in_app_enabled' => 'sometimes|boolean',
+            'frequency' => 'sometimes|in:immediate,hourly,daily,weekly',
+            'quiet_hours_start' => 'nullable|date_format:H:i',
+            'quiet_hours_end' => 'nullable|date_format:H:i',
+            'respect_quiet_hours' => 'sometimes|boolean',
+            'waitlist_channels' => 'sometimes|array',
+            'waitlist_channels.*' => 'string|in:database,mail,email,sms',
+            'preferences' => 'sometimes|array',
+        ]);
+
+        $updates = [];
+        foreach (['email_enabled', 'sms_enabled', 'in_app_enabled', 'respect_quiet_hours'] as $flag) {
+            if (array_key_exists($flag, $data)) {
+                $updates[$flag] = (bool) $data[$flag];
+            }
+        }
+        foreach (['frequency', 'quiet_hours_start', 'quiet_hours_end'] as $field) {
+            if (array_key_exists($field, $data)) {
+                $updates[$field] = $data[$field];
+            }
+        }
+        if (array_key_exists('waitlist_channels', $data)) {
+            $updates['waitlist_channels'] = $data['waitlist_channels'];
         }
 
-        return redirect()->route('notification.preferences')
+        foreach ($data['preferences'] ?? [] as $type => $enabled) {
+            if (in_array($type, $fillable, true)) {
+                $updates[$type] = (bool) $enabled;
+            }
+        }
+
+        if (! empty($updates)) {
+            $preferences->fill($updates)->save();
+        }
+
+        return redirect()->route('notifications.preferences')
             ->with('success', 'Notification preferences updated successfully!');
     }
 }
