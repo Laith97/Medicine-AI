@@ -11,15 +11,19 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        // Call the notification type seeder
-        $this->call([
+        $seeders = [
             PermissionSeeder::class,
             NotificationTypeSeeder::class,
             SpecialtySeeder::class,
-            PatientCasesTestSeeder::class,
             AnalyticsSeeder::class,
-            // HepDemoSeeder is idempotent and safe to run with db:seed; also callable via --class=HepDemoSeeder
-            HepDemoSeeder::class,
-        ]);
+        ];
+
+        // Demo/test seeders depend on dev-only Faker factories and must never run in production
+        if (app()->environment(['local', 'testing'])) {
+            $seeders[] = PatientCasesTestSeeder::class;
+            $seeders[] = HepDemoSeeder::class;
+        }
+
+        $this->call($seeders);
     }
 }

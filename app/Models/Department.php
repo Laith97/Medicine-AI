@@ -10,7 +10,6 @@ class Department extends Model
     use HasFactory;
 
     protected $fillable = [
-        'hospital_id',
         'name',
         'description',
         'head_of_department',

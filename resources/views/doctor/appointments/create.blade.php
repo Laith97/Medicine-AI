@@ -917,9 +917,20 @@ document.addEventListener('DOMContentLoaded', function() {
     function updateSummaryPatient() {
         if (selectedPatient) {
             if (selectedPatient.id) {
-                summaryPatient.innerHTML = `<strong>${selectedPatient.name}</strong><br><small class="text-muted">${selectedPatient.email}</small>`;
+                summaryPatient.textContent = '';
+                const strong = document.createElement('strong');
+                strong.textContent = selectedPatient.name || '';
+                const br = document.createElement('br');
+                const small = document.createElement('small');
+                small.className = 'text-muted';
+                small.textContent = selectedPatient.email || '';
+                summaryPatient.append(strong, br, small);
             } else {
-                summaryPatient.innerHTML = `<em class="text-muted">${selectedPatient.name}</em>`;
+                summaryPatient.textContent = '';
+                const em = document.createElement('em');
+                em.className = 'text-muted';
+                em.textContent = selectedPatient.name || '';
+                summaryPatient.appendChild(em);
             }
         } else {
             summaryPatient.textContent = 'Not selected';

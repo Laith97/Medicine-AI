@@ -1,64 +1,49 @@
 // Medicine-AI Notification Service Worker
-// Handles offline capabilities for the notification system
+// Handles offline capabilities for the notification system (existing assets only)
 
-const CACHE_NAME = 'medicine-ai-notifications-v1';
-const NOTIFICATION_CACHE = 'medicine-ai-notification-assets-v1';
+const CACHE_NAME = 'medicine-ai-notifications-v2';
+const NOTIFICATION_CACHE = 'medicine-ai-notification-assets-v2';
 
-// Assets to cache for offline notification functionality
+// Only cache existing, production assets (no debug/test scripts or legacy paths)
 const NOTIFICATION_ASSETS = [
     '/sounds/notification.mp3',
-    '/js/notification-manager.js',
-    '/js/notification-debug.js',
-    '/js/laravel-notification-catcher.js',
-    '/js/appointment-notification-debug.js',
-    '/js/websocket-test.js',
-    '/js/pusher-connection-test.js',
-    '/js/connection-test.js',
-    '/js/sounds/notification-sound.js',
+    '/sounds/notification-sound.js',
     '/css/custom.css',
     '/css/style.css',
-    '/css/medical.css',
-    '/demos/medical/css/medical-icons.css'
+    '/demos/medical/css/medical-icons.css',
+    '/favicon.ico'
 ];
 
-// Install event - cache notification assets
-self.addEventListener('install', event => {
-    // Installing notification service worker
+let csrfToken = '';
 
+// Install event - cache notification assets without failing the entire install if one asset is missing
+self.addEventListener('install', event => {
     event.waitUntil(
         caches.open(NOTIFICATION_CACHE)
-            .then(cache => {
-                // Caching notification assets
-                return cache.addAll(NOTIFICATION_ASSETS);
-            })
-            .then(() => {
-                // Notification assets cached successfully
-                return self.skipWaiting();
-            })
-            .catch(error => {
-                // Failed to cache notification assets
-            })
+            .then(cache => Promise.allSettled(
+                NOTIFICATION_ASSETS.map(asset =>
+                    cache.add(asset).catch(() => {
+                        // Ignore individual missing assets
+                    })
+                )
+            ))
+            .then(() => self.skipWaiting())
     );
 });
 
 // Activate event - clean up old caches
 self.addEventListener('activate', event => {
-    // Activating notification service worker
-
     event.waitUntil(
         caches.keys().then(cacheNames => {
             return Promise.all(
                 cacheNames.map(cacheName => {
                     if (cacheName !== CACHE_NAME && cacheName !== NOTIFICATION_CACHE) {
-                        // Deleting old cache:
                         return caches.delete(cacheName);
                     }
+                    return Promise.resolve();
                 })
             );
-        }).then(() => {
-            // Service worker activated and old caches cleaned
-            return self.clients.claim();
-        })
+        }).then(() => self.clients.claim())
     );
 });
 
@@ -66,36 +51,34 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
     const url = new URL(event.request.url);
 
-    // Only handle notification-related assets
-    if (NOTIFICATION_ASSETS.some(asset => url.pathname.endsWith(asset))) {
+    // Only handle same-origin GET requests for notification-related assets
+    if (event.request.method !== 'GET' || url.origin !== self.location.origin) {
+        return;
+    }
+
+    if (NOTIFICATION_ASSETS.some(asset => url.pathname === asset || url.pathname.endsWith(asset))) {
         event.respondWith(
             caches.match(event.request)
                 .then(response => {
                     if (response) {
-                        // Serving cached asset:
                         return response;
                     }
 
-                    // If not in cache, try to fetch and cache
                     return fetch(event.request)
-                        .then(response => {
-                            // Only cache successful, complete responses (not partial 206 responses)
-                            if (response.ok && response.status === 200 && !response.headers.get('content-range')) {
-                                const responseClone = response.clone();
+                        .then(fetched => {
+                            if (fetched.ok && fetched.status === 200 && !fetched.headers.get('content-range')) {
+                                const responseClone = fetched.clone();
                                 caches.open(NOTIFICATION_CACHE)
                                     .then(cache => cache.put(event.request, responseClone))
-                                    .catch(error => {
-                                        console.warn('⚠️ Failed to cache response:', error);
-                                    });
+                                    .catch(() => {});
                             }
-                            return response;
+                            return fetched;
                         })
-                        .catch(error => {
-                            // Failed to fetch asset:
-                            // Return a basic fallback for critical assets
+                        .catch(() => {
                             if (url.pathname.includes('notification.mp3')) {
                                 return new Response('', { status: 404 });
                             }
+                            return new Response('', { status: 503 });
                         });
                 })
         );
@@ -104,8 +87,6 @@ self.addEventListener('fetch', event => {
 
 // Background sync for missed notifications
 self.addEventListener('sync', event => {
-    // Background sync triggered:
-
     if (event.tag === 'notification-sync') {
         event.waitUntil(syncMissedNotifications());
     }
@@ -113,51 +94,54 @@ self.addEventListener('sync', event => {
 
 // Push event for handling push notifications
 self.addEventListener('push', event => {
-    // Push notification received
-
-    if (event.data) {
-        const data = event.data.json();
-        // Push data:
-
-        const options = {
-            body: data.message || 'You have a new notification',
-            icon: '/favicon.ico',
-            badge: '/favicon.ico',
-            vibrate: [200, 100, 200],
-            data: {
-                url: data.url || '/',
-                notificationId: data.id
-            },
-            actions: [
-                {
-                    action: 'view',
-                    title: 'View',
-                    icon: '/icons/view.png'
-                },
-                {
-                    action: 'dismiss',
-                    title: 'Dismiss',
-                    icon: '/icons/dismiss.png'
-                }
-            ],
-            requireInteraction: true,
-            silent: false
-        };
-
-        event.waitUntil(
-            self.registration.showNotification(data.title || 'Medicine-AI', options)
-                .then(() => {
-                    // Store notification locally for offline access
-                    return storeNotificationLocally(data);
-                })
-        );
+    if (!event.data) {
+        return;
     }
+
+    let data = {};
+    try {
+        data = event.data.json();
+    } catch (e) {
+        try {
+            data = { message: event.data.text() };
+        } catch (err) {
+            data = {};
+        }
+    }
+
+    const options = {
+        body: data.message || 'You have a new notification',
+        icon: '/favicon.ico',
+        badge: '/favicon.ico',
+        vibrate: [200, 100, 200],
+        data: {
+            url: data.url || '/',
+            notificationId: data.id
+        },
+        actions: [
+            {
+                action: 'view',
+                title: 'View',
+                icon: '/favicon.ico'
+            },
+            {
+                action: 'dismiss',
+                title: 'Dismiss',
+                icon: '/favicon.ico'
+            }
+        ],
+        requireInteraction: true,
+        silent: false
+    };
+
+    event.waitUntil(
+        self.registration.showNotification(data.title || 'Medicine-AI', options)
+            .then(() => storeNotificationLocally(data))
+    );
 });
 
 // Notification click event
 self.addEventListener('notificationclick', event => {
-    // Notification clicked:
-
     event.notification.close();
 
     const url = event.notification.data?.url || '/';
@@ -165,7 +149,6 @@ self.addEventListener('notificationclick', event => {
     event.waitUntil(
         clients.matchAll({ type: 'window', includeUncontrolled: true })
             .then(clientList => {
-                // Check if there's already a window/tab open with the target URL
                 for (let i = 0; i < clientList.length; i++) {
                     const client = clientList[i];
                     if (client.url === url && 'focus' in client) {
@@ -173,31 +156,40 @@ self.addEventListener('notificationclick', event => {
                     }
                 }
 
-                // If no window/tab is open, open a new one
                 if (clients.openWindow) {
                     return clients.openWindow(url);
                 }
+                return undefined;
             })
     );
 });
 
 // Message event for communication with the main thread
 self.addEventListener('message', event => {
-    // Message received from main thread:
+    if (!event.data || typeof event.data !== 'object') {
+        return;
+    }
 
     const { type, data } = event.data;
 
     switch (type) {
+        case 'UPDATE_CSRF_TOKEN':
+            csrfToken = typeof data === 'string' ? data : (data?.token || '');
+            break;
+
         case 'STORE_NOTIFICATION':
             storeNotificationLocally(data);
             break;
 
         case 'GET_STORED_NOTIFICATIONS':
             getStoredNotifications().then(notifications => {
-                event.ports[0].postMessage({
-                    type: 'STORED_NOTIFICATIONS',
-                    notifications: notifications
-                });
+                const port = event.ports && event.ports[0];
+                if (port) {
+                    port.postMessage({
+                        type: 'STORED_NOTIFICATIONS',
+                        notifications: notifications
+                    });
+                }
             });
             break;
 
@@ -210,7 +202,7 @@ self.addEventListener('message', event => {
             break;
 
         default:
-            // Unknown message type:
+            break;
     }
 });
 
@@ -221,25 +213,19 @@ async function storeNotificationLocally(notification) {
         const transaction = db.transaction(['notifications'], 'readwrite');
         const store = transaction.objectStore('notifications');
 
-        // Add timestamp if not present
         if (!notification.timestamp) {
             notification.timestamp = Date.now();
         }
 
-        // Store the notification
         await new Promise((resolve, reject) => {
-            const request = store.add(notification);
+            const request = store.put(notification);
             request.onsuccess = () => resolve();
             request.onerror = () => reject(request.error);
         });
 
-        // Notification stored locally:
-
-        // Notify clients about the new notification
         notifyClients('notification-stored', notification);
-
     } catch (error) {
-        // Failed to store notification locally:
+        // Failed to store notification locally
     }
 }
 
@@ -252,15 +238,10 @@ async function getStoredNotifications() {
 
         return new Promise((resolve, reject) => {
             const request = store.getAll();
-            request.onsuccess = () => {
-                const notifications = request.result;
-                // Retrieved stored notifications:
-                resolve(notifications);
-            };
+            request.onsuccess = () => resolve(request.result || []);
             request.onerror = () => reject(request.error);
         });
     } catch (error) {
-        // Failed to get stored notifications:
         return [];
     }
 }
@@ -277,60 +258,51 @@ async function clearStoredNotifications() {
             request.onsuccess = () => resolve();
             request.onerror = () => reject(request.error);
         });
-
-        // Cleared stored notifications
     } catch (error) {
-        // Failed to clear stored notifications:
+        // Failed to clear stored notifications
     }
 }
 
 // Sync missed notifications when connection is restored
 async function syncMissedNotifications() {
-    // Syncing missed notifications
-
     try {
         const storedNotifications = await getStoredNotifications();
 
         if (storedNotifications.length === 0) {
-            // No stored notifications to sync
             return;
         }
 
-        // Try to send stored notifications to the server
         for (const notification of storedNotifications) {
             try {
                 const response = await fetch('/api/notifications/sync', {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
-                        'X-CSRF-TOKEN': getCsrfToken()
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': csrfToken
                     },
                     body: JSON.stringify(notification)
                 });
 
                 if (response.ok) {
-                    // Notification synced successfully:
-                    // Remove from local storage
                     await removeNotificationFromStorage(notification.id);
-                } else {
-                    // Failed to sync notification:
                 }
             } catch (error) {
-                // Error syncing notification:
+                // Error syncing notification
             }
         }
 
-        // Notify clients that sync is complete
         notifyClients('notifications-synced', { count: storedNotifications.length });
-
     } catch (error) {
-        // Failed to sync missed notifications:
+        // Failed to sync missed notifications
     }
 }
 
 // Remove notification from local storage
 async function removeNotificationFromStorage(notificationId) {
     try {
+        if (!notificationId) return;
+
         const db = await openNotificationDB();
         const transaction = db.transaction(['notifications'], 'readwrite');
         const store = transaction.objectStore('notifications');
@@ -340,10 +312,8 @@ async function removeNotificationFromStorage(notificationId) {
             request.onsuccess = () => resolve();
             request.onerror = () => reject(request.error);
         });
-
-        // Removed notification from storage:
     } catch (error) {
-        // Failed to remove notification from storage:
+        // Failed to remove notification from storage
     }
 }
 
@@ -354,15 +324,11 @@ function openNotificationDB() {
 
         request.onerror = () => reject(request.error);
         request.onsuccess = () => resolve(request.result);
-
         request.onupgradeneeded = (event) => {
             const db = event.target.result;
-
-            // Create notifications object store
             if (!db.objectStoreNames.contains('notifications')) {
                 const store = db.createObjectStore('notifications', { keyPath: 'id' });
                 store.createIndex('timestamp', 'timestamp', { unique: false });
-                // Created notifications object store
             }
         };
     });
@@ -370,19 +336,13 @@ function openNotificationDB() {
 
 // Notify all clients about events
 async function notifyClients(eventType, data) {
-    const clients = await self.clients.matchAll();
-    clients.forEach(client => {
+    const clientList = await self.clients.matchAll();
+    clientList.forEach(client => {
         client.postMessage({
             type: eventType,
             data: data
         });
     });
-}
-
-// Get CSRF token (this would need to be passed from the main thread)
-function getCsrfToken() {
-    // This should be updated when the service worker receives messages from the main thread
-    return document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
 }
 
 // Periodic sync for regular notification checks (if supported)
@@ -394,8 +354,6 @@ self.addEventListener('periodicsync', event => {
 
 // Check for new notifications periodically
 async function checkForNewNotifications() {
-    // Checking for new notifications
-
     try {
         const response = await fetch('/api/notifications/check', {
             headers: {
@@ -406,20 +364,13 @@ async function checkForNewNotifications() {
         if (response.ok) {
             const data = await response.json();
             if (data.notifications && data.notifications.length > 0) {
-                // Found new notifications:
-
-                // Store new notifications locally
                 for (const notification of data.notifications) {
                     await storeNotificationLocally(notification);
                 }
-
-                // Notify clients
                 notifyClients('new-notifications-found', data.notifications);
             }
         }
     } catch (error) {
-        // Failed to check for new notifications:
+        // Failed to check for new notifications
     }
 }
-
-// Medicine-AI Notification Service Worker loaded

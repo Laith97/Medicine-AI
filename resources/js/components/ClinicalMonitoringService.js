@@ -15,12 +15,21 @@ class ClinicalMonitoringService {
             const pusherCluster = document.querySelector('meta[name="pusher-cluster"]')?.getAttribute('content') || (typeof import.meta !== 'undefined' && import.meta.env ? import.meta.env.VITE_PUSHER_APP_CLUSTER : window.VITE_PUSHER_APP_CLUSTER);
 
             if (pusherKey) {
+                const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
                 this.echo = new Echo({
                     broadcaster: 'pusher',
                     key: pusherKey,
                     cluster: pusherCluster || 'mt1',
                     forceTLS: true,
-                    encrypted: true
+                    encrypted: true,
+                    authEndpoint: '/broadcasting/auth',
+                    auth: {
+                        headers: {
+                            ...(csrfToken ? { 'X-CSRF-TOKEN': csrfToken } : {}),
+                            'Accept': 'application/json',
+                            'X-Requested-With': 'XMLHttpRequest'
+                        }
+                    }
                 });
             }
         }
@@ -79,16 +88,25 @@ class ClinicalMonitoringService {
     subscribeToAlerts(callback) {
         if (!this.echo) {
             console.error('Echo instance not available for alerts subscription');
-            return;
+            return null;
         }
 
         try {
-            this.echo.private('clinical-alerts')
-                .listen('.clinical.alert.triggered', (e) => {
-                    callback(e.alert);
-                });
+            const channel = this.echo.private('clinical-alerts');
+            channel.listen('.clinical.alert.triggered', (e) => {
+                callback(e.alert);
+            });
+
+            return () => {
+                try {
+                    channel.stopListening('.clinical.alert.triggered');
+                } catch (err) {
+                    // Ignore cleanup errors
+                }
+            };
         } catch (error) {
             console.error('Error subscribing to clinical alerts:', error);
+            return null;
         }
     }
 

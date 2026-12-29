@@ -92,7 +92,10 @@ class SpecialtySeeder extends Seeder
         ];
 
         foreach ($specialties as $specialty) {
-            Specialty::create($specialty);
+            Specialty::firstOrCreate(
+                ['slug' => \Illuminate\Support\Str::slug($specialty['name'])],
+                $specialty
+            );
         }
     }
 }

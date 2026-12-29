@@ -66,8 +66,8 @@ class RealtimeAppointmentQueue {
     async initializeRealtimeClient() {
         // Initialize the real-time appointment client
         this.realtimeClient = new RealtimeAppointmentClient({
-            pusherKey: window.PUSHER_KEY,
-            cluster: window.PUSHER_CLUSTER,
+            pusherKey: window.PUSHER_KEY || document.querySelector('meta[name="pusher-key"]')?.getAttribute('content'),
+            cluster: window.PUSHER_CLUSTER || document.querySelector('meta[name="pusher-cluster"]')?.getAttribute('content') || 'mt1',
             debugMode: window.DEBUG_REALTIME || false,
             enableNotifications: true,
             enableSounds: true
@@ -350,8 +350,12 @@ class RealtimeAppointmentQueue {
         try {
             const notes = document.getElementById('status-update-notes')?.value || '';
 
-            const response = await fetch(`${this.options.statusUpdateApi}/${appointmentId}`, {
-                method: 'PATCH',
+            const statusUrl = this.options.statusUpdateApi.includes('__APPOINTMENT_ID__')
+                ? this.options.statusUpdateApi.replace('__APPOINTMENT_ID__', encodeURIComponent(appointmentId))
+                : `${this.options.statusUpdateApi}/${appointmentId}`;
+
+            const response = await fetch(statusUrl, {
+                method: this.options.statusMethod || 'PATCH',
                 headers: {
                     'Content-Type': 'application/json',
                     'X-CSRF-TOKEN': this.options.csrfToken

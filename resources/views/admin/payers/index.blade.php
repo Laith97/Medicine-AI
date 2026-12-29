@@ -10,7 +10,7 @@
                 <h1 class="h3 mb-0">Payer Management</h1>
                 <p class="text-muted">Manage insurance payers and their configurations</p>
             </div>
-            <a href="{{ route('admin.payers.create') }}" class="btn btn-primary">
+            <a href="{{ \App\Support\SafeRoute::to('admin.payers.create') }}" class="btn btn-primary">
                 <i class="fas fa-plus me-2"></i>Add New Payer
             </a>
         </div>
@@ -33,7 +33,7 @@
                     <div class="col-md-3">
                         <label class="form-label">&nbsp;</label>
                         @if(request('search'))
-                            <a href="{{ route('admin.payers.index') }}" class="btn btn-outline-secondary d-block">
+                            <a href="{{ \App\Support\SafeRoute::to('admin.payers.index') }}" class="btn btn-outline-secondary d-block">
                                 <i class="fas fa-times me-2"></i>Clear
                             </a>
                         @endif
@@ -81,19 +81,19 @@
                                         </td>
                                         <td>
                                             <div class="btn-group" role="group">
-                                                <a href="{{ route('admin.payers.show', $payer) }}"
+                                                <a href="{{ \App\Support\SafeRoute::to('admin.payers.show', $payer) }}"
                                                    class="btn btn-sm btn-outline-primary">
                                                     <i class="fas fa-eye"></i>
                                                 </a>
-                                                <a href="{{ route('admin.payers.edit', $payer) }}"
+                                                <a href="{{ \App\Support\SafeRoute::to('admin.payers.edit', $payer) }}"
                                                    class="btn btn-sm btn-outline-secondary">
                                                     <i class="fas fa-edit"></i>
                                                 </a>
-                                                <a href="{{ route('admin.payers.rules.index', $payer) }}"
+                                                <a href="{{ \App\Support\SafeRoute::to('admin.payers.rules.index', $payer) }}"
                                                    class="btn btn-sm btn-outline-info">
                                                     <i class="fas fa-cogs"></i>
                                                 </a>
-                                                <form action="{{ route('admin.payers.destroy', $payer) }}"
+                                                <form action="{{ \App\Support\SafeRoute::to('admin.payers.destroy', $payer) }}"
                                                       method="POST" class="d-inline"
                                                       onsubmit="return confirm('Are you sure you want to delete this payer?')">
                                                     @csrf
@@ -119,7 +119,7 @@
                         <i class="fas fa-building fa-3x text-muted mb-3"></i>
                         <h5 class="text-muted">No payers found</h5>
                         <p class="text-muted">Get started by adding your first payer.</p>
-                        <a href="{{ route('admin.payers.create') }}" class="btn btn-primary">
+                        <a href="{{ \App\Support\SafeRoute::to('admin.payers.create') }}" class="btn btn-primary">
                             <i class="fas fa-plus me-2"></i>Add First Payer
                         </a>
                     </div>

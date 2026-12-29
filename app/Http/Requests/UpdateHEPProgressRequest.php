@@ -11,19 +11,28 @@ class UpdateHEPProgressRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        // Patients can update their own progress, doctors can update for their patients
-        $assignment = \App\Models\HepAssignment::find($this->route('assignment_id'));
+        $user = $this->user();
+        if (!$user) {
+            return false;
+        }
+
+        $assignmentParam = $this->route('assignment') ?? $this->route('assignment_id');
+        $assignment = $assignmentParam instanceof \App\Models\HepAssignment
+            ? $assignmentParam
+            : \App\Models\HepAssignment::find($assignmentParam);
 
         if (!$assignment) {
             return false;
         }
 
-        if ($this->user()->id === $assignment->patient_id) {
-            return true; // Patient updating their own progress
+        if ((int) $user->id === (int) $assignment->patient_id) {
+            return true;
         }
 
-        if ($this->user()->hasRole('doctor') && $assignment->hepProgram->doctor_id === $this->user()->id) {
-            return true; // Doctor updating patient's progress
+        $isDoctor = $user->isDoctor() || ($user->isSubUser() && $user->parentUser?->isDoctor());
+        $effectiveDoctorUserId = $user->getEffectiveDoctorUser()?->id ?? $user->id;
+        if ($isDoctor && (int) $assignment->hepProgram?->doctor?->user_id === (int) $effectiveDoctorUserId) {
+            return true;
         }
 
         return false;
@@ -86,7 +95,10 @@ class UpdateHEPProgressRequest extends FormRequest
     public function withValidator($validator): void
     {
         $validator->after(function ($validator) {
-            $assignment = \App\Models\HepAssignment::find($this->route('assignment_id'));
+            $assignmentParam = $this->route('assignment') ?? $this->route('assignment_id');
+            $assignment = $assignmentParam instanceof \App\Models\HepAssignment
+                ? $assignmentParam
+                : \App\Models\HepAssignment::find($assignmentParam);
 
             if (!$assignment) {
                 $validator->errors()->add('assignment_id', 'HEP assignment not found.');

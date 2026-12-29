@@ -297,6 +297,10 @@ class MedicalAudioSocket implements MessageComponentInterface
 
     protected function startGoogleStream(&$session)
     {
+        if (!class_exists('\Google\Cloud\Speech\V1\SpeechClient')) {
+            throw new \RuntimeException('Google Cloud Speech v1 client is not installed; configure Google Speech v2 recognizer or use AssemblyAI fallback.');
+        }
+
         $speechClient = new SpeechClient([
             'credentials' => config('services.google.cloud.credentials'),
         ]);

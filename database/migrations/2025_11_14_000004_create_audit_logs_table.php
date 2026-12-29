@@ -39,6 +39,9 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::dropIfExists('audit_logs');
+        // Do not drop the active audit_logs table owned by 2025_08_11_123500
+        if (Schema::hasTable('audit_logs') && !Schema::hasColumn('audit_logs', 'model_type')) {
+            Schema::dropIfExists('audit_logs');
+        }
     }
 };

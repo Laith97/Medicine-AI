@@ -22,8 +22,29 @@ window.addEventListener('unhandledrejection', (e) => {
 
 Alpine.start();
 
-// Mount Clinical Monitoring React App
-import ClinicalMonitoringApp from './components/ClinicalMonitoringApp';
-document.addEventListener('DOMContentLoaded', () => {
-    ClinicalMonitoringApp();
-});
+// Lazy-mount Clinical Monitoring React App only when mount roots exist,
+// so React/Chart.js/Lucide are code-split and not loaded on every page.
+const mountClinicalMonitoring = () => {
+    const hasMountPoint =
+        document.getElementById('clinical-dashboard-root') ||
+        document.getElementById('alert-management-root') ||
+        document.getElementById('clinical-config-root');
+
+    if (!hasMountPoint) {
+        return;
+    }
+
+    import('./components/ClinicalMonitoringApp')
+        .then(({ default: ClinicalMonitoringApp }) => {
+            ClinicalMonitoringApp();
+        })
+        .catch((error) => {
+            console.error('Failed to load clinical monitoring app:', error);
+        });
+};
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', mountClinicalMonitoring);
+} else {
+    mountClinicalMonitoring();
+}

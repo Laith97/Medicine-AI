@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { WidgetType } from '../../types/dashboard';
 
 interface DashboardHeaderProps {
@@ -6,6 +6,8 @@ interface DashboardHeaderProps {
   isEditMode: boolean;
   onToggleEditMode: () => void;
   onAddWidget: (type: WidgetType) => void;
+  onRefresh?: () => void;
+  onExport?: () => void;
 }
 
 const DashboardHeader: React.FC<DashboardHeaderProps> = ({
@@ -13,7 +15,13 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
   isEditMode,
   onToggleEditMode,
   onAddWidget,
+  onRefresh,
+  onExport,
 }) => {
+  const [addMenuOpen, setAddMenuOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const addMenuRef = useRef<HTMLDivElement>(null);
+
   const widgetTypes: { type: WidgetType; label: string; icon: string }[] = [
     { type: 'kpi', label: 'KPI Card', icon: 'fas fa-chart-line' },
     { type: 'chart', label: 'Chart.js Chart', icon: 'fas fa-chart-bar' },
@@ -21,6 +29,31 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
     { type: 'table', label: 'Table', icon: 'fas fa-table' },
     { type: 'text', label: 'Text', icon: 'fas fa-font' },
   ];
+
+  useEffect(() => {
+    if (!addMenuOpen) return;
+
+    const handleClickOutside = (event: MouseEvent) => {
+      if (addMenuRef.current && !addMenuRef.current.contains(event.target as Node)) {
+        setAddMenuOpen(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [addMenuOpen]);
+
+  const handleShare = async () => {
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(window.location.href);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+      }
+    } catch (err) {
+      console.warn('Failed to copy dashboard URL');
+    }
+  };
 
   return (
     <header className="bg-white shadow-sm border-b border-gray-200 px-4 sm:px-6 py-4">
@@ -34,32 +67,42 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
 
         <div className="flex flex-wrap items-center gap-2 sm:gap-3">
           {isEditMode && (
-            <div className="relative">
+            <div className="relative" ref={addMenuRef}>
               <button
+                type="button"
                 className="inline-flex items-center px-4 py-2 border border-gray-300 rounded-md shadow-sm text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
-                onClick={() => {}}
+                onClick={() => setAddMenuOpen((open) => !open)}
+                aria-expanded={addMenuOpen}
+                aria-haspopup="menu"
               >
                 <i className="fas fa-plus mr-2"></i>
                 Add Widget
               </button>
-              <div className="absolute right-0 mt-2 w-48 bg-white rounded-md shadow-lg ring-1 ring-black ring-opacity-5 z-10 hidden group-hover:block">
-                <div className="py-1">
-                  {widgetTypes.map(({ type, label, icon }) => (
-                    <button
-                      key={type}
-                      onClick={() => onAddWidget(type)}
-                      className="flex items-center w-full px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
-                    >
-                      <i className={`${icon} mr-2`}></i>
-                      {label}
-                    </button>
-                  ))}
+              {addMenuOpen && (
+                <div className="absolute right-0 mt-2 w-48 bg-white rounded-md shadow-lg ring-1 ring-black ring-opacity-5 z-20">
+                  <div className="py-1">
+                    {widgetTypes.map(({ type, label, icon }) => (
+                      <button
+                        key={type}
+                        type="button"
+                        onClick={() => {
+                          onAddWidget(type);
+                          setAddMenuOpen(false);
+                        }}
+                        className="flex items-center w-full px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+                      >
+                        <i className={`${icon} mr-2`}></i>
+                        {label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
           )}
 
           <button
+            type="button"
             onClick={onToggleEditMode}
             aria-label={isEditMode ? 'Exit edit mode' : 'Enter edit mode'}
             aria-pressed={isEditMode}
@@ -73,14 +116,31 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
             {isEditMode ? 'Done Editing' : 'Edit Dashboard'}
           </button>
 
-          <button className="inline-flex items-center px-4 py-2 border border-gray-300 rounded-md shadow-sm text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500">
+          <button
+            type="button"
+            onClick={onRefresh}
+            className="inline-flex items-center px-4 py-2 border border-gray-300 rounded-md shadow-sm text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
+          >
+            <i className="fas fa-sync-alt mr-2"></i>
+            Refresh
+          </button>
+
+          <button
+            type="button"
+            onClick={onExport}
+            className="inline-flex items-center px-4 py-2 border border-gray-300 rounded-md shadow-sm text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
+          >
             <i className="fas fa-download mr-2"></i>
             Export
           </button>
 
-          <button className="inline-flex items-center px-4 py-2 border border-gray-300 rounded-md shadow-sm text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500">
+          <button
+            type="button"
+            onClick={handleShare}
+            className="inline-flex items-center px-4 py-2 border border-gray-300 rounded-md shadow-sm text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
+          >
             <i className="fas fa-share mr-2"></i>
-            Share
+            {copied ? 'Copied!' : 'Share'}
           </button>
         </div>
       </div>

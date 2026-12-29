@@ -139,9 +139,9 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script>
     // Safe JSON parsing with fallbacks
-    const appointmentsData = {!! json_encode($chartData['appointments'] ?? [0,0,0,0,0,0,0,0,0,0,0,0]) !!};
-    const specialtyLabels = {!! json_encode($chartData['specialty_labels'] ?? ['No Data']) !!};
-    const specialtyData = {!! json_encode($chartData['specialty_data'] ?? [1]) !!};
+    const appointmentsData = @json($chartData['appointments'] ?? [0,0,0,0,0,0,0,0,0,0,0,0]);
+    const specialtyLabels = @json($chartData['specialty_labels'] ?? ['No Data']);
+    const specialtyData = @json($chartData['specialty_data'] ?? [1]);
 
     // Appointments Chart
     const appointmentsCtx = document.getElementById('appointmentsChart').getContext('2d');

@@ -11,7 +11,7 @@
                     <h1 class="h3 mb-0">Edit Monthly Invoice Settings</h1>
                     <p class="text-muted mb-0">Configure monthly invoicing for {{ $user->name }}</p>
                 </div>
-                <a href="{{ route('admin.monthly-invoices.index') }}" class="btn btn-secondary">
+                <a href="{{ \App\Support\SafeRoute::to('admin.monthly-invoices.index') }}" class="btn btn-secondary">
                     <i class="fas fa-arrow-left"></i> Back to List
                 </a>
             </div>
@@ -23,7 +23,7 @@
                             <h5 class="mb-0">Monthly Invoice Configuration</h5>
                         </div>
                         <div class="card-body">
-                            <form method="POST" action="{{ route('admin.monthly-invoices.update', $user) }}">
+                            <form method="POST" action="{{ \App\Support\SafeRoute::to('admin.monthly-invoices.update', $user) }}">
                                 @csrf
                                 @method('PUT')
 
@@ -141,7 +141,7 @@
                                 </div>
 
                                 <div class="d-flex justify-content-between">
-                                    <a href="{{ route('admin.monthly-invoices.index') }}" class="btn btn-secondary">
+                                    <a href="{{ \App\Support\SafeRoute::to('admin.monthly-invoices.index') }}" class="btn btn-secondary">
                                         <i class="fas fa-times"></i> Cancel
                                     </a>
                                     <button type="submit" class="btn btn-primary">
@@ -219,7 +219,7 @@
                         </div>
                         <div class="card-body">
                             @if($setting->is_restricted)
-                                <form method="POST" action="{{ route('admin.monthly-invoices.unrestrict', $user) }}" class="mb-2">
+                                <form method="POST" action="{{ \App\Support\SafeRoute::to('admin.monthly-invoices.unrestrict', $user) }}" class="mb-2">
                                     @csrf
                                     <button type="submit" class="btn btn-success btn-sm w-100" 
                                             onclick="return confirm('Are you sure you want to unrestrict this user?')">
@@ -233,7 +233,7 @@
                                 </button>
                             @endif
                             
-                            <a href="{{ route('admin.invoices.index', ['user_id' => $user->id]) }}" 
+                            <a href="{{ \App\Support\SafeRoute::to('admin.invoices.index', ['user_id' => $user->id]) }}"
                                class="btn btn-info btn-sm w-100">
                                 <i class="fas fa-file-invoice"></i> View Invoices
                             </a>
@@ -249,7 +249,7 @@
 <div class="modal fade" id="restrictUserModal" tabindex="-1">
     <div class="modal-dialog">
         <div class="modal-content">
-            <form method="POST" action="{{ route('admin.monthly-invoices.restrict', $user) }}">
+            <form method="POST" action="{{ \App\Support\SafeRoute::to('admin.monthly-invoices.restrict', $user) }}">
                 @csrf
                 <div class="modal-header">
                     <h5 class="modal-title">Restrict User Access</h5>

@@ -113,7 +113,7 @@ class StripeService
         $customer = $this->createOrGetCustomer($user);
         
         // Convert amount to cents for Stripe
-        $amountInCents = (int) ($amount * 100);
+        $amountInCents = (int) round($amount * 100);
         
         // Determine Stripe interval and plan name
         $stripeInterval = $billingCycle === 'yearly' ? 'year' : 'month';

@@ -4,13 +4,18 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Console\Scheduling\Schedule;
-use Illuminate\Broadcasting\BroadcastServiceProvider;
 use Laravel\Sanctum\SanctumServiceProvider;
+use App\Jobs\CleanupExpiredKioskSessions;
 use App\Jobs\CreateMonthlyInvoices;
+use App\Jobs\ProcessClaimWorkflowAutomation;
+use App\Jobs\ProcessInvoicePayments;
+use App\Jobs\ProcessOverdueInvoices;
+use App\Jobs\ProcessSubscriptionLifecycle;
+use App\Jobs\ProcessWorkflowTasks;
 use App\Jobs\SendInvoiceNotifications;
 use App\Jobs\SyncStripeInvoices;
-use App\Jobs\ProcessOverdueInvoices;
-use App\Jobs\ProcessInvoicePayments;
+use App\Jobs\WaitlistCleanupJob;
+use App\Jobs\WaitlistMonitoringJob;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -24,9 +29,10 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withProviders([
         SanctumServiceProvider::class,
-        BroadcastServiceProvider::class,
     ])
     ->withMiddleware(function (Middleware $middleware) {
+        $middleware->statefulApi();
+
         $middleware->alias([
             'admin' => \App\Http\Middleware\AdminMiddleware::class,
             'admin.impersonation' => \App\Http\Middleware\AdminImpersonation::class,
@@ -42,6 +48,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'eligibility.access' => \App\Http\Middleware\EligibilityAccessControl::class,
             'hep.rate' => \App\Http\Middleware\HEPRateLimit::class,
             'billing.rate' => \App\Http\Middleware\BillingRateLimit::class,
+            'kiosk.auth' => \App\Http\Middleware\AuthenticateKioskDevice::class,
             'kiosk.rate-limit' => \App\Http\Middleware\KioskRateLimit::class,
             'kiosk.session-isolation' => \App\Http\Middleware\KioskSessionIsolation::class,
             'analytics.access' => \App\Http\Middleware\AnalyticsAccess::class,
@@ -56,7 +63,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->appendToGroup('api', \App\Http\Middleware\MetricsCollectionMiddleware::class);
 
         // Stripe webhooks verify via Stripe-Signature, not CSRF session tokens
-        $middleware->validateCsrfTokens(except: ['stripe/webhook', 'stripe/*']);
+        $middleware->validateCsrfTokens(except: ['stripe/webhook']);
 
         // Handle doctor domains and subdomains
         $middleware->prependToGroup('web', \App\Http\Middleware\HandleDoctorDomains::class);
@@ -78,7 +85,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->job(new SyncStripeInvoices())->everyFourHours()->withoutOverlapping();
 
         // Process expired trials daily at 1 AM
-        $schedule->command('trials:process-expired')->dailyAt('01:00');
+        $schedule->command('trials:process-expired')->dailyAt('01:00')->withoutOverlapping();
 
         // Process pending claims for denial risk scoring and underpayment detection daily at 2 AM
         $schedule->command('billing:process-pending-claims')
@@ -103,6 +110,79 @@ return Application::configure(basePath: dirname(__DIR__))
             ->monthlyOn(1, '02:00')
             ->withoutOverlapping()
             ->runInBackground();
+
+        // Clean up expired kiosk sessions every 15 minutes
+        $schedule->job(new CleanupExpiredKioskSessions())
+            ->everyFifteenMinutes()
+            ->withoutOverlapping();
+
+        // Process workflow tasks and send reminders hourly
+        $schedule->job(new ProcessWorkflowTasks())
+            ->hourly()
+            ->withoutOverlapping();
+
+        // Process claim workflow automation every 4 hours (grouped per hospital)
+        $schedule->call(function () {
+            $pendingByHospital = \App\Models\Claim::where('claim_status', 'pending')
+                ->whereNotNull('hospital_id')
+                ->get()
+                ->groupBy('hospital_id');
+
+            foreach ($pendingByHospital as $hospitalId => $claims) {
+                ProcessClaimWorkflowAutomation::dispatch($claims, (int) $hospitalId);
+            }
+        })
+            ->name('process-claim-workflow-automation')
+            ->everyFourHours()
+            ->withoutOverlapping();
+
+        // Process subscription lifecycle daily at 8 AM
+        $schedule->job(new ProcessSubscriptionLifecycle())
+            ->dailyAt('08:00')
+            ->withoutOverlapping();
+
+        // Clean up expired waitlist entries daily at 3:30 AM
+        $schedule->job(new WaitlistCleanupJob())
+            ->dailyAt('03:30')
+            ->withoutOverlapping();
+
+        // Monitor waitlists for newly opened slots every 30 minutes
+        $schedule->job(new WaitlistMonitoringJob())
+            ->everyThirtyMinutes()
+            ->withoutOverlapping();
+
+        // Run system monitoring every 5 minutes
+        $schedule->command('monitor:system --all')
+            ->everyFiveMinutes()
+            ->withoutOverlapping()
+            ->runInBackground();
+
+        // Train ML models daily at 2 AM
+        $schedule->command('models:train')
+            ->dailyAt('02:00')
+            ->withoutOverlapping()
+            ->runInBackground()
+            ->evenInMaintenanceMode();
+
+        // Retrain ML models daily at 2:30 AM
+        $schedule->command('predictions:retrain')
+            ->dailyAt('02:30')
+            ->withoutOverlapping()
+            ->runInBackground()
+            ->evenInMaintenanceMode();
+
+        // Check model health every 6 hours
+        $schedule->command('models:health')
+            ->everySixHours()
+            ->withoutOverlapping()
+            ->runInBackground();
+
+        // Generate predictions for next 7 days daily at 3 AM
+        $schedule->command('predictions:generate')
+            ->dailyAt('03:00')
+            ->withoutOverlapping()
+            ->runInBackground()
+            ->evenInMaintenanceMode();
     })
     ->withExceptions(function (Exceptions $exceptions) {
         //

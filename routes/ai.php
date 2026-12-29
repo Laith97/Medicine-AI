@@ -5,8 +5,8 @@ use App\Http\Controllers\OpenAIController;
 use App\Http\Controllers\VoiceAssistantController;
 use Illuminate\Support\Facades\Route;
 
-// AI Prescription Suggestion Routes
-Route::middleware(['auth', 'sub.user.permissions'])->prefix('ai')->name('ai.')->group(function () {
+// AI Prescription Suggestion Routes (doctors and their authorized sub-users only)
+Route::middleware(['auth', 'role:doctor', 'sub.user.permissions'])->prefix('ai')->name('ai.')->group(function () {
 
     // Ambient Listening routes for AI-powered consultation recording
     Route::prefix('ambient-listening')->name('ambient-listening.')->group(function () {
@@ -30,7 +30,6 @@ Route::middleware(['auth', 'sub.user.permissions'])->prefix('ai')->name('ai.')->
         Route::post('/save-diagnosis-only', [VoiceAssistantController::class, 'saveDiagnosisOnly'])->name('save-diagnosis-only');
         Route::post('/create-new-patient', [VoiceAssistantController::class, 'createNewPatient'])->name('create-new-patient');
         Route::post('/reset-session', [VoiceAssistantController::class, 'resetSession'])->name('reset-session');
-        Route::post('/save-post-recording-diagnosis', [VoiceAssistantController::class, 'savePostRecordingDiagnosis'])->name('save-post-recording-diagnosis');
         Route::post('/save-diagnosis-and-complete', [VoiceAssistantController::class, 'saveDiagnosisAndComplete'])->name('save-diagnosis-and-complete');
         Route::post('/complete-consultation', [VoiceAssistantController::class, 'completeConsultation'])->name('complete-consultation');
         Route::post('/process-audio-server', [VoiceAssistantController::class, 'processAudioServer'])->name('process-audio-server');
@@ -39,7 +38,9 @@ Route::middleware(['auth', 'sub.user.permissions'])->prefix('ai')->name('ai.')->
 
     // AI suggestion route for appointments (prescription suggestions)
     Route::post('/appointments/{appointment}/suggest', [AppointmentController::class, 'aiSuggest'])->name('appointments.suggest');
-    Route::post('/appointments/test-openai', [AppointmentController::class, 'testOpenAI'])->name('appointments.test-openai');
+    if (app()->environment('local')) {
+        Route::post('/appointments/test-openai', [AppointmentController::class, 'testOpenAI'])->name('appointments.test-openai');
+    }
 
     // AI Medical Copilot route for comprehensive clinical decision support
     Route::post('/appointments/{appointment}/medical-copilot', [AppointmentController::class, 'aiMedicalCopilot'])->name('appointments.medical-copilot');
@@ -48,13 +49,10 @@ Route::middleware(['auth', 'sub.user.permissions'])->prefix('ai')->name('ai.')->
     Route::get('/patients/{patientId}/ai-analyses', [AppointmentController::class, 'getPatientAIAnalyses'])->name('patients.ai-analyses');
     Route::get('/ai-analyses/{analysisId}', [AppointmentController::class, 'showAIAnalysis'])->name('ai-analyses.show');
     Route::post('/appointments/{appointment}/ai-analyses/save', [AppointmentController::class, 'saveAICopilotAnalysis'])->name('appointments.ai-analyses.save');
-    Route::post('/ai-analyses/{analysisId}/review', [AppointmentController::class, 'reviewAIAnalysis'])->name('ai-analyses.review');
 
     // General AI routes that may be used for prescription suggestions
-    Route::get('/progress', function () { return view('openai-progress'); })->name('progress');
-    Route::post('/respond', [OpenAIController::class, 'getResponse'])->name('respond');
-    Route::post('/follow-up', [OpenAIController::class, 'followUp'])->name('follow-up');
-    Route::post('/create-manual-diagnosis', [OpenAIController::class, 'createManualDiagnosis'])->name('create-manual-diagnosis');
+    Route::view('/progress', 'openai-progress')->name('progress');
+    Route::post('/create-manual-diagnosis', [VoiceAssistantController::class, 'createManualDiagnosis'])->name('create-manual-diagnosis');
     Route::post('/patient-summary', [OpenAIController::class, 'generatePatientSummary'])->name('patient-summary');
 
     // AI Documentation Intelligence routes
@@ -71,3 +69,8 @@ Route::middleware(['auth', 'sub.user.permissions'])->prefix('ai')->name('ai.')->
         Route::get('/{docId}/export', [\App\Http\Controllers\AIDocumentationController::class, 'export'])->name('export');
     });
 });
+
+// Preserve exact route name doctor.appointments.save-quick-data
+Route::middleware(['auth', 'role:doctor', 'sub.user.permissions'])
+    ->post('/ai/appointments/{appointment}/save-quick-data', [AppointmentController::class, 'saveQuickData'])
+    ->name('doctor.appointments.save-quick-data');

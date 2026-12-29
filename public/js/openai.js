@@ -1,3 +1,12 @@
+function escapeHtml(value) {
+    return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+}
+
 // Main DOMContentLoaded event - consolidate all initialization here
 document.addEventListener('DOMContentLoaded', function() {
     
@@ -336,7 +345,14 @@ function initializeSymptomsDropdown() {
                     // Add to custom symptoms container for display
                     const symptomTag = document.createElement('span');
                     symptomTag.className = 'badge bg-secondary me-2 mb-2';
-                    symptomTag.innerHTML = `${symptomText} <button type="button" class="btn-close btn-close-white ms-1" style="font-size: 0.7em;"></button>`;
+                    const symptomLabel = document.createElement('span');
+                    symptomLabel.textContent = symptomText;
+                    const removeBtn = document.createElement('button');
+                    removeBtn.type = 'button';
+                    removeBtn.className = 'btn-close btn-close-white ms-1';
+                    removeBtn.style.fontSize = '0.7em';
+                    removeBtn.setAttribute('aria-label', 'Remove symptom');
+                    symptomTag.append(symptomLabel, ' ', removeBtn);
                     
                     symptomTag.querySelector('.btn-close').addEventListener('click', function() {
                         // Remove from Choices.js
@@ -404,7 +420,7 @@ function initializeFileUpload() {
                 <div class="selected-file-item d-flex align-items-center justify-content-between p-2 mb-2 border rounded">
                     <div class="file-info">
                         <i class="fas fa-file me-2"></i>
-                        <span class="file-name">${file.name}</span>
+                        <span class="file-name">${escapeHtml(file.name)}</span>
                         <small class="text-muted ms-2">(${(file.size / 1024).toFixed(1)} KB)</small>
                     </div>
                     <button type="button" class="btn btn-sm btn-outline-danger remove-file" data-index="${index}">
@@ -645,12 +661,15 @@ function addChatMessage(content, sender) {
         document.getElementById('chat-messages').appendChild(messageDiv);
     } else if (sender === 'error') {
         messageDiv.className = 'chat-message error-message';
-        messageDiv.innerHTML = `
-            <div class="error-content">
-                <i class="fas fa-exclamation-triangle me-2"></i>
-                <div class="error-text">${content}</div>
-            </div>
-        `;
+        const errorContent = document.createElement('div');
+        errorContent.className = 'error-content';
+        const errorIcon = document.createElement('i');
+        errorIcon.className = 'fas fa-exclamation-triangle me-2';
+        const errorText = document.createElement('div');
+        errorText.className = 'error-text';
+        errorText.textContent = content;
+        errorContent.append(errorIcon, errorText);
+        messageDiv.appendChild(errorContent);
         
         // Add to chat
         document.getElementById('chat-messages').appendChild(messageDiv);

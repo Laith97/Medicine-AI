@@ -263,7 +263,13 @@
                                 <div class="sections-container" id="sectionsContainer">
                                     @if($landingPage->page_sections)
                                         @foreach($landingPage->page_sections as $section)
-                                            @include('doctor.landing-page.sections.' . $section['type'], ['section' => $section, 'isBuilder' => true])
+                                            @php
+                                                $allowedSectionTypes = ['hero', 'about', 'services', 'testimonials', 'contact', 'cta', 'gallery', 'faq'];
+                                                $sectionType = $section['type'] ?? '';
+                                            @endphp
+                                            @if(in_array($sectionType, $allowedSectionTypes, true) && view()->exists('doctor.landing-page.sections.' . $sectionType))
+                                                @include('doctor.landing-page.sections.' . $sectionType, ['section' => $section, 'isBuilder' => true])
+                                            @endif
                                         @endforeach
                                     @else
                                         <div class="empty-canvas">

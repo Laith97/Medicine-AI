@@ -5,7 +5,6 @@ namespace App\Services;
 use App\Models\User;
 use App\Models\MonthlyInvoiceSetting;
 use App\Models\StripeInvoice;
-use App\Notifications\SubscriptionExpired;
 use App\Notifications\GracePeriodReminder;
 use App\Notifications\FinalWarning;
 use App\Notifications\AccountRestricted;

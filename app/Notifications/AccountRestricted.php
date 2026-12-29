@@ -20,8 +20,6 @@ class AccountRestricted extends Notification implements ShouldQueue, ShouldBroad
     public function __construct(
         private MonthlyInvoiceSetting $setting
     ) {
-        $this->onQueue('realtime');
-        $this->delay(0);
     }
 
     public function via($notifiable): array
@@ -72,7 +70,7 @@ class AccountRestricted extends Notification implements ShouldQueue, ShouldBroad
             ->line('2. Renew your subscription')
             ->line('**Your Plan:** ' . $this->setting->getAmountWithPeriod())
             ->action('💳 Pay & Restore Access', $renewalUrl)
-            ->action('📄 View Outstanding Invoices', $invoicesUrl)
+            ->line('View outstanding invoices: ' . $invoicesUrl)
             ->line('**Need help?** Contact our support team immediately:')
             ->line('📧 Email: ' . config('app.support_email', 'support@medcuraai.com'))
             ->line('📞 Phone: ' . config('app.support_phone', '+1-800-MEDCURA'))
@@ -112,13 +110,20 @@ class AccountRestricted extends Notification implements ShouldQueue, ShouldBroad
     }
 
     /**
-     * Get the channels the notification should broadcast on.
+     * Get the array representation of the notification for database storage.
      *
-     * @return array
+     * @return array<string, mixed>
      */
-    public function broadcastOn(): array
+    public function toArray(object $notifiable): array
     {
-        return [new PrivateChannel('App.User.' . ($this->notifiable?->id ?? 'default'))];
+        return [
+            'type' => 'account_restricted',
+            'title' => 'Account Restricted',
+            'message' => 'Your account has been restricted due to an expired subscription.',
+            'link' => route('subscription.manage'),
+            'setting_id' => $this->setting->id ?? null,
+            'created_at' => now()->toISOString(),
+        ];
     }
 
     /**

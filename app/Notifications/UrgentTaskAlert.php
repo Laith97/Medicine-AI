@@ -118,17 +118,6 @@ class UrgentTaskAlert extends Notification implements ShouldQueue, ShouldBroadca
         };
     }
 
-    /**
-     * Get the channels the notification should broadcast on.
-     *
-     * @return array
-     */
-    public function broadcastOn(): array
-    {
-        // Use the task's assigned_to directly since notifiable may be null during queue processing
-        $userId = $this->task->assigned_to ?? $this->notifiable?->id ?? 'default';
-        return [new PrivateChannel('App.User.' . $userId)];
-    }
 
     /**
      * Get the broadcast event name.

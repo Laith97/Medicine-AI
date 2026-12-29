@@ -2320,7 +2320,7 @@ function debugMLRiskAssessment() {
         }
     @endphp
     console.log('🔧 ML Features Extracted:', {
-        features_array: {{ json_encode($features) }},
+        features_array: @json($features),
         breakdown: {
             no_show_count: {{ $features[0] ?? 0 }},
             last_visit_days: {{ $features[1] ?? 0 }},

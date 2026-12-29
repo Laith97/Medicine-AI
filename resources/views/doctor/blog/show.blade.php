@@ -64,7 +64,7 @@
                         <p class="mb-0 mt-1" style="font-size:0.95rem;color:#334155;line-height:1.6">{{ $post->short_description }}</p>
                     </div>
                     <div class="blog-content">
-                        {!! nl2br(e($post->content)) !!}
+                        {!! \App\Support\HtmlSanitizer::clean($post->content) !!}
                     </div>
                 </div>
             </div>

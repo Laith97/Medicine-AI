@@ -34,9 +34,11 @@ class HEPAnalyticsController extends Controller
             'end_date' => 'nullable|date|after_or_equal:start_date',
         ]);
 
+        $hospitalId = $this->resolveAuthorizedHospitalId($request, $request->input('hospital_id'));
+
         try {
             $analytics = $this->analyticsService->getClinicalEffectivenessAnalytics(
-                $request->hospital_id,
+                $hospitalId,
                 $request->start_date,
                 $request->end_date
             );
@@ -72,10 +74,19 @@ class HEPAnalyticsController extends Controller
             'end_date' => 'nullable|date|after_or_equal:start_date',
         ]);
 
+        $hospitalId = $this->resolveAuthorizedHospitalId($request, $request->input('hospital_id'));
+
+        if ($request->filled('patient_id') && !$this->canAccessPatient($request->user(), (int) $request->patient_id)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized access to patient analytics.'
+            ], 403);
+        }
+
         try {
             $patterns = $this->analyticsService->getAdherencePatterns(
                 $request->patient_id,
-                $request->hospital_id,
+                $hospitalId,
                 $request->start_date,
                 $request->end_date
             );
@@ -110,9 +121,11 @@ class HEPAnalyticsController extends Controller
             'end_date' => 'nullable|date|after_or_equal:start_date',
         ]);
 
+        $hospitalId = $this->resolveAuthorizedHospitalId($request, $request->input('hospital_id'));
+
         try {
             $metrics = $this->analyticsService->getClinicianMetrics(
-                $request->hospital_id,
+                $hospitalId,
                 $request->start_date,
                 $request->end_date
             );
@@ -152,9 +165,12 @@ class HEPAnalyticsController extends Controller
             'filters.status' => 'nullable|in:active,completed,paused',
         ]);
 
+        $filters = $request->filters ?? [];
+        $filters['hospital_id'] = $this->resolveAuthorizedHospitalId($request, $filters['hospital_id'] ?? null);
+
         // Validate export request
         $format = $request->input('format');
-        $errors = $this->exportService->validateExportRequest($request->filters ?? [], $format);
+        $errors = $this->exportService->validateExportRequest($filters, $format);
         if (!empty($errors)) {
             return response()->json([
                 'success' => false,
@@ -166,7 +182,7 @@ class HEPAnalyticsController extends Controller
         try {
             $export = $this->exportService->exportForResearch(
                 auth()->user(),
-                $request->filters ?? [],
+                $filters,
                 $format,
                 $request->anonymize ?? true
             );
@@ -201,6 +217,13 @@ class HEPAnalyticsController extends Controller
     public function exportForInsurance(Request $request, int $patientId)
     {
         $this->authorize('exportPatientData', User::class);
+
+        if (!$this->canAccessPatient($request->user(), $patientId)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized access to patient data.'
+            ], 403);
+        }
 
         $request->validate([
             'format' => 'required|in:csv,json,xml',
@@ -300,22 +323,24 @@ class HEPAnalyticsController extends Controller
             '1y' => now()->subYear(),
         };
 
+        $hospitalId = $this->resolveAuthorizedHospitalId($request, $request->input('hospital_id'));
+
         try {
             $clinical = $this->analyticsService->getClinicalEffectivenessAnalytics(
-                $request->hospital_id,
+                $hospitalId,
                 $startDate->toDateString(),
                 $endDate->toDateString()
             );
 
             $adherence = $this->analyticsService->getAdherencePatterns(
                 null,
-                $request->hospital_id,
+                $hospitalId,
                 $startDate->toDateString(),
                 $endDate->toDateString()
             );
 
             $clinician = $this->analyticsService->getClinicianMetrics(
-                $request->hospital_id,
+                $hospitalId,
                 $startDate->toDateString(),
                 $endDate->toDateString()
             );
@@ -341,5 +366,52 @@ class HEPAnalyticsController extends Controller
                 'message' => 'Failed to retrieve dashboard data'
             ], 500);
         }
+    }
+
+    private function resolveAuthorizedHospitalId(Request $request, $requestedHospitalId): ?int
+    {
+        $user = $request->user();
+        if ($user->isAdmin()) {
+            return $requestedHospitalId !== null ? (int) $requestedHospitalId : null;
+        }
+
+        if ($requestedHospitalId !== null && (int) $requestedHospitalId !== (int) $user->hospital_id) {
+            abort(403, 'Unauthorized hospital scope.');
+        }
+
+        return $user->hospital_id ? (int) $user->hospital_id : null;
+    }
+
+    private function canAccessPatient(User $actor, int $patientId): bool
+    {
+        if ($actor->isAdmin()) {
+            return true;
+        }
+
+        $patient = User::find($patientId);
+        if (!$patient) {
+            return false;
+        }
+
+        if ($actor->isHospitalAdmin() && $actor->hospital_id) {
+            $hospitalId = (int) $actor->hospital_id;
+            return (int) $patient->hospital_id === $hospitalId
+                || (int) $patient->primaryDoctor?->hospital_id === $hospitalId
+                || \App\Models\Appointment::where('patient_id', $patientId)
+                    ->whereHas('doctor.user', fn ($q) => $q->where('hospital_id', $hospitalId))
+                    ->exists();
+        }
+
+        $effectiveDoctor = $actor->getEffectiveDoctor();
+        $effectiveDoctorUserId = $actor->getEffectiveDoctorUser()?->id ?? $actor->id;
+
+        if ($effectiveDoctor || $actor->isDoctor()) {
+            return (int) $patient->primary_doctor_id === (int) $effectiveDoctorUserId
+                || ($effectiveDoctor && \App\Models\Appointment::where('patient_id', $patientId)->where('doctor_id', $effectiveDoctor->id)->exists())
+                || \App\Models\Diagnosis::where('patient_id', $patientId)->where('doctor_id', $effectiveDoctorUserId)->exists()
+                || ($effectiveDoctor && \App\Models\HepProgram::where('patient_id', $patientId)->where('doctor_id', $effectiveDoctor->id)->exists());
+        }
+
+        return false;
     }
 }

@@ -4,6 +4,8 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Carbon\Carbon;
 
 class GoogleAccount extends Model
@@ -36,6 +38,52 @@ class GoogleAccount extends Model
     ];
 
     /**
+     * Encrypt OAuth access token at rest.
+     */
+    public function setAccessTokenAttribute($value): void
+    {
+        $this->attributes['access_token'] = $value ? Crypt::encryptString((string) $value) : null;
+    }
+
+    /**
+     * Decrypt OAuth access token (gracefully supports legacy plaintext rows).
+     */
+    public function getAccessTokenAttribute($value): ?string
+    {
+        if (!$value) {
+            return null;
+        }
+        try {
+            return Crypt::decryptString($value);
+        } catch (DecryptException $e) {
+            return $value;
+        }
+    }
+
+    /**
+     * Encrypt OAuth refresh token at rest.
+     */
+    public function setRefreshTokenAttribute($value): void
+    {
+        $this->attributes['refresh_token'] = $value ? Crypt::encryptString((string) $value) : null;
+    }
+
+    /**
+     * Decrypt OAuth refresh token (gracefully supports legacy plaintext rows).
+     */
+    public function getRefreshTokenAttribute($value): ?string
+    {
+        if (!$value) {
+            return null;
+        }
+        try {
+            return Crypt::decryptString($value);
+        } catch (DecryptException $e) {
+            return $value;
+        }
+    }
+
+    /**
      * Get the doctor that owns the Google account
      */
     public function doctor()
@@ -64,7 +112,7 @@ class GoogleAccount extends Model
      */
     public function needsTokenRefresh()
     {
-        return $this->token_expires_at && $this->token_expires_at->subMinutes(5)->isPast();
+        return $this->token_expires_at && $this->token_expires_at->copy()->subMinutes(5)->isPast();
     }
 
     /**

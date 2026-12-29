@@ -9,9 +9,5 @@
 @endsection
 
 @push('scripts')
-<script type="module" src="{{ mix('resources/js/analytics-dashboard/main.tsx') }}"></script>
-@endpush
-
-@push('styles')
-<link rel="stylesheet" href="{{ mix('resources/js/analytics-dashboard/index.css') }}">
+@vite(['resources/js/analytics-dashboard/main.tsx'])
 @endpush

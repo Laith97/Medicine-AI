@@ -15,14 +15,22 @@ class HepProgramPolicy
      */
     public function view(User $user, HepProgram $program): bool
     {
-        // Doctors can view their own HEP programs
-        if ($user->isDoctor()) {
-            return $program->doctor->user_id === $user->id;
+        if ($user->isAdmin()) {
+            return true;
         }
 
-        // Sub-users can view HEP programs of their parent doctor
-        if ($user->isSubUser() && $user->parentUser) {
-            return $program->doctor->user_id === $user->parentUser->id;
+        if ($user->isPatient()) {
+            return (int) $program->patient_id === (int) $user->id;
+        }
+
+        if ($user->isHospitalAdmin() && $user->hospital_id) {
+            return (int) $program->doctor?->user?->hospital_id === (int) $user->hospital_id;
+        }
+
+        // Doctors and their sub-users can view their own HEP programs
+        $effectiveDoctorUserId = $user->getEffectiveDoctorUser()?->id;
+        if ($effectiveDoctorUserId && $program->doctor) {
+            return (int) $program->doctor->user_id === (int) $effectiveDoctorUserId;
         }
 
         return false;
@@ -41,14 +49,13 @@ class HepProgramPolicy
      */
     public function update(User $user, HepProgram $program): bool
     {
-        // Doctors can update their own HEP programs
-        if ($user->isDoctor()) {
-            return $program->doctor->user_id === $user->id;
+        if ($user->isAdmin()) {
+            return true;
         }
 
-        // Sub-users can update HEP programs of their parent doctor
-        if ($user->isSubUser() && $user->parentUser) {
-            return $program->doctor->user_id === $user->parentUser->id;
+        $effectiveDoctorUserId = $user->getEffectiveDoctorUser()?->id;
+        if ($effectiveDoctorUserId && $program->doctor) {
+            return (int) $program->doctor->user_id === (int) $effectiveDoctorUserId;
         }
 
         return false;
@@ -59,14 +66,13 @@ class HepProgramPolicy
      */
     public function delete(User $user, HepProgram $program): bool
     {
-        // Doctors can delete their own HEP programs
-        if ($user->isDoctor()) {
-            return $program->doctor->user_id === $user->id;
+        if ($user->isAdmin()) {
+            return true;
         }
 
-        // Sub-users can delete HEP programs of their parent doctor
-        if ($user->isSubUser() && $user->parentUser) {
-            return $program->doctor->user_id === $user->parentUser->id;
+        $effectiveDoctorUserId = $user->getEffectiveDoctorUser()?->id;
+        if ($effectiveDoctorUserId && $program->doctor) {
+            return (int) $program->doctor->user_id === (int) $effectiveDoctorUserId;
         }
 
         return false;

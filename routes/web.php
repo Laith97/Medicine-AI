@@ -54,7 +54,7 @@ if (app()->environment('local') && config('app.debug')) {
                 'user_role' => $user ? $user->role : null,
                 'session_id' => session()->getId(),
                 'csrf_token' => csrf_token(),
-                'pusher_auth_key' => env('VITE_PUSHER_APP_KEY'),
+                'pusher_auth_key' => config('broadcasting.connections.pusher.key'),
                 'expected_channel' => 'private-App.User.' . ($user ? $user->id : 'null'),
             ]);
         });
@@ -84,79 +84,15 @@ if (app()->environment('local') && config('app.debug')) {
     });
 }
 
-Route::get('/', function () {
-    // Redirect authenticated users to dashboard
-    if (Auth::check()) {
-        return redirect()->route('dashboard');
-    }
-
-    // Show homepage for guests only
-    // Billing is disabled - hide pricing section
-    $showPricingSection = false;
-
-    // Get dynamic pricing from system settings
-    $professionalMonthly = SystemSetting::get('saas_professional_monthly', 30);
-    $professionalYearly = SystemSetting::get('saas_professional_yearly', 300);
-
-    // Get real statistics from database
-    $stats = [
-        'doctors' => User::where('role', 'doctor')->count(),
-        'appointments' => Appointment::count(),
-        'patients' => Appointment::distinct('patient_id')->count('patient_id'),
-        'avg_rating' => number_format(Review::avg('rating') ?? 0, 1),
-    ];
-
-    // Define SaaS pricing plans (no free plan)
-    $pricingPlans = [
-        'professional' => [
-            'name' => 'Professional',
-            'price_monthly' => $professionalMonthly,
-            'price_yearly' => $professionalYearly,
-            'description' => 'Most popular for growing practices',
-            'features' => [
-                'Unlimited AI consultations',
-                'Advanced patient management',
-                'Voice assistant & transcription',
-                'Professional landing page',
-                'Priority email support',
-                'Export capabilities',
-                'Practice analytics',
-                'Electronic Medical Records (EMR)',
-                'Telehealth & video consultations',
-                'Digital prescriptions',
-                'Automated billing & invoicing',
-                'HIPAA-compliant security',
-                'Real-time appointment scheduling',
-                'Patient testimonials & reviews',
-                'Blog management system',
-                'Sub-user management',
-                'Practice performance analytics',
-                'Kiosk check-in system',
-                'Predictive analytics & risk assessment'
-            ],
-            'is_featured' => true,
-            'button_text' => 'Start Free Trial',
-            'button_url' => '/register?plan=professional',
-            'plan_id' => 'professional'
-        ]
-    ];
-
-    return view('main', compact('showPricingSection', 'pricingPlans', 'stats'));
-});
+Route::get('/', [App\Http\Controllers\HomeController::class, 'index']);
 
 // Registration choice page
-Route::get('/register', function () {
-    return view('auth.register-choice');
-})->name('register');
+Route::view('/register', 'auth.register-choice')->name('register');
 
 // Unified register - redirects keep compatibility, single page with toggle
-Route::get('/register-doctor', function () {
-    return redirect('/register?role=doctor');
-})->name('register.doctor');
+Route::redirect('/register-doctor', '/register?role=doctor')->name('register.doctor');
 
-Route::get('/register/patient', function () {
-    return redirect('/register?role=patient');
-})->name('patient.register');
+Route::redirect('/register/patient', '/register?role=patient')->name('patient.register');
 Route::post('/register/patient', [PatientRegistrationController::class, 'store'])->name('patient.register.store');
 
 // Public doctor routes
@@ -167,17 +103,8 @@ Route::get('/doctors/{doctor}', [DoctorController::class, 'show'])->name('doctor
 Route::get('/doctors/{doctor}/reviews', [ReviewController::class, 'doctorReviews'])->name('doctors.reviews');
 Route::get('/doctors/{doctor}/reviews/ajax', [ReviewController::class, 'getDoctorReviews'])->name('doctors.reviews.ajax');
 
-// Notification API routes
+// Auth redirect check API (notification API routes are defined in routes/api.php)
 Route::middleware(['auth', \App\Http\Middleware\EnsureJsonResponse::class])->group(function () {
-    Route::get('/api/notifications', [NotificationController::class, 'apiIndex'])->name('api.notifications.index');
-    Route::get('/api/notifications/unread-count', [NotificationController::class, 'unreadCount'])->name('api.notifications.unread-count');
-    Route::post('/api/notifications/{notification}/read', [NotificationController::class, 'markAsRead'])->name('api.notifications.read');
-    Route::post('/api/notifications/mark-all-read', [NotificationController::class, 'markAllAsRead'])->name('api.notifications.mark-all-read');
-
-    // Offline notification sync routes
-    Route::post('/api/notifications/sync', [NotificationController::class, 'sync'])->name('api.notifications.sync');
-    Route::get('/api/notifications/check', [NotificationController::class, 'check'])->name('api.notifications.check');
-
     // Login redirect check API
     Route::get('/api/auth/check-redirect', [\App\Http\Controllers\Auth\LoginRedirectController::class, 'checkRedirect'])->name('api.auth.check-redirect');
 });
@@ -199,11 +126,7 @@ Route::get('/test-enhanced-notifications', function () {
     return view('test-enhanced-notifications');
 })->name('test.enhanced.notifications');
 
-// Comprehensive notification diagnostics
-Route::get('/notification-diagnostics', function () {
-    return view('notification-diagnostics');
-})->name('notification.diagnostics');
-
+// Comprehensive notification diagnostics (removed — local debug view deleted)
 // Offline notifications test page
 Route::get('/test-offline-notifications', function () {
     return view('test-offline-notifications');
@@ -289,7 +212,7 @@ Route::get('/appointments/{doctor}/create', [AppointmentController::class, 'crea
 Route::post('/appointments', [AppointmentController::class, 'store'])->name('appointments.store');
 
 // Guest appointment management
-Route::prefix('appointments/guest')->name('appointments.guest.')->group(function () {
+Route::middleware(['throttle:15,1'])->prefix('appointments/guest')->name('appointments.guest.')->group(function () {
     Route::get('/lookup', [AppointmentController::class, 'guestLookup'])->name('lookup');
     Route::post('/search', [AppointmentController::class, 'guestSearch'])->name('search');
     Route::get('/{appointment}', [AppointmentController::class, 'guestShow'])->name('show');
@@ -324,14 +247,14 @@ Route::middleware(['auth', 'sub.user.permissions'])->group(function () {
     Route::get('/settings', [UserSettingsController::class, 'index'])->name('settings');
     Route::put('/user/settings/update', [UserSettingsController::class, 'update'])->name('settings.update');
     // Diagnosed Cases (AI analysis results)
-    Route::get('/doctor/cases-overview', [OpenAIController::class, 'getCases'])->name('doctor.cases.overview');
+    Route::get('/doctor/cases-overview', [OpenAIController::class, 'getCases'])->middleware('role:doctor')->name('doctor.cases.overview');
     // Route::get('/openai/form', [OpenAIController::class, 'showForm'])->name('openai.form');
-    Route::post('/patient/summary', [OpenAIController::class, 'generatePatientSummary'])->name('patient.summary');
+    Route::post('/patient/summary', [OpenAIController::class, 'generatePatientSummary'])->middleware('role:doctor')->name('patient.summary');
     Route::get('/dashboard', [OpenAIController::class, 'dashboard'])->name('dashboard');
-    Route::get('/clinical/monitoring', [App\Http\Controllers\Api\ClinicalMonitoringController::class, 'dashboard'])->name('clinical.monitoring');
+    Route::get('/clinical/monitoring', [App\Http\Controllers\Api\ClinicalMonitoringController::class, 'dashboard'])->middleware('role:doctor,admin,hospital_admin')->name('clinical.monitoring');
 
     // Appointment routes for patients
-    Route::resource('appointments', AppointmentController::class)->except(['edit', 'update', 'create', 'store']);
+    Route::resource('appointments', AppointmentController::class)->except(['edit', 'update', 'create', 'store', 'destroy']);
     Route::post('/appointments/{appointment}/cancel', [AppointmentController::class, 'cancel'])->name('appointments.cancel');
     Route::post('/appointments/{appointment}/reschedule', [AppointmentController::class, 'reschedule'])->name('appointments.reschedule');
     Route::get('/appointments/{appointment}/ics', [AppointmentController::class, 'downloadIcs'])->name('appointments.ics');
@@ -358,9 +281,7 @@ Route::middleware(['auth', 'sub.user.permissions'])->group(function () {
         // Doctor routes
         Route::middleware('role:doctor')->group(function () {
             // Redirect index to cases-overview (consolidated page)
-            Route::get('/', function() {
-                return redirect()->route('doctor.cases.overview');
-            })->name('index');
+            Route::redirect('/', '/doctor/cases-overview')->name('index');
             Route::get('/create', [DiagnosisController::class, 'create'])->name('create');
             Route::post('/', [DiagnosisController::class, 'store'])->name('store');
 
@@ -377,7 +298,7 @@ Route::middleware(['auth', 'sub.user.permissions'])->group(function () {
 
     // Prescription routes
     Route::get('/prescriptions/{prescription}', [PrescriptionController::class, 'show'])->name('prescriptions.show');
-    Route::delete('/prescriptions/{prescription}', [PrescriptionController::class, 'destroy'])->name('prescriptions.destroy');
+    Route::delete('/prescriptions/{prescription}', [PrescriptionController::class, 'destroy'])->middleware('doctor')->name('prescriptions.destroy');
 
     // Notification routes
     Route::prefix('notifications')->name('notifications.')->group(function () {
@@ -392,46 +313,44 @@ Route::middleware(['auth', 'sub.user.permissions'])->group(function () {
         Route::get('/preferences', [NotificationController::class, 'preferences'])->name('preferences');
         Route::post('/preferences', [NotificationController::class, 'updatePreferences'])->name('preferences.update');
 
-        // Test route for notifications
-        Route::get('/test', function () {
-            /** @var User $user */
-            $user = Auth::user();
+        // Local-only notification test/debug routes
+        if (app()->environment('local')) {
+            // Test route for notifications
+            Route::get('/test', function () {
+                /** @var User $user */
+                $user = Auth::user();
 
-            // Send a real-time test notification
-            $user->notify(new App\Notifications\TestNotification([
-                'type' => 'test',
-                'title' => 'Real-time Test Notification',
-                'message' => 'This is a test to verify real-time notifications are working correctly!',
-                'icon' => 'bell',
-                'link' => '/dashboard',
-                'link_text' => 'View Dashboard'
-            ]));
+                // Send a real-time test notification
+                $user->notify(new App\Notifications\TestNotification([
+                    'type' => 'test',
+                    'title' => 'Real-time Test Notification',
+                    'message' => 'This is a test to verify real-time notifications are working correctly!',
+                    'icon' => 'bell',
+                    'link' => '/dashboard',
+                    'link_text' => 'View Dashboard'
+                ]));
 
-            return response()->json([
-                'success' => true,
-                'message' => 'Test notification sent!'
-            ]);
-        })->name('test');
+                return response()->json([
+                    'success' => true,
+                    'message' => 'Test notification sent!'
+                ]);
+            })->name('test');
 
-        // Notification testing page
-        Route::get('/test-page', function () {
-            return view('test-notifications');
-        })->name('notifications.test-page');
+            // Notification testing page
+            Route::get('/test-page', function () {
+                return view('test-notifications');
+            })->name('notifications.test-page');
 
-        // Appointment notification testing page
-        Route::get('/test-appointment', function () {
-            return view('test-appointment-notifications');
-        })->name('notifications.test-appointment');
+            // Appointment notification testing page
+            Route::get('/test-appointment', function () {
+                return view('test-appointment-notifications');
+            })->name('notifications.test-appointment');
 
-        // Broadcasting auth testing page
-        Route::get('/test-auth', function () {
-            return view('test-auth');
-        })->name('broadcasting.test-auth');
-
-        // Asset debug page
-        Route::get('/debug-assets', function () {
-            return view('debug-assets');
-        })->name('debug.assets');
+            // Broadcasting auth testing page
+            Route::get('/test-auth', function () {
+                return view('test-auth');
+            })->name('broadcasting.test-auth');
+        }
     });
 
     // Subscription routes (only for payment responsible users)
@@ -458,320 +377,308 @@ Route::middleware(['auth', 'sub.user.permissions'])->group(function () {
         Route::post('/invoices/{invoice}/sync', [InvoiceController::class, 'sync'])->name('invoices.sync');
     });
 
-    // Debug route for testing payment redirects
-    Route::get('/debug/payment/{invoice}', function($invoiceId) {
-        abort_unless(app()->environment('local'), 404);
-        $invoice = \App\Models\StripeInvoice::findOrFail($invoiceId);
-        abort_unless((int) $invoice->user_id === (int) \Illuminate\Support\Facades\Auth::id(), 403);
-        $service = new \App\Services\StripeInvoiceService();
-        $paymentUrl = $service->getPaymentUrl($invoice);
-
-        return response()->json([
-            'invoice_id' => $invoice->id,
-            'is_stripe' => strpos($paymentUrl, 'stripe.com') !== false,
-            'url_length' => strlen($paymentUrl)
-        ]);
-    })->name('debug.payment');
-
-    // Test payment page
-    Route::get('/test-payment', function() {
-        abort_unless(app()->environment('local'), 404);
-        $invoices = \App\Models\StripeInvoice::where('user_id', \Illuminate\Support\Facades\Auth::id())
-            ->where('status', '!=', 'paid')
-            ->orderBy('created_at', 'desc')
-            ->limit(10)
-            ->get();
-
-        return view('test-payment', compact('invoices'));
-    })->name('test.payment');
-
-    // Test voice notes functionality
-    Route::get('/test-notes', function() {
-        return view('test-notes');
-    })->name('test.notes');
-
-
-
-    // Test diagnosis system access
-    Route::get('/test-diagnosis-access', function() {
-        return view('test-diagnosis-access');
-    })->name('test.diagnosis.access');
-
-    // Test sub-user permissions
-    Route::get('/test-sub-user-permissions', function() {
-        /** @var User $user */
-        $user = Auth::user();
-        $menuItems = \App\Helpers\MenuHelper::getMenuItems($user);
-
-        return response()->json([
-            'user' => [
-                'id' => $user->id,
-                'name' => $user->name,
-                'email' => $user->email,
-                'role' => $user->role,
-                'is_sub_user' => $user->isSubUser(),
-                'sub_user_role' => $user->sub_user_role,
-                'parent_user_id' => $user->parent_user_id,
-            ],
-            'permissions' => $user->permissions->pluck('name'),
-            'menu_items' => $menuItems,
-            'can_access' => [
-                'dashboard' => $user->canAccessRoute('dashboard'),
-                // 'ai.ask-ai' => $user->canAccessRoute('ai.ask-ai'), // Temporarily disabled
-                'ai.ambient-listening.index' => $user->canAccessRoute('ai.ambient-listening.index'),
-                'diagnosis.index' => $user->canAccessRoute('diagnosis.index'),
-                'doctor.cases.overview' => $user->canAccessRoute('doctor.cases.overview'),
-                'sub-users.index' => $user->canAccessRoute('sub-users.index'),
-            ],
-        ]);
-    })->name('test.sub-user.permissions');
-
-    // Test sub-user access page
-    Route::get('/test-sub-user-access', function() {
-        return view('test-sub-user-access');
-    })->name('test.sub-user.access');
-
-    // Debug sub-user middleware
-    Route::get('/debug-sub-user', function() {
-        /** @var User $user */
-        $user = Auth::user();
-
-        return response()->json([
-            'user_id' => $user->id,
-            'user_email' => $user->email,
-            'user_role' => $user->role,
-            'is_sub_user_field' => $user->is_sub_user,
-            'parent_user_id' => $user->parent_user_id,
-            'sub_user_role' => $user->sub_user_role,
-            'isSubUser_method' => $user->isSubUser(),
-            'isDoctor_method' => $user->isDoctor(),
-            'parent_user' => $user->parentUser ? [
-                'id' => $user->parentUser->id,
-                'name' => $user->parentUser->name,
-                'email' => $user->parentUser->email,
-                'role' => $user->parentUser->role,
-                'has_doctor_profile' => $user->parentUser->doctor ? true : false,
-                'doctor_is_active' => $user->parentUser->doctor ? $user->parentUser->doctor->is_active : null,
-            ] : null,
-            'user_doctor_profile' => $user->doctor ? [
-                'id' => $user->doctor->id,
-                'is_active' => $user->doctor->is_active,
-            ] : null,
-        ]);
-    })->name('debug.sub-user');
-
-    // Simple test route without middleware
-    Route::get('/simple-test', function() {
-        if (!Auth::check()) {
-            return 'Not logged in';
-        }
-
-        /** @var User $user */
-        $user = Auth::user();
-        return "Hello {$user->name}! You are logged in as a " . ($user->isSubUser() ? 'sub-user' : 'main user');
-    })->name('simple.test');
-
     // Sub-user success page
-    Route::get('/sub-user-success', function() {
-        if (!Auth::check()) {
-            return redirect()->route('dashboard');
-        }
+    Route::get('/sub-user-success', [App\Http\Controllers\SubUserController::class, 'success'])->name('sub-user.success');
 
-        /** @var User $user */
-        $user = Auth::user();
-        if (!$user->isSubUser()) {
-            return redirect()->route('dashboard');
-        }
-        return view('sub-user-success');
-    })->name('sub-user.success');
-
-    // Test dashboard access for sub-users
-    Route::get('/test-dashboard-access', function() {
-        if (!Auth::check()) {
-            return 'Please login first';
-        }
-
-        /** @var User $user */
-        $user = Auth::user();
-
-        if (!$user->isSubUser()) {
-            return 'This test is only for sub-users';
-        }
-
-        try {
-            // Test effective doctor access
-            $effectiveDoctor = $user->getEffectiveDoctor();
-            $appointmentsCount = $effectiveDoctor ? $effectiveDoctor->appointments()->count() : 0;
-            $reviewsCount = $effectiveDoctor ? $effectiveDoctor->reviews()->count() : 0;
+    // Local-only debug and test routes
+    if (app()->environment('local')) {
+        // Debug route for testing payment redirects
+        Route::get('/debug/payment/{invoice}', function($invoiceId) {
+            abort_unless(app()->environment('local'), 404);
+            $invoice = \App\Models\StripeInvoice::findOrFail($invoiceId);
+            abort_unless((int) $invoice->user_id === (int) \Illuminate\Support\Facades\Auth::id(), 403);
+            $service = new \App\Services\StripeInvoiceService();
+            $paymentUrl = $service->getPaymentUrl($invoice);
 
             return response()->json([
-                'status' => 'success',
-                'message' => 'Sub-user can access dashboard successfully!',
+                'invoice_id' => $invoice->id,
+                'is_stripe' => strpos($paymentUrl, 'stripe.com') !== false,
+                'url_length' => strlen($paymentUrl)
+            ]);
+        })->name('debug.payment');
+
+        // Test payment page
+        Route::get('/test-payment', function() {
+            abort_unless(app()->environment('local'), 404);
+            $invoices = \App\Models\StripeInvoice::where('user_id', \Illuminate\Support\Facades\Auth::id())
+                ->where('status', '!=', 'paid')
+                ->orderBy('created_at', 'desc')
+                ->limit(10)
+                ->get();
+
+            return view('test-payment', compact('invoices'));
+        })->name('test.payment');
+
+        // Test voice notes functionality
+        Route::get('/test-notes', function() {
+            return view('test-notes');
+        })->name('test.notes');
+
+        // Test diagnosis system access
+        Route::get('/test-diagnosis-access', function() {
+            return view('test-diagnosis-access');
+        })->name('test.diagnosis.access');
+
+        // Test sub-user permissions
+        Route::get('/test-sub-user-permissions', function() {
+            /** @var User $user */
+            $user = Auth::user();
+            $menuItems = \App\Helpers\MenuHelper::getMenuItems($user);
+
+            return response()->json([
                 'user' => [
+                    'id' => $user->id,
                     'name' => $user->name,
                     'email' => $user->email,
+                    'role' => $user->role,
                     'is_sub_user' => $user->isSubUser(),
-                    'parent_doctor' => $user->parentUser ? $user->parentUser->name : null,
+                    'sub_user_role' => $user->sub_user_role,
+                    'parent_user_id' => $user->parent_user_id,
                 ],
-                'effective_doctor' => [
-                    'id' => $effectiveDoctor ? $effectiveDoctor->id : null,
-                    'appointments_count' => $appointmentsCount,
-                    'reviews_count' => $reviewsCount,
-                ],
-                'permissions' => $user->permissions->pluck('display_name')->toArray(),
-                'accessible_routes' => [
+                'permissions' => $user->permissions->pluck('name'),
+                'menu_items' => $menuItems,
+                'can_access' => [
                     'dashboard' => $user->canAccessRoute('dashboard'),
-                    'appointments' => $user->canAccessRoute('doctor.appointments.index'),
+                    'ai.ambient-listening.index' => $user->canAccessRoute('ai.ambient-listening.index'),
+                    'diagnosis.index' => $user->canAccessRoute('diagnosis.index'),
                     'doctor.cases.overview' => $user->canAccessRoute('doctor.cases.overview'),
-                    'settings' => $user->canAccessRoute('settings'),
-                ]
+                    'sub-users.index' => $user->canAccessRoute('sub-users.index'),
+                ],
             ]);
-        } catch (\Exception $e) {
+        })->name('test.sub-user.permissions');
+
+        // Test sub-user access page
+        Route::get('/test-sub-user-access', function() {
+            return view('test-sub-user-access');
+        })->name('test.sub-user.access');
+
+        // Debug sub-user middleware
+        Route::get('/debug-sub-user', function() {
+            /** @var User $user */
+            $user = Auth::user();
+
             return response()->json([
-                'status' => 'error',
-                'message' => 'Error accessing dashboard: ' . $e->getMessage()
-            ], 500);
-        }
-    })->name('test.dashboard.access');
+                'user_id' => $user->id,
+                'user_email' => $user->email,
+                'user_role' => $user->role,
+                'is_sub_user_field' => $user->is_sub_user,
+                'parent_user_id' => $user->parent_user_id,
+                'sub_user_role' => $user->sub_user_role,
+                'isSubUser_method' => $user->isSubUser(),
+                'isDoctor_method' => $user->isDoctor(),
+                'parent_user' => $user->parentUser ? [
+                    'id' => $user->parentUser->id,
+                    'name' => $user->parentUser->name,
+                    'email' => $user->parentUser->email,
+                    'role' => $user->parentUser->role,
+                    'has_doctor_profile' => $user->parentUser->doctor ? true : false,
+                    'doctor_is_active' => $user->parentUser->doctor ? $user->parentUser->doctor->is_active : null,
+                ] : null,
+                'user_doctor_profile' => $user->doctor ? [
+                    'id' => $user->doctor->id,
+                    'is_active' => $user->doctor->is_active,
+                ] : null,
+            ]);
+        })->name('debug.sub-user');
 
-    // Test blog controller access
-    Route::get('/test-blog-access', function() {
-        if (!Auth::check()) {
-            return 'Please login first';
-        }
-
-        /** @var User $user */
-        $user = Auth::user();
-        if (!$user->isSubUser()) {
-            return 'Please login as sub-user first';
-        }
-
-        try {
-            $controller = new BlogController();
-            $doctor = $user->getEffectiveDoctor();
-
-            if (!$doctor) {
-                return 'No effective doctor found';
+        // Simple test route without middleware
+        Route::get('/simple-test', function() {
+            if (!Auth::check()) {
+                return 'Not logged in';
             }
 
-            $blogCount = $doctor->blogPosts()->count();
+            /** @var User $user */
+            $user = Auth::user();
+            return "Hello {$user->name}! You are logged in as a " . ($user->isSubUser() ? 'sub-user' : 'main user');
+        })->name('simple.test');
 
+        // Test dashboard access for sub-users
+        Route::get('/test-dashboard-access', function() {
+            if (!Auth::check()) {
+                return 'Please login first';
+            }
+
+            /** @var User $user */
+            $user = Auth::user();
+
+            if (!$user->isSubUser()) {
+                return 'This test is only for sub-users';
+            }
+
+            try {
+                $effectiveDoctor = $user->getEffectiveDoctor();
+                $appointmentsCount = $effectiveDoctor ? $effectiveDoctor->appointments()->count() : 0;
+                $reviewsCount = $effectiveDoctor ? $effectiveDoctor->reviews()->count() : 0;
+
+                return response()->json([
+                    'status' => 'success',
+                    'message' => 'Sub-user can access dashboard successfully!',
+                    'user' => [
+                        'name' => $user->name,
+                        'email' => $user->email,
+                        'is_sub_user' => $user->isSubUser(),
+                        'parent_doctor' => $user->parentUser ? $user->parentUser->name : null,
+                    ],
+                    'effective_doctor' => [
+                        'id' => $effectiveDoctor ? $effectiveDoctor->id : null,
+                        'appointments_count' => $appointmentsCount,
+                        'reviews_count' => $reviewsCount,
+                    ],
+                    'permissions' => $user->permissions->pluck('display_name')->toArray(),
+                    'accessible_routes' => [
+                        'dashboard' => $user->canAccessRoute('dashboard'),
+                        'appointments' => $user->canAccessRoute('doctor.appointments.index'),
+                        'doctor.cases.overview' => $user->canAccessRoute('doctor.cases.overview'),
+                        'settings' => $user->canAccessRoute('settings'),
+                    ]
+                ]);
+            } catch (\Exception $e) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Error accessing dashboard: ' . $e->getMessage()
+                ], 500);
+            }
+        })->name('test.dashboard.access');
+
+        // Test blog controller access
+        Route::get('/test-blog-access', function() {
+            if (!Auth::check()) {
+                return 'Please login first';
+            }
+
+            /** @var User $user */
+            $user = Auth::user();
+            if (!$user->isSubUser()) {
+                return 'Please login as sub-user first';
+            }
+
+            try {
+                $controller = new BlogController();
+                $doctor = $user->getEffectiveDoctor();
+
+                if (!$doctor) {
+                    return 'No effective doctor found';
+                }
+
+                $blogCount = $doctor->blogPosts()->count();
+
+                return response()->json([
+                    'status' => 'success',
+                    'message' => 'Blog controller works!',
+                    'doctor_id' => $doctor->id,
+                    'blog_posts_count' => $blogCount,
+                ]);
+            } catch (\Exception $e) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => $e->getMessage(),
+                ], 500);
+            }
+        })->name('test.blog.access');
+
+        // Test diagnosis system
+        Route::get('/test-diagnosis', function() {
+            /** @var User $user */
+            $user = Auth::user();
             return response()->json([
-                'status' => 'success',
-                'message' => 'Blog controller works!',
-                'doctor_id' => $doctor->id,
-                'blog_posts_count' => $blogCount,
+                'user_role' => $user->role,
+                'is_doctor' => $user->isDoctor(),
+                'is_patient' => $user->isPatient(),
+                'diagnosis_routes' => [
+                    'doctor_index' => route('diagnosis.index'),
+                    'doctor_create' => route('diagnosis.create'),
+                    'patient_index' => route('diagnosis.patient.index'),
+                ],
+                'diagnosis_count' => [
+                    'doctor_diagnoses' => $user->isDoctor() ? $user->doctorDiagnoses()->count() : 'N/A',
+                    'patient_diagnoses' => $user->isPatient() ? $user->patientDiagnoses()->count() : 'N/A',
+                ]
             ]);
-        } catch (\Exception $e) {
+        })->name('test.diagnosis');
+
+        // Test grace period notification
+        Route::get('/test-grace-period', function() {
+            /** @var User $user */
+            $user = Auth::user();
+            $setting = $user->monthlyInvoiceSetting;
+
+            if (!$setting) {
+                return response()->json([
+                    'error' => 'No monthly invoice setting found for user',
+                    'user_id' => $user->id,
+                    'user_email' => $user->email
+                ]);
+            }
+
             return response()->json([
-                'status' => 'error',
-                'message' => $e->getMessage(),
-                'trace' => $e->getTraceAsString()
-            ], 500);
-        }
-    })->name('test.blog.access');
-
-    // Test diagnosis system
-    Route::get('/test-diagnosis', function() {
-        /** @var User $user */
-        $user = Auth::user();
-        return response()->json([
-            'user_role' => $user->role,
-            'is_doctor' => $user->isDoctor(),
-            'is_patient' => $user->isPatient(),
-            'diagnosis_routes' => [
-                'doctor_index' => route('diagnosis.index'),
-                'doctor_create' => route('diagnosis.create'),
-                'patient_index' => route('diagnosis.patient.index'),
-            ],
-            'diagnosis_count' => [
-                'doctor_diagnoses' => $user->isDoctor() ? $user->doctorDiagnoses()->count() : 'N/A',
-                'patient_diagnoses' => $user->isPatient() ? $user->patientDiagnoses()->count() : 'N/A',
-            ]
-        ]);
-    })->name('test.diagnosis');
-
-    // Test grace period notification
-    Route::get('/test-grace-period', function() {
-        /** @var User $user */
-        $user = Auth::user();
-        $setting = $user->monthlyInvoiceSetting;
-
-        if (!$setting) {
-            return response()->json([
-                'error' => 'No monthly invoice setting found for user',
-                'user_id' => $user->id,
-                'user_email' => $user->email
+                'user' => [
+                    'id' => $user->id,
+                    'name' => $user->name,
+                    'email' => $user->email,
+                ],
+                'subscription' => [
+                    'starts_at' => $setting->subscription_starts_at?->format('Y-m-d H:i:s'),
+                    'ends_at' => $setting->subscription_ends_at?->format('Y-m-d H:i:s'),
+                    'period_months' => $setting->subscription_period_months,
+                    'grace_period_days' => $setting->grace_period_days,
+                    'warning_period_days' => $setting->warning_period_days,
+                    'is_restricted' => $setting->is_restricted,
+                    'is_active' => $setting->is_active,
+                ],
+                'status_checks' => [
+                    'is_subscription_expired' => $setting->isSubscriptionExpired(),
+                    'is_in_grace_period' => $user->isInGracePeriod(),
+                    'is_in_warning_period' => $user->isInWarningPeriod(),
+                    'is_restricted' => $user->isRestricted(),
+                    'subscription_status' => $user->getSubscriptionStatus(),
+                    'days_remaining' => $user->getDaysRemainingInCurrentPeriod(),
+                ],
+                'notification_data' => [
+                    'should_show_grace_notification' => $user->isInGracePeriod(),
+                    'should_show_warning_notification' => $user->isInWarningPeriod(),
+                    'should_show_restriction_notification' => $user->isRestricted(),
+                    'subscription_end_formatted' => $user->getSubscriptionEndDate()?->format('M d, Y'),
+                ]
             ]);
-        }
-
-        return response()->json([
-            'user' => [
-                'id' => $user->id,
-                'name' => $user->name,
-                'email' => $user->email,
-            ],
-            'subscription' => [
-                'starts_at' => $setting->subscription_starts_at?->format('Y-m-d H:i:s'),
-                'ends_at' => $setting->subscription_ends_at?->format('Y-m-d H:i:s'),
-                'period_months' => $setting->subscription_period_months,
-                'grace_period_days' => $setting->grace_period_days,
-                'warning_period_days' => $setting->warning_period_days,
-                'is_restricted' => $setting->is_restricted,
-                'is_active' => $setting->is_active,
-            ],
-            'status_checks' => [
-                'is_subscription_expired' => $setting->isSubscriptionExpired(),
-                'is_in_grace_period' => $user->isInGracePeriod(),
-                'is_in_warning_period' => $user->isInWarningPeriod(),
-                'is_restricted' => $user->isRestricted(),
-                'subscription_status' => $user->getSubscriptionStatus(),
-                'days_remaining' => $user->getDaysRemainingInCurrentPeriod(),
-            ],
-            'notification_data' => [
-                'should_show_grace_notification' => $user->isInGracePeriod(),
-                'should_show_warning_notification' => $user->isInWarningPeriod(),
-                'should_show_restriction_notification' => $user->isRestricted(),
-                'subscription_end_formatted' => $user->getSubscriptionEndDate()?->format('M d, Y'),
-            ]
-        ]);
-    })->name('test.grace-period');
+        })->name('test.grace-period');
+    }
 
     // Access restriction routes
     Route::get('/access/restricted', [App\Http\Controllers\AccessRestrictionController::class, 'restricted'])->name('access.restricted');
     Route::get('/access/check-status', [App\Http\Controllers\AccessRestrictionController::class, 'checkStatus'])->name('access.check-status');
 
-    // Test route to verify restriction system
-    Route::get('/test/restriction-status', function() {
-        /** @var User $user */
-        $user = Auth::user();
-        if (!$user) {
-            return response()->json(['error' => 'Not authenticated']);
-        }
+    // Local-only restriction status test route
+    if (app()->environment('local')) {
+        Route::get('/test/restriction-status', function() {
+            /** @var User $user */
+            $user = Auth::user();
+            if (!$user) {
+                return response()->json(['error' => 'Not authenticated']);
+            }
 
-        $setting = $user->monthlyInvoiceSetting;
-        $testRoutes = ['doctor.cases.overview', 'dashboard', 'appointments', 'reviews', 'settings', 'profile.edit']; // Removed ai.ask-ai temporarily
+            $setting = $user->monthlyInvoiceSetting;
+            $testRoutes = ['doctor.cases.overview', 'dashboard', 'appointments', 'reviews', 'settings', 'profile.edit'];
 
-        $results = [];
-        foreach ($testRoutes as $route) {
-            $results[$route] = [
-                'is_restricted' => $user->isPageRestricted($route),
-                'user_is_restricted' => $user->isRestricted(),
-                'configured_pages' => $setting ? $setting->restricted_pages : null,
-            ];
-        }
+            $results = [];
+            foreach ($testRoutes as $route) {
+                $results[$route] = [
+                    'is_restricted' => $user->isPageRestricted($route),
+                    'user_is_restricted' => $user->isRestricted(),
+                    'configured_pages' => $setting ? $setting->restricted_pages : null,
+                ];
+            }
 
-        return response()->json([
-            'user_id' => $user->id,
-            'user_name' => $user->name,
-            'is_restricted' => $user->isRestricted(),
-            'setting_exists' => !!$setting,
-            'restriction_active' => $setting ? $setting->is_restricted : false,
-            'configured_restricted_pages' => $setting ? $setting->restricted_pages : null,
-            'route_tests' => $results,
-        ]);
-
-    })->name('test.restriction-status');
+            return response()->json([
+                'user_id' => $user->id,
+                'user_name' => $user->name,
+                'is_restricted' => $user->isRestricted(),
+                'setting_exists' => !!$setting,
+                'restriction_active' => $setting ? $setting->is_restricted : false,
+                'configured_restricted_pages' => $setting ? $setting->restricted_pages : null,
+                'route_tests' => $results,
+            ]);
+        })->name('test.restriction-status');
+    }
 });
 
 
@@ -786,9 +693,7 @@ Route::get('/about', [UserSettingsController::class, 'about'])->name('about');
 // Doctor routes (accessible by doctors and their sub-users with permissions)
 Route::middleware(['auth', 'admin.impersonation', 'doctor', 'sub.user.permissions'])->prefix('doctor')->name('doctor.')->group(function () {
     // Redirect doctor dashboard to main dashboard
-    Route::get('/dashboard', function () {
-        return redirect()->route('dashboard');
-    })->name('dashboard');
+    Route::redirect('/dashboard', '/dashboard')->name('dashboard');
 
     // Appointment management
     Route::get('/appointments', [DoctorDashboardController::class, 'appointments'])->name('appointments.index');
@@ -818,7 +723,7 @@ Route::middleware(['auth', 'admin.impersonation', 'doctor', 'sub.user.permission
     Route::post('/appointments/{appointment}/create-diagnosis', [DiagnosisController::class, 'createFromAppointment'])->name('appointments.create-diagnosis');
 
     // Availability management
-    Route::resource('availability', AvailabilityController::class);
+    Route::resource('availability', AvailabilityController::class)->except(['show']);
     Route::post('/availability/{availability}/toggle', [AvailabilityController::class, 'toggle'])->name('availability.toggle');
     Route::post('/availability/bulk', [AvailabilityController::class, 'bulkStore'])->name('availability.bulk');
 
@@ -1003,15 +908,11 @@ Route::middleware(['auth', 'admin.impersonation', 'hospital.admin'])->prefix('ho
         Route::get('/export', [App\Http\Controllers\HospitalAdmin\UsageController::class, 'export'])->name('export');
     });
 
-    // Claims Management
+    // Claims Management (static routes MUST come before /{claim} wildcard)
     Route::prefix('claims')->name('claims.')->group(function () {
         Route::get('/', [App\Http\Controllers\HospitalAdmin\ClaimController::class, 'index'])->name('index');
         Route::get('/create', [App\Http\Controllers\HospitalAdmin\ClaimController::class, 'create'])->name('create');
         Route::post('/', [App\Http\Controllers\HospitalAdmin\ClaimController::class, 'store'])->name('store');
-        Route::get('/{claim}', [App\Http\Controllers\HospitalAdmin\ClaimController::class, 'show'])->name('show');
-        Route::get('/{claim}/edit', [App\Http\Controllers\HospitalAdmin\ClaimController::class, 'edit'])->name('edit');
-        Route::put('/{claim}', [App\Http\Controllers\HospitalAdmin\ClaimController::class, 'update'])->name('update');
-        Route::delete('/{claim}', [App\Http\Controllers\HospitalAdmin\ClaimController::class, 'destroy'])->name('destroy');
 
         // Clearinghouse operations
         Route::post('/submit-to-clearinghouse', [App\Http\Controllers\HospitalAdmin\ClaimController::class, 'submitToClearinghouse'])->name('submit-to-clearinghouse');
@@ -1027,6 +928,12 @@ Route::middleware(['auth', 'admin.impersonation', 'hospital.admin'])->prefix('ho
         Route::get('/compliance-report', [App\Http\Controllers\HospitalAdmin\ClaimController::class, 'generateComplianceReport'])->name('compliance-report');
         Route::get('/violation-report', [App\Http\Controllers\HospitalAdmin\ClaimController::class, 'generateViolationReport'])->name('violation-report');
         Route::get('/audit-trail/export', [App\Http\Controllers\HospitalAdmin\ClaimController::class, 'exportAuditTrail'])->name('audit-trail.export');
+
+        // Wildcard claim routes
+        Route::get('/{claim}', [App\Http\Controllers\HospitalAdmin\ClaimController::class, 'show'])->name('show');
+        Route::get('/{claim}/edit', [App\Http\Controllers\HospitalAdmin\ClaimController::class, 'edit'])->name('edit');
+        Route::put('/{claim}', [App\Http\Controllers\HospitalAdmin\ClaimController::class, 'update'])->name('update');
+        Route::delete('/{claim}', [App\Http\Controllers\HospitalAdmin\ClaimController::class, 'destroy'])->name('destroy');
     });
 });
 
@@ -1052,8 +959,10 @@ Route::prefix('doctor/landing-page')->name('doctor.landing-page.')->middleware([
 });
 
 // Public Chat Routes
-Route::post('/doctor/{username}/chat/init', [PublicChatController::class, 'initializeChat'])->name('doctor.public-chat.init');
-Route::post('/doctor/{username}/chat/send', [PublicChatController::class, 'sendMessage'])->name('doctor.public-chat.send');
+Route::middleware(['throttle:20,1'])->group(function () {
+    Route::post('/doctor/{username}/chat/init', [PublicChatController::class, 'initializeChat'])->name('doctor.public-chat.init');
+    Route::post('/doctor/{username}/chat/send', [PublicChatController::class, 'sendMessage'])->name('doctor.public-chat.send');
+});
 Route::get('/doctor/{username}/chat/history', [PublicChatController::class, 'getChatHistory'])->name('doctor.public-chat.history');
 Route::get('/doctor/{username}/chat/check-new', [PublicChatController::class, 'checkNewMessages'])->name('doctor.public-chat.check-new');
 
@@ -1061,49 +970,7 @@ Route::get('/doctor/{username}/chat/check-new', [PublicChatController::class, 'c
 Route::get('/doctor/{username}/testimonials', [TestimonialController::class, 'getPublicTestimonials'])->name('doctor.testimonials.public');
 
 // Video room route
-Route::middleware(['auth'])->get('/video/room/{appointment}', function($appointmentId) {
-    $appointment = \App\Models\Appointment::findOrFail($appointmentId);
-    
-    if (Auth::id() !== $appointment->doctor->user_id && Auth::id() !== $appointment->patient_id) {
-        abort(403);
-    }
-
-    // Patient experience guard: block video for terminal states and non-video types
-    if (in_array($appointment->status, ['cancelled', 'completed', 'no_show'])) {
-        return view('video.room-error', [
-            'appointment' => $appointment,
-            'error' => 'This video call is no longer available because the appointment is ' . str_replace('_', ' ', $appointment->status) . '.'
-        ]);
-    }
-
-    if ($appointment->appointment_type !== 'video_call') {
-        return view('video.room-error', [
-            'appointment' => $appointment,
-            'error' => 'This appointment is a ' . str_replace('_', ' ', $appointment->appointment_type) . ' appointment and does not have a video room.'
-        ]);
-    }
-    // Create room if not exists
-    $roomName = 'appointment-' . $appointmentId;
-    if (!$appointment->meeting_id) {
-        $dailyService = app(\App\Services\DailyService::class);
-        try {
-            $room = $dailyService->createRoom($roomName, 120);
-            $appointment->update(['meeting_id' => $roomName]);
-            \Log::info('Video room created successfully', ['room' => $roomName]);
-        } catch (\Exception $e) {
-            \Log::error('Failed to create video room', [
-                'room' => $roomName,
-                'error' => $e->getMessage()
-            ]);
-            return view('video.room-error', [
-                'appointment' => $appointment,
-                'error' => 'Unable to create video room. Please contact support.'
-            ]);
-        }
-    }
-    
-    return view('video.room', compact('appointment'));
-})->name('video.room');
+Route::middleware(['auth'])->get('/video/room/{appointment}', [App\Http\Controllers\VideoCallController::class, 'room'])->name('video.room');
 
 // Stripe webhook (outside auth middleware)
 Route::post('/stripe/webhook', [SubscriptionController::class, 'webhook'])->name('stripe.webhook');
@@ -1412,6 +1279,8 @@ Route::middleware('auth:admin')->prefix('security')->name('security.')->group(fu
     Route::get('/export', [App\Http\Controllers\Security\DashboardController::class, 'export'])->name('export');
 });
 
+require __DIR__.'/auth.php';
+
 if (app()->environment('local')) {
 // Dropdown test route
 Route::get('/test-dropdown', function () {
@@ -1422,8 +1291,6 @@ Route::get('/test-dropdown', function () {
 Route::get('/test-dropdown-fix', function () {
     return view('test-dropdown-fix');
 })->name('test.dropdown.fix');
-
-require __DIR__.'/auth.php';
 
 // Authenticated Pusher test
 Route::get('/pusher-auth-test', function () {
@@ -1462,6 +1329,7 @@ Route::post('/api/test-notification', function () {
 
 // Broadcasting test route
 Route::get('/test-broadcasting-auth', function () {
+    abort_unless(app()->environment('local'), 404);
     return view('test-broadcasting-auth');
 })->middleware('auth')->name('test.broadcasting.auth');
 
@@ -1571,18 +1439,7 @@ Route::middleware(['auth', 'role:patient'])->prefix('patient/hep')->name('patien
     Route::get('/assignment/{assignment}/progress-data', [App\Http\Controllers\Patient\HEPController::class, 'getProgressData'])->name('progress-data');
 });
 
-// AI routes for appointments
-Route::middleware(['auth', 'role:doctor'])->group(function () {
-    Route::post('/ai/appointments/{appointment}/suggest', [AppointmentController::class, 'aiSuggest'])->name('ai.appointments.suggest');
-    Route::post('/ai/appointments/{appointment}/medical-copilot', [AppointmentController::class, 'aiMedicalCopilot'])->name('ai.appointments.medical-copilot');
-    Route::post('/ai/appointments/{appointment}/save-quick-data', [AppointmentController::class, 'saveQuickData'])->name('doctor.appointments.save-quick-data');
-    Route::get('/ai/patients/{patient}/ai-analyses', [AppointmentController::class, 'getPatientAIAnalyses'])->name('ai.patients.ai-analyses');
-    Route::get('/ai/ai-analyses/{analysis}', [AppointmentController::class, 'showAIAnalysis'])->name('ai.analysis.show');
-    Route::post('/ai/appointments/{appointment}/ai-analyses/save', [AppointmentController::class, 'saveAICopilotAnalysis'])->name('ai.appointments.ai-analyses.save');
-    Route::post('/ai/ai-analyses/{analysis}/review', [AppointmentController::class, 'reviewAIAnalysis'])->name('ai.analysis.review');
-});
-
-// Include AI routes
+// Include AI routes (canonical owner of /ai/* with role:doctor protection)
 require __DIR__.'/ai.php';
 
 // Waitlist Routes
@@ -1616,11 +1473,20 @@ Route::middleware(['auth', 'role:doctor'])->prefix('doctor/waitlist')->name('doc
 });
 
 // API Routes for Waitlist
-Route::middleware(['auth', \App\Http\Middleware\EnsureJsonResponse::class])->group(function () {
+Route::middleware(['auth', 'role:patient', \App\Http\Middleware\EnsureJsonResponse::class])->group(function () {
     Route::get('/api/patient/waitlist/position/{waitlist}', [App\Http\Controllers\Patient\WaitlistController::class, 'getPosition'])->name('api.patient.waitlist.position');
-    Route::get('/api/doctor/waitlist/dashboard', [App\Http\Controllers\Doctor\WaitlistController::class, 'getDashboard'])->name('api.doctor.waitlist.dashboard');
-    Route::get('/api/doctor/waitlist/stats', [App\Http\Controllers\Doctor\WaitlistController::class, 'getStats'])->name('api.doctor.waitlist.stats');
-    Route::get('/api/doctor/waitlist/patient/{waitlist}', [App\Http\Controllers\Doctor\WaitlistController::class, 'getPatient'])->name('api.doctor.waitlist.patient');
+});
+
+Route::middleware(['auth', 'role:doctor', \App\Http\Middleware\EnsureJsonResponse::class])->prefix('api/doctor/waitlist')->name('api.doctor.waitlist.')->group(function () {
+    Route::get('/dashboard', [App\Http\Controllers\Doctor\WaitlistController::class, 'getDashboard'])->name('dashboard');
+    Route::get('/stats', [App\Http\Controllers\Doctor\WaitlistController::class, 'getStats'])->name('stats');
+    Route::get('/patient/{waitlist}', [App\Http\Controllers\Doctor\WaitlistController::class, 'getPatient'])->name('patient');
+    Route::post('/offer-slot', [App\Http\Controllers\Doctor\WaitlistController::class, 'offerSlot'])->name('offer-slot');
+    Route::post('/manual-offer', [App\Http\Controllers\Doctor\WaitlistController::class, 'manualOffer'])->name('manual-offer');
+    Route::post('/update-priority/{waitlist}', [App\Http\Controllers\Doctor\WaitlistController::class, 'updatePriority'])->name('update-priority');
+    Route::post('/update-status/{waitlist}', [App\Http\Controllers\Doctor\WaitlistController::class, 'updateStatus'])->name('update-status');
+    Route::delete('/remove-patient/{waitlist}', [App\Http\Controllers\Doctor\WaitlistController::class, 'removePatient'])->name('remove-patient');
+    Route::get('/export', [App\Http\Controllers\Doctor\WaitlistController::class, 'export'])->name('export');
 });
 
 // Admin Settings Routes - fixed guard to admin
@@ -1629,8 +1495,9 @@ Route::middleware(['auth:admin'])->prefix('admin')->name('admin.')->group(functi
     Route::post('/settings/transcription', [App\Http\Controllers\Admin\SettingsController::class, 'update'])->name('settings.update');
 });
 
-// WebSocket test routes
-Route::middleware(['auth', 'throttle:30,1'])->group(function () {
-    Route::get('/websocket-test', [App\Http\Controllers\WebSocketController::class, 'testPage'])->name('websocket.test');
-    Route::post('/send-notification', [App\Http\Controllers\WebSocketController::class, 'sendNotification'])->name('send.notification');
-});
+// WebSocket test routes (local only)
+if (app()->environment('local')) {
+    Route::middleware(['auth', 'throttle:30,1'])->group(function () {
+        Route::post('/send-notification', [App\Http\Controllers\WebSocketController::class, 'sendNotification'])->name('send.notification');
+    });
+}

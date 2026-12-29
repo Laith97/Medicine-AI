@@ -6,6 +6,7 @@ use App\Models\KioskSession;
 use App\Models\Notification;
 use App\Notifications\KioskSessionTimeout;
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
@@ -13,9 +14,26 @@ use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification as NotificationFacade;
 
-class CleanupExpiredKioskSessions implements ShouldQueue
+class CleanupExpiredKioskSessions implements ShouldQueue, ShouldBeUnique
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+
+    public int $tries = 3;
+    public array $backoff = [30, 120, 300];
+    public int $timeout = 180;
+    public bool $deleteWhenMissingModels = true;
+
+    public function uniqueId(): string
+    {
+        return 'cleanup-expired-kiosk-sessions';
+    }
+
+    public function failed(\Throwable $exception): void
+    {
+        Log::error('CleanupExpiredKioskSessions failed', [
+            'error' => $exception->getMessage(),
+        ]);
+    }
 
     /**
      * Create a new job instance.

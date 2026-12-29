@@ -21,8 +21,6 @@ class ReliableAppointmentBookedNotification extends Notification implements Shou
     public function __construct(Appointment $appointment)
     {
         $this->appointment = $appointment;
-        $this->onQueue('realtime');
-        $this->delay(0);
     }
 
     /**
@@ -125,13 +123,6 @@ class ReliableAppointmentBookedNotification extends Notification implements Shou
         return new BroadcastMessage($payload);
     }
 
-    /**
-     * Broadcast channels
-     */
-    public function broadcastOn(): array
-    {
-        return [new PrivateChannel('App.User.' . ($this->notifiable?->id ?? 'default'))];
-    }
 
     /**
      * Broadcast event name

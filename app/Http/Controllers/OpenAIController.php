@@ -75,17 +75,15 @@ class OpenAIController extends Controller
     {
         $user = auth()->user();
         $allCases = collect();
+        $diagnosisRecords = collect();
 
-        \Log::info('getCases called for user: ' . $user->id . ' (' . $user->name . ')');
-
-        // Get Diagnosis records (current system)
+        // Get Diagnosis records (current system) - bounded recent set
         if ($user->isDoctor()) {
             $diagnosisRecords = Diagnosis::with(['patient', 'doctor', 'aiAssistantResults'])
                 ->where('doctor_id', $user->id)
                 ->orderBy('created_at', 'desc')
+                ->limit(500)
                 ->get();
-
-            \Log::info('Found ' . $diagnosisRecords->count() . ' Diagnosis records');
 
             // Transform Diagnosis records
             foreach ($diagnosisRecords as $diagnosis) {
@@ -121,9 +119,8 @@ class OpenAIController extends Controller
         $patientAnalysisRecords = PatientAnalysis::with('user')
             ->where('user_id', $user->id)
             ->orderBy('created_at', 'desc')
+            ->limit(500)
             ->get();
-
-        \Log::info('Found ' . $patientAnalysisRecords->count() . ' PatientAnalysis records');
 
         // Transform PatientAnalysis records to unified format
         foreach ($patientAnalysisRecords as $record) {
@@ -174,20 +171,15 @@ class OpenAIController extends Controller
                 ->where('doctor_id', $user->doctor->id)
                 ->where('status', 'completed')
                 ->orderBy('appointment_date', 'desc')
+                ->limit(500)
                 ->get();
 
-            \Log::info('Found ' . $completedAppointments->count() . ' completed appointments');
-
-            // Filter out appointments that already have diagnoses
-            $diagnosedPatientIds = Diagnosis::where('doctor_id', $user->id)
-                ->pluck('patient_id')
-                ->toArray();
+            // Filter out appointments that already have diagnoses (reuse loaded set)
+            $diagnosedPatientIds = $diagnosisRecords->pluck('patient_id')->filter()->unique()->all();
 
             $completedAppointmentsWithoutDiagnosis = $completedAppointments->filter(function($appointment) use ($diagnosedPatientIds) {
                 return !in_array($appointment->patient_id, $diagnosedPatientIds);
             });
-
-            \Log::info('Found ' . $completedAppointmentsWithoutDiagnosis->count() . ' completed appointments without diagnosis');
         }
 
         // Transform completed appointments without diagnosis to unified format
@@ -247,17 +239,10 @@ class OpenAIController extends Controller
             return true;
         });
 
-        \Log::info('Total cases after filtering: ' . $allCases->count());
-
         // Group records by patient for calculating total visits
         $patientGroups = [];
 
-        // Handle Diagnosis records grouping by patient
-        $diagnosisRecords = Diagnosis::with(['patient'])
-            ->where('doctor_id', $user->id)
-            ->orderBy('created_at', 'desc')
-            ->get();
-
+        // Handle Diagnosis records grouping by patient (reuse already-loaded records)
         foreach ($diagnosisRecords as $record) {
             $patient = $record->patient;
             if ($patient) {
@@ -303,8 +288,6 @@ class OpenAIController extends Controller
         // Keep as collection for the view (it expects count() method)
         $records = $allCases->values();
 
-        \Log::info('Final records count: ' . $records->count());
-
         // Prepare patient groups for the patients table (similar to dashboard)
         $patientGroups = [];
         foreach ($records as $record) {
@@ -345,9 +328,6 @@ class OpenAIController extends Controller
             }
         }
 
-        \Log::info('Patient groups count: ' . count($patientGroups));
-
-
         // Sort by most recent visit
         uasort($patientGroups, function($a, $b) {
             return $b['last_visit'] <=> $a['last_visit'];
@@ -385,16 +365,8 @@ class OpenAIController extends Controller
     public function getPatientVisits($patientKey)
     {
         try {
-            \Log::info('getPatientVisits called for patient key: ' . $patientKey);
-
             $user = auth()->user();
             $allCases = collect();
-
-            // Debug: Log all available patient keys for this user
-            $allAnalysisKeys = PatientAnalysis::where('user_id', $user->id)->pluck('patient_key')->filter()->unique();
-            $allDataKeys = \App\Models\PatientData::where('user_id', $user->id)->pluck('patient_key')->filter()->unique();
-            \Log::info('Available PatientAnalysis keys: ' . $allAnalysisKeys->implode(', '));
-            \Log::info('Available PatientData keys: ' . $allDataKeys->implode(', '));
 
             // Try multiple matching strategies
             $patientAnalysisRecords = collect();
@@ -405,71 +377,63 @@ class OpenAIController extends Controller
                 ->where('user_id', $user->id)
                 ->where('patient_key', $patientKey)
                 ->orderBy('created_at', 'desc')
+                ->limit(200)
                 ->get();
 
             $patientDataRecords = \App\Models\PatientData::where('user_id', $user->id)
                 ->where('patient_key', $patientKey)
                 ->orderBy('created_at', 'desc')
+                ->limit(200)
                 ->get();
 
             // Strategy 2: If no exact match and key looks like diagnosis_X, try patient_id match
             if ($patientAnalysisRecords->isEmpty() && $patientDataRecords->isEmpty() && str_starts_with($patientKey, 'diagnosis_')) {
                 $patientId = str_replace('diagnosis_', '', $patientKey);
-                \Log::info('Trying patient_id match for: ' . $patientId);
-                
+
                 // Try to find records by patient name from diagnosis
                 if ($user->isDoctor()) {
                     $diagnosis = Diagnosis::where('doctor_id', $user->id)
                         ->where('patient_id', $patientId)
                         ->with('patient')
                         ->first();
-                    
+
                     if ($diagnosis && $diagnosis->patient) {
-                        \Log::info('Found diagnosis patient: ' . $diagnosis->patient->name);
-                        
                         // Try to find PatientAnalysis by name/age/gender
                         $patientAnalysisRecords = PatientAnalysis::where('user_id', $user->id)
                             ->where('name', $diagnosis->patient->name)
                             ->where('age', $diagnosis->patient->age)
                             ->where('gender', $diagnosis->patient->gender)
                             ->orderBy('created_at', 'desc')
+                            ->limit(200)
                             ->get();
-                            
+
                         $patientDataRecords = \App\Models\PatientData::where('user_id', $user->id)
                             ->where('name', $diagnosis->patient->name)
                             ->where('age', $diagnosis->patient->age)
                             ->where('gender', $diagnosis->patient->gender)
                             ->orderBy('created_at', 'desc')
+                            ->limit(200)
                             ->get();
                     }
                 }
             }
 
-            \Log::info('Found ' . $patientAnalysisRecords->count() . ' PatientAnalysis records');
-            \Log::info('Found ' . $patientDataRecords->count() . ' PatientData records');
-
-            // Get Diagnosis records
+            // Get Diagnosis records scoped to this patient key (avoids loading all doctor diagnoses)
             if ($user->isDoctor()) {
-                $diagnosisRecords = Diagnosis::with(['patient', 'doctor'])
-                    ->where('doctor_id', $user->id)
-                    ->orderBy('created_at', 'desc')
-                    ->get();
+                $diagnosisQuery = Diagnosis::with(['patient', 'doctor'])
+                    ->where('doctor_id', $user->id);
 
-                // Filter by patient key logic
-                $filteredDiagnosisRecords = $diagnosisRecords->filter(function($record) use ($patientKey, $user) {
-                    if ($record->patient_key === $patientKey) {
-                        return true;
+                $diagnosisQuery->where(function ($q) use ($patientKey) {
+                    $q->where('patient_key', $patientKey);
+                    if (str_starts_with($patientKey, 'diagnosis_')) {
+                        $patientId = substr($patientKey, strlen('diagnosis_'));
+                        if (ctype_digit((string) $patientId)) {
+                            $q->orWhere('patient_id', (int) $patientId);
+                        }
                     }
-
-                    // Fallback to name-age-gender matching for old records
-                    if ($patientKey === 'diagnosis_' . $record->patient_id) {
-                        return true;
-                    }
-
-                    return false;
                 });
 
-                $diagnosisRecords = $filteredDiagnosisRecords;
+                $diagnosisRecords = $diagnosisQuery->orderBy('created_at', 'desc')->limit(200)->get();
             } else {
                 $diagnosisRecords = collect();
             }
@@ -572,9 +536,6 @@ class OpenAIController extends Controller
                 $patientMedicalInfo['past_medications'] = is_array($medications) ? $medications : [$medications];
             }
 
-            \Log::info('Final medical info: ' . json_encode($patientMedicalInfo));
-            \Log::info('Found ' . $visits->count() . ' visits for patient key: ' . $patientKey);
-
             return response()->json([
                 'success' => true,
                 'visits' => $visits,
@@ -603,8 +564,6 @@ class OpenAIController extends Controller
     public function getVisitDetails($recordId)
     {
         try {
-            \Log::info('getVisitDetails called for record ID: ' . $recordId);
-
             $user = auth()->user();
 
             // Check if user is authenticated
@@ -714,12 +673,8 @@ class OpenAIController extends Controller
                 ], 401);
             }
 
-            // Get all diagnoses for this patient
-            $diagnoses = Diagnosis::with(['doctor', 'followUps', 'aiAssistantResults'])
-                ->where('patient_id', $patientId)
-                ->where('doctor_id', $user->id)
-                ->orderBy('created_at', 'desc')
-                ->get();
+            $effectiveDoctorUserId = $user->getEffectiveDoctorUser()?->id ?? $user->id;
+            $effectiveDoctor = $user->getEffectiveDoctor();
 
             // Get patient info
             $patient = \App\Models\User::find($patientId);
@@ -730,6 +685,26 @@ class OpenAIController extends Controller
                     'message' => 'Patient not found'
                 ], 404);
             }
+
+            // Enforce doctor-patient ownership BEFORE returning any PII
+            $hasAccess = ((int) $patient->primary_doctor_id === (int) $effectiveDoctorUserId)
+                || Diagnosis::where('patient_id', $patientId)->where('doctor_id', $effectiveDoctorUserId)->exists()
+                || ($effectiveDoctor && Appointment::where('patient_id', $patientId)->where('doctor_id', $effectiveDoctor->id)->exists());
+
+            if (!$hasAccess) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Unauthorized access to patient records.'
+                ], 403);
+            }
+
+            // Get all diagnoses for this patient scoped to the effective doctor
+            $diagnoses = Diagnosis::with(['doctor', 'followUps', 'aiAssistantResults'])
+                ->where('patient_id', $patientId)
+                ->where('doctor_id', $effectiveDoctorUserId)
+                ->orderBy('created_at', 'desc')
+                ->limit(300)
+                ->get();
 
             // Transform diagnoses data
             $diagnosesData = $diagnoses->map(function($diagnosis) {
@@ -910,6 +885,7 @@ class OpenAIController extends Controller
             $diagnosisRecords = Diagnosis::with(['patient', 'doctor'])
                 ->where('doctor_id', $user->id)
                 ->orderBy('created_at', 'desc')
+                ->limit(300)
                 ->get();
 
             foreach ($diagnosisRecords as $record) {
@@ -944,6 +920,7 @@ class OpenAIController extends Controller
         $patientAnalysisRecords = PatientAnalysis::with('user')
             ->where('user_id', $user->id)
             ->orderBy('created_at', 'desc')
+            ->limit(300)
             ->get();
 
         foreach ($patientAnalysisRecords as $record) {
@@ -1164,8 +1141,6 @@ class OpenAIController extends Controller
     public function generatePatientSummary(Request $request)
     {
         try {
-            \Log::info('generatePatientSummary called with request data:', $request->all());
-
             $request->validate([
                 'patient_id' => 'required|integer',
                 'patient_name' => 'required|string',
@@ -1178,19 +1153,15 @@ class OpenAIController extends Controller
             // Cache summary for 60min to make View Full Details instant on repeat
             $cacheKey = 'patient_summary_' . $request->patient_id . '_' . md5(json_encode($request->visits));
             if (\Illuminate\Support\Facades\Cache::has($cacheKey)) {
-                \Log::info('Returning cached patient summary for ' . $request->patient_id);
                 return response()->json(\Illuminate\Support\Facades\Cache::get($cacheKey));
             }
 
             $user = auth()->user();
-            \Log::info('User authenticated: ' . $user->id . ' (' . $user->name . ')');
 
             // Check usage limits - count today's requests
             $todayUsageCount = OpenAIUsage::where('user_id', $user->id)
                 ->whereDate('created_at', today())
                 ->count();
-
-            \Log::info('OpenAI usage check: ' . $todayUsageCount . ' requests today');
 
             if ($todayUsageCount >= 50) {
                 \Log::warning('Daily AI usage limit exceeded for user: ' . $user->id);
@@ -1236,7 +1207,6 @@ class OpenAIController extends Controller
             // This avoids quota issues during testing phase
 
             // Call OpenAI API
-            \Log::info('Calling OpenAI API for patient summary generation');
             $response = OpenAI::chat()->create([
                 'model' => 'gpt-4o',
                 'messages' => [
@@ -1254,20 +1224,19 @@ class OpenAIController extends Controller
             ]);
 
             $aiSummary = $response->choices[0]->text ?? $response->choices[0]->message->content;
-            \Log::info('OpenAI API call successful, response length: ' . strlen($aiSummary));
 
             // Track usage - create new record for each request
             OpenAIUsage::create([
                 'user_id' => $user->id,
                 'request_type' => 'patient_summary',
-                'prompt_tokens' => $response->usage->prompt_tokens ?? 0,
-                'completion_tokens' => $response->usage->completion_tokens ?? 0,
-                'total_tokens' => $response->usage->total_tokens ?? 0,
+                'prompt_tokens' => $response->usage->promptTokens ?? 0,
+                'completion_tokens' => $response->usage->completionTokens ?? 0,
+                'total_tokens' => $response->usage->totalTokens ?? 0,
                 'cost_estimate' => OpenAIUsage::calculateCost(
-                    $response->usage->total_tokens ?? 0,
+                    $response->usage->totalTokens ?? 0,
                     'gpt-4o',
-                    $response->usage->prompt_tokens ?? 0,
-                    $response->usage->completion_tokens ?? 0
+                    $response->usage->promptTokens ?? 0,
+                    $response->usage->completionTokens ?? 0
                 ),
                 'model_used' => 'gpt-4o',
                 'request_metadata' => [

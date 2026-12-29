@@ -18,6 +18,8 @@ class ProcessEligibilityBatch implements ShouldQueue
 
     public int $tries = 3;
     public int $backoff = 60; // 1 minute
+    public int $timeout = 300;
+    public bool $deleteWhenMissingModels = true;
 
     protected array $batchData;
     protected int $userId;
@@ -106,9 +108,10 @@ class ProcessEligibilityBatch implements ShouldQueue
     /**
      * Handle a job failure.
      */
-    public function failed(Exception $exception): void
+    public function failed(\Throwable $exception): void
     {
         Log::error('Batch eligibility processing failed completely', [
+            'batch_id' => $this->batchId,
             'error' => $exception->getMessage(),
             'user_id' => $this->userId,
             'batch_size' => count($this->batchData),

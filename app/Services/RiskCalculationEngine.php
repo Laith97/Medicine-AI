@@ -65,8 +65,16 @@ class RiskCalculationEngine
                 $this->triggerPredictiveAlert($patient, $deterioration);
             }
 
-            // 7. Generate AI Insights if risk is high
-            if ($news2['score'] >= 5 || $qsofa['score'] >= 2 || !empty($rapidDeterioration)) {
+            DB::commit();
+        } catch (\Exception $e) {
+            DB::rollBack();
+            Log::error("Error processing clinical data for patient {$patient->id}: " . $e->getMessage());
+            throw $e; // Re-throw to allow job retry if applicable
+        }
+
+        // 7. Generate AI Insights outside the DB transaction so external HTTP calls never hold locks
+        if ($news2['score'] >= 5 || $qsofa['score'] >= 2 || !empty($rapidDeterioration)) {
+            try {
                 $this->cdsService->generateClinicalInsights($patient, [
                     'news2' => $news2,
                     'qsofa' => $qsofa,
@@ -74,13 +82,9 @@ class RiskCalculationEngine
                     'trend' => $news2Trend,
                     'rapid_deterioration' => $rapidDeterioration
                 ]);
+            } catch (\Throwable $e) {
+                Log::error("Error generating clinical insights for patient {$patient->id}: " . $e->getMessage());
             }
-
-            DB::commit();
-        } catch (\Exception $e) {
-            DB::rollBack();
-            Log::error("Error processing clinical data for patient {$patient->id}: " . $e->getMessage());
-            throw $e; // Re-throw to allow job retry if applicable
         }
     }
 
@@ -134,15 +138,16 @@ class RiskCalculationEngine
             ->get();
 
         foreach ($rules as $rule) {
-            $triggered = false;
-            if ($rule->threshold_min !== null && $result['score'] >= $rule->threshold_min) {
-                $triggered = true;
-            }
-            if ($rule->threshold_max !== null && $result['score'] <= $rule->threshold_max) {
-                $triggered = true;
+            $hasMin = $rule->threshold_min !== null;
+            $hasMax = $rule->threshold_max !== null;
+            if (!$hasMin && !$hasMax) {
+                continue;
             }
 
-            if ($triggered) {
+            $meetsMin = !$hasMin || $result['score'] >= $rule->threshold_min;
+            $meetsMax = !$hasMax || $result['score'] <= $rule->threshold_max;
+
+            if ($meetsMin && $meetsMax) {
                 $this->triggerAlert($patient, $rule, $result);
             }
         }

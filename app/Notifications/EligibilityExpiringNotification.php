@@ -25,7 +25,6 @@ class EligibilityExpiringNotification extends Notification implements ShouldQueu
     {
         $this->patientInsurance = $patientInsurance;
         $this->daysUntilExpiry = $daysUntilExpiry;
-        $this->onQueue('realtime');
         $this->delay(0);
     }
 
@@ -91,15 +90,6 @@ class EligibilityExpiringNotification extends Notification implements ShouldQueu
         ];
     }
 
-    /**
-     * Get the channels the notification should broadcast on.
-     *
-     * @return array
-     */
-    public function broadcastOn(): array
-    {
-        return [new PrivateChannel('App.User.' . ($this->notifiable?->id ?? 'default'))];
-    }
 
     /**
      * Get the broadcast event name.

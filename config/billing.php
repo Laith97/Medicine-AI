@@ -37,4 +37,15 @@ return [
         'enabled' => env('BILLING_ALERTS_ENABLED', true),
         'auto_resolve_days' => env('BILLING_AUTO_RESOLVE_DAYS', 30),
     ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Enforce Billing Access Restrictions
+    |--------------------------------------------------------------------------
+    |
+    | When enabled, CheckAccessRestrictions blocks restricted accounts from
+    | non-exempt routes until overdue invoices are settled.
+    |
+    */
+    'enforce_access_restrictions' => env('BILLING_ENFORCE_RESTRICTIONS', false),
 ];

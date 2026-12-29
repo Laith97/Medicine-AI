@@ -5,15 +5,10 @@ test('contact controller can be created', function () {
     expect($controller)->toBeInstanceOf(\App\Http\Controllers\ContactController::class);
 });
 
-test('contact form emails are sent to all recipients', function () {
-    $recipients = [
-        'info@medcuraai.com',
-        'malikqattom@gmail.com',
-        'laythfares99@gmail.com'
-    ];
-    
-    expect(count($recipients))->toBe(3);
-    expect($recipients)->toContain('info@medcuraai.com');
-    expect($recipients)->toContain('malikqattom@gmail.com');
-    expect($recipients)->toContain('laythfares99@gmail.com');
+test('contact controller uses configured recipients instead of hardcoded personal emails', function () {
+    $source = file_get_contents(__DIR__ . '/../../app/Http/Controllers/ContactController.php');
+
+    expect($source)->toContain("config('mail.contact_recipients'");
+    expect($source)->not->toContain('laythfares99@gmail.com');
+    expect($source)->not->toContain('malikqattom@gmail.com');
 });

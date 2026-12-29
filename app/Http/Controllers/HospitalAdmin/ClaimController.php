@@ -11,6 +11,8 @@ use App\Services\ClaimDenialPredictionService;
 use App\Services\UnderpaymentDetectionService;
 use App\Services\ClaimSubmissionService;
 use App\Services\ClearinghouseComplianceService;
+use App\Services\PayerRulesEngine;
+use App\Services\AuditLoggingService;
 use App\Exceptions\ClaimValidationException;
 use App\Exceptions\ClaimSecurityException;
 use App\Exceptions\ClaimProcessingException;
@@ -18,6 +20,7 @@ use App\Exceptions\Handlers\ClaimExceptionHandler;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
@@ -45,16 +48,52 @@ class ClaimController extends Controller
     }
 
     /**
+     * Scope a claim query to the given hospital ID (matching either claims.hospital_id or doctor.hospital_id).
+     */
+    private function scopeHospitalClaims($query, ?int $hospitalId)
+    {
+        if (!$hospitalId) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        return $query->where(function ($q) use ($hospitalId) {
+            $q->where('hospital_id', $hospitalId)
+                ->orWhereHas('doctor', fn ($dq) => $dq->where('hospital_id', $hospitalId));
+        });
+    }
+
+    /**
+     * Determine whether a claim belongs to the given hospital ID.
+     */
+    private function claimBelongsToHospital(Claim $claim, ?int $hospitalId): bool
+    {
+        if ($hospitalId === null) {
+            return false;
+        }
+
+        if ($claim->hospital_id !== null && (int) $claim->hospital_id === (int) $hospitalId) {
+            return true;
+        }
+
+        $claim->loadMissing('doctor');
+        return $claim->doctor && (int) $claim->doctor->hospital_id === (int) $hospitalId;
+    }
+
+    /**
      * Display a listing of claims
      */
     public function index(Request $request)
     {
-        $query = Claim::with(['patient', 'provider'])
-            ->where('hospital_id', Auth::user()->hospital_id);
+        $hospitalId = Auth::user()->hospital_id;
+
+        $query = $this->scopeHospitalClaims(
+            Claim::with(['patient', 'doctor']),
+            $hospitalId
+        );
 
         // Apply filters
         if ($request->filled('status')) {
-            $query->where('status', $request->status);
+            $query->where('claim_status', $request->status);
         }
 
         if ($request->filled('date_from')) {
@@ -65,7 +104,7 @@ class ClaimController extends Controller
             $query->whereDate('created_at', '<=', $request->date_to);
         }
 
-        if ($request->filled('risk_filter')) {
+        if ($request->filled('risk_filter') && Schema::hasColumn('claims', 'denial_risk_probability')) {
             switch ($request->risk_filter) {
                 case 'low':
                     $query->where('denial_risk_probability', '<', 0.4);
@@ -82,10 +121,10 @@ class ClaimController extends Controller
         $claims = $query->orderBy('created_at', 'desc')->paginate(15);
 
         // Calculate summary statistics
-        $totalClaims = Claim::where('hospital_id', Auth::user()->hospital_id)->count();
-        $approvedClaims = Claim::where('hospital_id', Auth::user()->hospital_id)->where('status', 'approved')->count();
-        $pendingClaims = Claim::where('hospital_id', Auth::user()->hospital_id)->where('status', 'pending')->count();
-        $deniedClaims = Claim::where('hospital_id', Auth::user()->hospital_id)->where('status', 'denied')->count();
+        $totalClaims = $this->scopeHospitalClaims(Claim::query(), $hospitalId)->count();
+        $approvedClaims = $this->scopeHospitalClaims(Claim::query(), $hospitalId)->where('claim_status', 'approved')->count();
+        $pendingClaims = $this->scopeHospitalClaims(Claim::query(), $hospitalId)->where('claim_status', 'pending')->count();
+        $deniedClaims = $this->scopeHospitalClaims(Claim::query(), $hospitalId)->where('claim_status', 'denied')->count();
 
         return view('hospital-admin.claims.index', compact(
             'claims',
@@ -129,7 +168,7 @@ class ClaimController extends Controller
             $validated = $this->sanitizeClaimData($validated);
             // Check eligibility if patient insurance information is provided
             $eligibilityWarning = null;
-            if ($validated['patient_insurance_id'] && $validated['patient_insurance_provider']) {
+            if (!empty($validated['patient_insurance_id']) && !empty($validated['patient_insurance_provider'])) {
                 $eligibilityWarning = $this->checkPatientEligibility(
                     $validated['patient_insurance_id'],
                     $validated['patient_insurance_provider'],
@@ -140,16 +179,16 @@ class ClaimController extends Controller
             $claim = new Claim();
             $claim->fill($validated);
             $claim->hospital_id = Auth::user()->hospital_id;
-            $claim->user_id = Auth::id();
-            $claim->status = $validated['status'] ?? 'pending';
+            $claim->doctor_id = $validated['doctor_id'] ?? Auth::id();
+            $claim->claim_status = $validated['status'] ?? 'pending';
             $claim->eligibility_warning = $eligibilityWarning;
 
             // Process codes
-            if ($validated['icd10_codes']) {
+            if (!empty($validated['icd10_codes'])) {
                 $claim->icd10_codes = array_map('trim', explode("\n", $validated['icd10_codes']));
             }
 
-            if ($validated['cpt_codes']) {
+            if (!empty($validated['cpt_codes'])) {
                 $claim->cpt_codes = array_map('trim', explode("\n", $validated['cpt_codes']));
             }
 
@@ -207,7 +246,7 @@ class ClaimController extends Controller
     public function show(Claim $claim)
     {
         // Ensure claim belongs to user's hospital
-        if ($claim->hospital_id !== Auth::user()->hospital_id) {
+        if (!$this->claimBelongsToHospital($claim, Auth::user()->hospital_id)) {
             abort(403);
         }
 
@@ -220,7 +259,7 @@ class ClaimController extends Controller
     public function edit(Claim $claim)
     {
         // Ensure claim belongs to user's hospital
-        if ($claim->hospital_id !== Auth::user()->hospital_id) {
+        if (!$this->claimBelongsToHospital($claim, Auth::user()->hospital_id)) {
             abort(403);
         }
 
@@ -233,7 +272,7 @@ class ClaimController extends Controller
     public function update(Request $request, Claim $claim)
     {
         // Ensure claim belongs to user's hospital
-        if ($claim->hospital_id !== Auth::user()->hospital_id) {
+        if (!$this->claimBelongsToHospital($claim, Auth::user()->hospital_id)) {
             throw new ClaimSecurityException(
                 'Access denied: Claim does not belong to your hospital',
                 [
@@ -322,7 +361,7 @@ class ClaimController extends Controller
     public function destroy(Claim $claim)
     {
         // Ensure claim belongs to user's hospital
-        if ($claim->hospital_id !== Auth::user()->hospital_id) {
+        if (!$this->claimBelongsToHospital($claim, Auth::user()->hospital_id)) {
             abort(403);
         }
 
@@ -536,9 +575,20 @@ class ClaimController extends Controller
         ]);
 
         try {
-            $claims = Claim::whereIn('id', $request->claim_ids)
-                ->where('hospital_id', Auth::user()->hospital_id)
+            $hospitalId = Auth::user()->hospital_id;
+            $requestedIds = array_values(array_unique(array_map('intval', $request->claim_ids)));
+            $claims = Claim::whereIn('id', $requestedIds)
+                ->whereHas('doctor', function ($q) use ($hospitalId) {
+                    $q->where('hospital_id', $hospitalId);
+                })
                 ->get();
+
+            if ($claims->count() !== count($requestedIds)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Unauthorized: one or more claims do not belong to your hospital.'
+                ], 403);
+            }
 
             if ($claims->isEmpty()) {
                 return response()->json([
@@ -549,8 +599,12 @@ class ClaimController extends Controller
 
             $account = ClearinghouseAccount::findOrFail($request->clearinghouse_account_id);
 
-            // Verify account belongs to user's hospital or is shared
-            // For now, allow any active account
+            if (!$account->is_active) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Selected clearinghouse account is inactive.'
+                ], 422);
+            }
 
             $submissionType = $request->submission_type ?? '837P';
             $submission = $this->claimSubmissionService->submitClaims(

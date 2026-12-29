@@ -30,12 +30,16 @@ class Claim extends Model
             if (empty($claim->claim_id)) {
                 $claim->claim_id = 'CLM-' . strtoupper(uniqid());
             }
+            if (empty($claim->hospital_id) && !empty($claim->doctor_id)) {
+                $claim->hospital_id = User::whereKey($claim->doctor_id)->value('hospital_id');
+            }
         });
     }
 
     protected $fillable = [
         'claim_id',
         'doctor_id',
+        'hospital_id',
         'patient_id',
         'diagnosis_text',
         'procedure_text',
@@ -76,6 +80,22 @@ class Claim extends Model
     public function doctor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'doctor_id');
+    }
+
+    /**
+     * Backward-compatible alias for callers eager-loading `provider`.
+     */
+    public function provider(): BelongsTo
+    {
+        return $this->doctor();
+    }
+
+    /**
+     * Get the hospital associated with the claim.
+     */
+    public function hospital(): BelongsTo
+    {
+        return $this->belongsTo(Hospital::class, 'hospital_id');
     }
 
     /**

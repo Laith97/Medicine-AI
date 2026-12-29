@@ -77,6 +77,10 @@ class HEPDataExportService
         ]);
 
         // Apply filters
+        if (isset($filters['patient_id'])) {
+            $query->where('patient_id', $filters['patient_id']);
+        }
+
         if (isset($filters['hospital_id'])) {
             $query->whereHas('patient', function ($q) use ($filters) {
                 $q->where('hospital_id', $filters['hospital_id']);
@@ -116,8 +120,8 @@ class HEPDataExportService
                         'program_status' => $program->status,
                         'diagnosis_condition' => $program->diagnosis->condition_name ?? '',
                         'diagnosis_icd_code' => $program->diagnosis->icd_code ?? '',
-                        'doctor_name' => $program->doctor->user->name,
-                        'doctor_specialty' => $program->doctor->specialty->name ?? '',
+                        'doctor_name' => $program->doctor?->user?->name ?? $program->doctor?->name ?? '',
+                        'doctor_specialty' => $program->doctor?->specialty?->name ?? '',
                         'patient_id' => $program->patient_id,
                         'patient_age' => $program->patient->date_of_birth ?
                             Carbon::parse($program->patient->date_of_birth)->age : null,
@@ -258,14 +262,14 @@ class HEPDataExportService
         $csvContent = $this->arrayToCsv($data->toArray());
 
         $path = 'exports/' . $filename . '.csv';
-        Storage::put($path, $csvContent);
+        Storage::disk('local')->put($path, $csvContent);
 
         return [
             'filename' => $filename . '.csv',
+            'disk' => 'local',
             'path' => $path,
             'size' => strlen($csvContent),
             'records' => $data->count(),
-            'url' => Storage::url($path)
         ];
     }
 
@@ -277,14 +281,14 @@ class HEPDataExportService
         $jsonContent = $data->toJson(JSON_PRETTY_PRINT);
 
         $path = 'exports/' . $filename . '.json';
-        Storage::put($path, $jsonContent);
+        Storage::disk('local')->put($path, $jsonContent);
 
         return [
             'filename' => $filename . '.json',
+            'disk' => 'local',
             'path' => $path,
             'size' => strlen($jsonContent),
             'records' => $data->count(),
-            'url' => Storage::url($path)
         ];
     }
 
@@ -296,14 +300,14 @@ class HEPDataExportService
         $xmlContent = $this->arrayToXml($data->toArray());
 
         $path = 'exports/' . $filename . '.xml';
-        Storage::put($path, $xmlContent);
+        Storage::disk('local')->put($path, $xmlContent);
 
         return [
             'filename' => $filename . '.xml',
+            'disk' => 'local',
             'path' => $path,
             'size' => strlen($xmlContent),
             'records' => $data->count(),
-            'url' => Storage::url($path)
         ];
     }
 

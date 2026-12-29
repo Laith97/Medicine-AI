@@ -72,7 +72,7 @@
                     <h1 class="h2 mb-2 text-white">Edit User Pricing</h1>
                     <p class="mb-0 opacity-75">Configure pricing for {{ $user->name }}</p>
                 </div>
-                <a href="{{ route('admin.user-pricing.index') }}" class="btn btn-light">
+                <a href="{{ \App\Support\SafeRoute::to('admin.user-pricing.index') }}" class="btn btn-light">
                     <i class="bi bi-arrow-left me-2"></i>Back to List
                 </a>
             </div>
@@ -102,7 +102,7 @@
                 <div class="form-card">
                     <h5 class="mb-3">Pricing Configuration</h5>
                     
-                    <form action="{{ route('admin.user-pricing.update', $user) }}" method="POST">
+                    <form action="{{ \App\Support\SafeRoute::to('admin.user-pricing.update', $user) }}" method="POST">
                         @csrf
                         @method('PUT')
 
@@ -202,7 +202,7 @@
                         </div>
 
                         <div class="d-flex justify-content-between mt-4">
-                            <a href="{{ route('admin.user-pricing.index') }}" class="btn btn-secondary">
+                            <a href="{{ \App\Support\SafeRoute::to('admin.user-pricing.index') }}" class="btn btn-secondary">
                                 <i class="bi bi-arrow-left me-2"></i>Cancel
                             </a>
                             <button type="submit" class="btn btn-primary">

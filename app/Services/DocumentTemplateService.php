@@ -393,7 +393,7 @@ class DocumentTemplateService
         try {
             // If patient is an ID, find the model
             if (is_int($patient) || is_string($patient)) {
-                $patientModel = \App\Models\Patient::findOrFail($patient);
+                $patientModel = User::findOrFail($patient);
             } else {
                 $patientModel = $patient;
             }
@@ -508,7 +508,7 @@ class DocumentTemplateService
         try {
             // If patient is an ID, find the model
             if (is_int($patient) || is_string($patient)) {
-                $patientModel = \App\Models\Patient::findOrFail($patient);
+                $patientModel = User::findOrFail($patient);
             } else {
                 $patientModel = $patient;
             }

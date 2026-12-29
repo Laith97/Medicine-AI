@@ -15,7 +15,7 @@
         </div>
         <div class="d-flex gap-2">
             <button class="btn btn-sm text-white" style="background:rgba(255,255,255,0.14);border:1px solid rgba(255,255,255,0.18);color:#fff;border-radius:10px;font-weight:700" onclick="refreshDashboard()"><i class="fas fa-sync-alt me-1"></i> Refresh</button>
-            <a href="{{ route('admin.waitlist.analytics') }}" class="btn btn-sm" style="background:#fff;color:#0f172a;border-radius:10px;font-weight:800;border:1px solid #e2e8f0"><i class="fas fa-chart-bar me-1"></i> View Analytics</a>
+            <a href="{{ \App\Support\SafeRoute::to('admin.waitlist.analytics') }}" class="btn btn-sm" style="background:#fff;color:#0f172a;border-radius:10px;font-weight:800;border:1px solid #e2e8f0"><i class="fas fa-chart-bar me-1"></i> View Analytics</a>
         </div>
     </div>
 
@@ -105,7 +105,7 @@
             <div class="card border-0 shadow-sm" style="border-radius:14px;overflow:hidden">
                 <div class="card-header bg-white" style="padding:1rem 1.25rem;border-bottom:1px solid #eef2f7"><h5 class="mb-0" style="font-weight:800;color:#0f172a;font-size:0.95rem">Quick Actions</h5></div>
                 <div class="card-body p-3 d-flex flex-column gap-2">
-                    <a href="{{ route('admin.waitlist.analytics') }}" class="d-flex align-items-center gap-3 p-3 text-decoration-none" style="background:#f5f3ff;border:1px solid #ddd6fe;border-radius:12px;color:#5b21b6;font-weight:700;font-size:0.84rem"><span style="width:36px;height:36px;border-radius:10px;background:#7c3aed;color:#fff;display:flex;align-items:center;justify-content:center"><i class="fas fa-chart-bar"></i></span> View Analytics <i class="fas fa-chevron-right ms-auto" style="font-size:.7rem;opacity:.6"></i></a>
+                    <a href="{{ \App\Support\SafeRoute::to('admin.waitlist.analytics') }}" class="d-flex align-items-center gap-3 p-3 text-decoration-none" style="background:#f5f3ff;border:1px solid #ddd6fe;border-radius:12px;color:#5b21b6;font-weight:700;font-size:0.84rem"><span style="width:36px;height:36px;border-radius:10px;background:#7c3aed;color:#fff;display:flex;align-items:center;justify-content:center"><i class="fas fa-chart-bar"></i></span> View Analytics <i class="fas fa-chevron-right ms-auto" style="font-size:.7rem;opacity:.6"></i></a>
                     <button class="d-flex align-items-center gap-3 p-3 text-start w-100" style="background:#fffbeb;border:1px solid #fde68a;border-radius:12px;color:#92400e;font-weight:700;font-size:0.84rem" onclick="exportWaitlistData()"><span style="width:36px;height:36px;border-radius:10px;background:#f59e0b;color:#fff;display:flex;align-items:center;justify-content:center"><i class="fas fa-download"></i></span> Export Data <i class="fas fa-chevron-right ms-auto" style="font-size:.7rem;opacity:.6"></i></button>
                 </div>
             </div>

@@ -19,14 +19,16 @@ class PrescriptionController extends Controller
     public function __construct()
     {
         $this->middleware('auth');
-        // Removed global 'doctor' middleware - authorization handled per method
+        $this->middleware('doctor')->only(['index', 'store', 'update', 'destroy']);
     }
 
     public function index($appointmentId)
     {
-        $this->middleware('doctor'); // Only doctors can list prescriptions for an appointment
-
-        $appointment = Appointment::findOrFail($appointmentId);
+        $appointment = Appointment::with('doctor')->findOrFail($appointmentId);
+        $effectiveDoctorUserId = Auth::user()->getEffectiveDoctorUser()?->id ?? Auth::id();
+        if (!$appointment->doctor || (int) $effectiveDoctorUserId !== (int) $appointment->doctor->user_id) {
+            abort(403, 'Unauthorized');
+        }
         $prescriptions = $appointment->prescriptions;
 
         return view('prescriptions.index', compact('appointment', 'prescriptions'));
@@ -35,8 +37,6 @@ class PrescriptionController extends Controller
 
     public function store(Request $request, $appointmentId)
     {
-        $this->middleware('doctor'); // Only doctors can create prescriptions
-
         $request->validate([
             'medication_name' => 'required|string',
             'dosage' => 'required|string',
@@ -56,8 +56,9 @@ class PrescriptionController extends Controller
             'ai_risk_flags' => 'nullable|string',
         ]);
 
-        $appointment = Appointment::findOrFail($appointmentId);
-        if (Auth::id() != $appointment->doctor->user_id) {
+        $appointment = Appointment::with('doctor')->findOrFail($appointmentId);
+        $effectiveDoctorUserId = Auth::user()->getEffectiveDoctorUser()?->id ?? Auth::id();
+        if (!$appointment->doctor || (int) $effectiveDoctorUserId !== (int) $appointment->doctor->user_id) {
             abort(403, 'Unauthorized');
         }
 
@@ -90,7 +91,7 @@ class PrescriptionController extends Controller
             'instructions' => $request->instructions,
             'notes' => $request->notes,
             'appointment_id' => $appointmentId,
-            'doctor_id' => Auth::id(),
+            'doctor_id' => $effectiveDoctorUserId,
             'patient_id' => $patient->id,
             'ai_suggestions' => $aiSuggestions,
             'ai_risk_flags' => $aiRiskFlags,
@@ -194,9 +195,16 @@ class PrescriptionController extends Controller
 
         // Authorize access
         $user = Auth::user();
-        if ($user->id != $prescription->doctor_id &&
-            $user->id != $prescription->patient_id &&
-            !$user->hasRole(['admin', 'hospital_admin'])) {
+        $effectiveDoctorUserId = $user->getEffectiveDoctorUser()?->id ?? $user->id;
+        $isOwningDoctor = (int) $effectiveDoctorUserId === (int) $prescription->doctor_id;
+        $isOwningPatient = (int) $user->id === (int) $prescription->patient_id;
+        $isAdmin = $user->isAdmin();
+        $isSameHospitalAdmin = $user->isHospitalAdmin()
+            && $user->hospital_id
+            && $prescription->doctor
+            && (int) $prescription->doctor->hospital_id === (int) $user->hospital_id;
+
+        if (!$isOwningDoctor && !$isOwningPatient && !$isAdmin && !$isSameHospitalAdmin) {
             abort(403, 'Unauthorized');
         }
 
@@ -218,9 +226,8 @@ class PrescriptionController extends Controller
 
     public function update(Request $request, Prescription $prescription)
     {
-        $this->middleware('doctor'); // Only doctors can update prescriptions
-
-        if (Auth::id() != $prescription->doctor_id) {
+        $effectiveDoctorUserId = Auth::user()->getEffectiveDoctorUser()?->id ?? Auth::id();
+        if ((int) $effectiveDoctorUserId !== (int) $prescription->doctor_id) {
             abort(403, 'Unauthorized');
         }
 
@@ -262,9 +269,8 @@ class PrescriptionController extends Controller
 
     public function destroy(Prescription $prescription)
     {
-        $this->middleware('doctor'); // Only doctors can delete prescriptions
-
-        if (Auth::id() != $prescription->doctor_id) {
+        $effectiveDoctorUserId = Auth::user()->getEffectiveDoctorUser()?->id ?? Auth::id();
+        if ((int) $effectiveDoctorUserId !== (int) $prescription->doctor_id) {
             if (request()->expectsJson()) {
                 return response()->json(['success' => false, 'message' => 'Unauthorized'], 403);
             }

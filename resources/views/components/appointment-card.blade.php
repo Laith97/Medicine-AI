@@ -164,7 +164,7 @@
                     </li>
                     @if($appointment)
                         <li>
-                            <a class="dropdown-item" href="{{ route('doctor.appointments.edit', $appointment) }}">
+                            <a class="dropdown-item" href="{{ route('doctor.appointments.show', $appointment) }}">
                                 <i class="fas fa-edit me-2"></i>Edit
                             </a>
                         </li>

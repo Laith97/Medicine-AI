@@ -15,8 +15,8 @@ class ClaimsController extends Controller
      */
     public function index()
     {
-        $user = Auth::user();
-        $claims = Claim::where('doctor_id', $user->id)
+        $doctorUserId = $this->effectiveDoctorUserId();
+        $claims = Claim::where('doctor_id', $doctorUserId)
             ->latest()
             ->paginate(20);
 
@@ -28,7 +28,7 @@ class ClaimsController extends Controller
      */
     public function create()
     {
-        $patients = \App\Models\User::where('role', 'patient')->get();
+        $patients = Auth::user()->getDoctorPatients();
         return view('doctor.claims.create', compact('patients'));
     }
 
@@ -48,7 +48,11 @@ class ClaimsController extends Controller
             'service_date' => 'nullable|date',
         ]);
 
-        $user = Auth::user();
+        if (!Auth::user()->getDoctorPatients()->contains('id', (int) $validatedData['patient_id'])) {
+            abort(403, 'Unauthorized patient selection.');
+        }
+
+        $doctorUserId = $this->effectiveDoctorUserId();
 
         // Generate a unique claim ID - typically uses a pattern like CLM-YYYY-sequential_number
         $latestClaim = Claim::orderBy('id', 'desc')->first();
@@ -57,7 +61,7 @@ class ClaimsController extends Controller
 
         $claim = Claim::create([
             'claim_id' => $claimId,
-            'doctor_id' => $user->id,
+            'doctor_id' => $doctorUserId,
             'patient_id' => $validatedData['patient_id'],
             'diagnosis_text' => $validatedData['diagnosis_text'],
             'procedure_text' => $validatedData['procedure_text'],
@@ -78,8 +82,7 @@ class ClaimsController extends Controller
      */
     public function show(Claim $claim)
     {
-        // Ensure the claim belongs to the authenticated doctor
-        if ($claim->doctor_id !== Auth::id()) {
+        if ((int) $claim->doctor_id !== $this->effectiveDoctorUserId()) {
             abort(403);
         }
 
@@ -91,8 +94,7 @@ class ClaimsController extends Controller
      */
     public function edit(Claim $claim)
     {
-        // Ensure the claim belongs to the authenticated doctor
-        if ($claim->doctor_id !== Auth::id()) {
+        if ((int) $claim->doctor_id !== $this->effectiveDoctorUserId()) {
             abort(403);
         }
 
@@ -110,8 +112,7 @@ class ClaimsController extends Controller
      */
     public function update(Request $request, Claim $claim)
     {
-        // Ensure the claim belongs to the authenticated doctor
-        if ($claim->doctor_id !== Auth::id()) {
+        if ((int) $claim->doctor_id !== $this->effectiveDoctorUserId()) {
             abort(403);
         }
 
@@ -150,8 +151,7 @@ class ClaimsController extends Controller
      */
     public function destroy(Claim $claim)
     {
-        // Ensure the claim belongs to the authenticated doctor
-        if ($claim->doctor_id !== Auth::id()) {
+        if ((int) $claim->doctor_id !== $this->effectiveDoctorUserId()) {
             abort(403);
         }
 
@@ -172,15 +172,15 @@ class ClaimsController extends Controller
      */
     public function getStatistics()
     {
-        $user = Auth::user();
+        $doctorUserId = $this->effectiveDoctorUserId();
         $stats = [
-            'total_claims' => Claim::where('doctor_id', $user->id)->count(),
-            'draft_claims' => Claim::where('doctor_id', $user->id)->where('claim_status', 'pending')->count(),
-            'ready_processing_claims' => Claim::where('doctor_id', $user->id)->where('claim_status', 'submitted')->count(),
-            'approved_claims' => Claim::where('doctor_id', $user->id)->where('claim_status', 'approved')->count(),
-            'denied_claims' => Claim::where('doctor_id', $user->id)->where('claim_status', 'denied')->count(),
-            'total_amount' => Claim::where('doctor_id', $user->id)->where('claim_status', 'approved')->sum('expected_amount'),
-            'total_expected_amount' => Claim::where('doctor_id', $user->id)->sum('expected_amount'),
+            'total_claims' => Claim::where('doctor_id', $doctorUserId)->count(),
+            'draft_claims' => Claim::where('doctor_id', $doctorUserId)->where('claim_status', 'pending')->count(),
+            'ready_processing_claims' => Claim::where('doctor_id', $doctorUserId)->where('claim_status', 'submitted')->count(),
+            'approved_claims' => Claim::where('doctor_id', $doctorUserId)->where('claim_status', 'approved')->count(),
+            'denied_claims' => Claim::where('doctor_id', $doctorUserId)->where('claim_status', 'denied')->count(),
+            'total_amount' => Claim::where('doctor_id', $doctorUserId)->where('claim_status', 'approved')->sum('expected_amount'),
+            'total_expected_amount' => Claim::where('doctor_id', $doctorUserId)->sum('expected_amount'),
         ];
 
         return response()->json($stats);
@@ -191,8 +191,7 @@ class ClaimsController extends Controller
      */
     public function submitToClearinghouse(Claim $claim)
     {
-        // Ensure the claim belongs to the authenticated doctor
-        if ($claim->doctor_id !== Auth::id()) {
+        if ((int) $claim->doctor_id !== $this->effectiveDoctorUserId()) {
             abort(403);
         }
 
@@ -217,8 +216,7 @@ class ClaimsController extends Controller
      */
     public function markApproved(Request $request, Claim $claim)
     {
-        // Ensure the claim belongs to the authenticated doctor
-        if ($claim->doctor_id !== Auth::id()) {
+        if ((int) $claim->doctor_id !== $this->effectiveDoctorUserId()) {
             abort(403);
         }
 
@@ -246,8 +244,7 @@ class ClaimsController extends Controller
      */
     public function markDenied(Request $request, Claim $claim)
     {
-        // Ensure the claim belongs to the authenticated doctor
-        if ($claim->doctor_id !== Auth::id()) {
+        if ((int) $claim->doctor_id !== $this->effectiveDoctorUserId()) {
             abort(403);
         }
 
@@ -268,5 +265,10 @@ class ClaimsController extends Controller
 
         return redirect()->route('doctor.claims.show', $claim)
             ->with('success', 'Claim marked as denied.');
+    }
+
+    private function effectiveDoctorUserId(): int
+    {
+        return (int) (Auth::user()->getEffectiveDoctorUser()?->id ?? Auth::id());
     }
 }

@@ -11,7 +11,7 @@ interface D3ChartWidgetProps {
 const D3ChartWidget: React.FC<D3ChartWidgetProps> = ({ widget, isEditMode, onUpdate }) => {
   const svgRef = useRef<SVGSVGElement>(null);
   const { title, data, config } = widget;
-  const { chartType = 'bar', dataSource } = config;
+  const { chartType = 'd3-bar' } = config;
   const { labels, datasets } = data || {};
 
   useEffect(() => {
@@ -30,10 +30,10 @@ const D3ChartWidget: React.FC<D3ChartWidgetProps> = ({ widget, isEditMode, onUpd
       .append('g')
       .attr('transform', `translate(${margin.left},${margin.top})`);
 
-    // Sample data
+    // Use real data when provided, otherwise show placeholder preview values
     const sampleData = labels?.map((label, i) => ({
       label,
-      value: datasets?.[0]?.data?.[i] || Math.random() * 100,
+      value: datasets?.[0]?.data?.[i] ?? 0,
     })) || [
       { label: 'A', value: 30 },
       { label: 'B', value: 80 },
@@ -42,7 +42,10 @@ const D3ChartWidget: React.FC<D3ChartWidgetProps> = ({ widget, isEditMode, onUpd
       { label: 'E', value: 20 },
     ];
 
-    if (chartType === 'bar') {
+    const isBar = chartType === 'bar' || chartType === 'd3-bar';
+    const isLine = chartType === 'line' || chartType === 'd3-line';
+
+    if (isBar) {
       // Bar chart
       const x = d3.scaleBand()
         .domain(sampleData.map(d => d.label))
@@ -50,7 +53,7 @@ const D3ChartWidget: React.FC<D3ChartWidgetProps> = ({ widget, isEditMode, onUpd
         .padding(0.1);
 
       const y = d3.scaleLinear()
-        .domain([0, d3.max(sampleData, d => d.value)!])
+        .domain([0, d3.max(sampleData, d => d.value) ?? 0])
         .range([height, 0]);
 
       g.append('g')
@@ -71,14 +74,14 @@ const D3ChartWidget: React.FC<D3ChartWidgetProps> = ({ widget, isEditMode, onUpd
         .attr('height', d => height - y(d.value))
         .attr('fill', '#3B82F6');
 
-    } else if (chartType === 'line') {
+    } else if (isLine) {
       // Line chart
       const x = d3.scalePoint()
         .domain(sampleData.map(d => d.label))
         .range([0, width]);
 
       const y = d3.scaleLinear()
-        .domain([0, d3.max(sampleData, d => d.value)!])
+        .domain([0, d3.max(sampleData, d => d.value) ?? 0])
         .range([height, 0]);
 
       const line = d3.line<{ label: string; value: number }>()

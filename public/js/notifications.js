@@ -1,4 +1,13 @@
 // Notification System JavaScript
+function escapeHtml(value) {
+    return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+}
+
 class NotificationManager {
     constructor(userId) {
         this.userId = userId;
@@ -310,20 +319,20 @@ class NotificationManager {
             `;
         } else {
             dropdownContent.innerHTML = notifications.map(notification => `
-                <div class="notification-item ${notification.read_at ? 'read' : 'unread'}" data-id="${notification.id}">
+                <div class="notification-item ${notification.read_at ? 'read' : 'unread'}" data-id="${escapeHtml(notification.id)}">
                     <div class="notification-icon">
-                        <i class="${this.getNotificationIcon(notification.type)}"></i>
+                        <i class="${escapeHtml(this.getNotificationIcon(notification.type))}"></i>
                     </div>
                     <div class="notification-content">
-                        <div class="notification-title">${notification.title}</div>
-                        <div class="notification-message">${notification.message}</div>
-                        <div class="notification-time">${this.formatTime(notification.created_at)}</div>
+                        <div class="notification-title">${escapeHtml(notification.title)}</div>
+                        <div class="notification-message">${escapeHtml(notification.message)}</div>
+                        <div class="notification-time">${escapeHtml(this.formatTime(notification.created_at))}</div>
                     </div>
                     <div class="notification-actions">
-                        ${notification.read_at ? '' : `<button class="btn btn-sm btn-link mark-read-btn" data-id="${notification.id}">
+                        ${notification.read_at ? '' : `<button class="btn btn-sm btn-link mark-read-btn" data-id="${escapeHtml(notification.id)}">
                             <i class="fas fa-check"></i>
                         </button>`}
-                        <button class="btn btn-sm btn-link delete-notification-btn" data-id="${notification.id}">
+                        <button class="btn btn-sm btn-link delete-notification-btn" data-id="${escapeHtml(notification.id)}">
                             <i class="fas fa-trash"></i>
                         </button>
                     </div>
@@ -402,20 +411,20 @@ class NotificationManager {
         const soundEnabled = document.querySelector('meta[name="notification-sound-enabled"]')?.content === 'true';
         if (soundEnabled) {
             const sound = new Audio('/sounds/notification.mp3');
-            sound.play().catch(e => );
+            sound.play().catch(() => {});
         }
 
         toast.innerHTML = `
             <div class="toast-content">
                 <div class="toast-icon">
-                    <i class="${this.getNotificationIcon(normalizedNotification.type)}"></i>
+                    <i class="${escapeHtml(this.getNotificationIcon(normalizedNotification.type))}"></i>
                 </div>
                 <div class="toast-message">
-                    <div class="toast-title">${normalizedNotification.title}</div>
-                    <div class="toast-text">${normalizedNotification.message}</div>
+                    <div class="toast-title">${escapeHtml(normalizedNotification.title)}</div>
+                    <div class="toast-text">${escapeHtml(normalizedNotification.message)}</div>
                 </div>
                 <div class="toast-actions">
-                    <button class="btn btn-sm btn-primary view-toast-btn" data-id="${normalizedNotification.id}">
+                    <button class="btn btn-sm btn-primary view-toast-btn" data-id="${escapeHtml(normalizedNotification.id)}">
                         View
                     </button>
                     <button class="btn btn-sm btn-secondary dismiss-toast-btn">

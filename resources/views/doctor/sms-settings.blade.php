@@ -3,7 +3,6 @@
 @section('title', 'SMS Provider Settings')
 
 @push('styles')
-<link rel="stylesheet" href="{{ asset('js/sms-settings.css') }}">
 <style>
     .provider-badge {
         display: inline-flex;

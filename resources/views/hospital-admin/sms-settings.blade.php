@@ -3,7 +3,6 @@
 @section('title', 'Hospital SMS Provider Settings')
 
 @push('styles')
-<link rel="stylesheet" href="{{ asset('js/sms-settings.css') }}">
 <style>
     .sms-settings-card {
         background: #fff;

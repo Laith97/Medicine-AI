@@ -11,10 +11,10 @@
                 <p class="text-muted">{{ $payer->name }} ({{ $payer->payer_id }})</p>
             </div>
             <div class="btn-group">
-                <a href="{{ route('admin.payers.rules.edit', [$payer, $rule]) }}" class="btn btn-outline-primary">
+                <a href="{{ \App\Support\SafeRoute::to('admin.payers.rules.edit', [$payer, $rule]) }}" class="btn btn-outline-primary">
                     <i class="fas fa-edit me-2"></i>Edit Rule
                 </a>
-                <a href="{{ route('admin.payers.rules.index', $payer) }}" class="btn btn-outline-secondary">
+                <a href="{{ \App\Support\SafeRoute::to('admin.payers.rules.index', $payer) }}" class="btn btn-outline-secondary">
                     <i class="fas fa-arrow-left me-2"></i>Back to Rules
                 </a>
             </div>

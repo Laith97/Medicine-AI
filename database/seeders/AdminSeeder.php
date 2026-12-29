@@ -5,6 +5,7 @@ namespace Database\Seeders;
 use App\Models\Admin;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 
 class AdminSeeder extends Seeder
 {
@@ -13,16 +14,33 @@ class AdminSeeder extends Seeder
      */
     public function run(): void
     {
-        // Create admin user if it doesn't exist
-        $adminUser = Admin::firstOrCreate(
-            ['email' => 'admin@medical.com'],
+        $email = env('ADMIN_SEED_EMAIL', 'admin@medical.com');
+        $password = env('ADMIN_SEED_PASSWORD');
+
+        if (empty($password)) {
+            $password = Str::random(24);
+            $generated = true;
+        } else {
+            $generated = false;
+        }
+
+        $admin = Admin::firstOrCreate(
+            ['email' => $email],
             [
                 'name' => 'System Administrator',
-                'password' => Hash::make('admin123'),
+                'password' => Hash::make($password),
                 'email_verified_at' => now(),
             ]
         );
 
-        $this->command->info('Admin user created/updated: admin@medical.com (password: admin123)');
+        if ($admin->wasRecentlyCreated) {
+            if ($generated) {
+                $this->command->warn("Admin user created ({$email}) with generated password. Rotate or set ADMIN_SEED_PASSWORD.");
+            } else {
+                $this->command->info("Admin user created ({$email}).");
+            }
+        } else {
+            $this->command->info("Admin user already exists ({$email}).");
+        }
     }
 }

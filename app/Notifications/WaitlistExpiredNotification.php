@@ -25,11 +25,7 @@ class WaitlistExpiredNotification extends Notification implements ShouldBroadcas
     {
         $this->waitlistEntry = $waitlistEntry;
 
-        // Use realtime queue for instant processing
-        $this->onQueue('realtime');
 
-        // Ensure notification is broadcast immediately
-        $this->delay(0);
     }
 
     /**

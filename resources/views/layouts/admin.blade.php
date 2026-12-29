@@ -129,9 +129,9 @@
             {{-- <div class="nav-group">
                 <button class="nav-group-header {{ $is('admin.payers.*') || $is('admin.compliance.*') || $is('admin.alerts.*') ? 'active' : '' }}" data-target="grp-payers" aria-expanded="{{ $is('admin.payers.*') || $is('admin.compliance.*') || $is('admin.alerts.*') ? 'true' : 'false' }}"><span><i class="fas fa-hand-holding-usd me-2"></i>Payers & Rules</span><i class="fas fa-chevron-down hg-chevron"></i></button>
                 <div id="grp-payers" class="sidebar-collapse {{ $is('admin.payers.*') || $is('admin.compliance.*') || $is('admin.alerts.*') ? 'show' : '' }}">
-                    <a href="{{ route('admin.payers.index') }}" class="nav-link-pro mt-2 {{ $is('admin.payers.index') || $is('admin.payers.show') || $is('admin.payers.create') || $is('admin.payers.edit') ? 'active' : '' }}"><i class="fas fa-building"></i> Payers</a>
-                    <a href="{{ route('admin.compliance.dashboard') }}" class="nav-link-pro {{ $is('admin.compliance.*')?'active':'' }}"><i class="fas fa-balance-scale"></i> Compliance</a>
-                    <a href="{{ route('admin.alerts.index') }}" class="nav-link-pro {{ $is('admin.alerts.*')?'active':'' }}"><i class="fas fa-bell"></i> Alerts</a>
+                    <a href="{{ \App\Support\SafeRoute::to('admin.payers.index') }}" class="nav-link-pro mt-2 {{ $is('admin.payers.index') || $is('admin.payers.show') || $is('admin.payers.create') || $is('admin.payers.edit') ? 'active' : '' }}"><i class="fas fa-building"></i> Payers</a>
+                    <a href="{{ \App\Support\SafeRoute::to('admin.compliance.dashboard') }}" class="nav-link-pro {{ $is('admin.compliance.*')?'active':'' }}"><i class="fas fa-balance-scale"></i> Compliance</a>
+                    <a href="{{ \App\Support\SafeRoute::to('admin.alerts.index') }}" class="nav-link-pro {{ $is('admin.alerts.*')?'active':'' }}"><i class="fas fa-bell"></i> Alerts</a>
                 </div>
             </div> --}}
             <div class="nav-group">
@@ -210,6 +210,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     });
 });
 </script>
+@viteReactRefresh
 @vite(['resources/js/app.js','resources/css/app.css'])
 @stack('scripts')
 </body>

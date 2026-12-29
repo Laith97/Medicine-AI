@@ -40,7 +40,7 @@
                     <!-- Doctor Info -->
                     <div class="row mb-4">
                         <div class="col-md-3 text-center">
-                            <img src="{{ $review->doctor->user->profile_photo_url ?? asset('images/default-doctor.png') }}"
+                            <img src="{{ $review->doctor->user->profile_photo_url ?? asset('demos/medical/images/appointment/doctor1.png') }}"
                                  alt="Dr. {{ $review->doctor->user->name }}"
                                  class="rounded-circle mb-2"
                                  style="width: 80px; height: 80px; object-fit: cover;">

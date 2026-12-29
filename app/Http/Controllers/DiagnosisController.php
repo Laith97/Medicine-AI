@@ -45,28 +45,34 @@ class DiagnosisController extends Controller
             ->select('id', 'name', 'email', 'phone', 'age', 'gender')
             ->get();
 
+        $effectiveDoctor = $user->getEffectiveDoctor();
+
         // Get patients who have confirmed or completed appointments with this doctor
-        // but are not already in the assigned patients list
-        $appointmentPatients = User::where('role', 'patient')
-            ->whereHas('appointments', function($query) use ($user) {
-                $query->where('doctor_id', $user->id)
-                      ->whereIn('status', ['confirmed', 'completed']);
-            })
-            ->whereNotIn('id', $assignedPatients->pluck('id'))
-            ->select('id', 'name', 'email', 'phone', 'age', 'gender')
-            ->get();
+        // but are not already in the assigned patients list (appointments.doctor_id = doctors.id)
+        $appointmentPatients = collect();
+        $guestAppointments = collect();
+        if ($effectiveDoctor) {
+            $appointmentPatients = User::where('role', 'patient')
+                ->whereHas('appointments', function($query) use ($effectiveDoctor) {
+                    $query->where('doctor_id', $effectiveDoctor->id)
+                          ->whereIn('status', ['confirmed', 'completed']);
+                })
+                ->whereNotIn('id', $assignedPatients->pluck('id'))
+                ->select('id', 'name', 'email', 'phone', 'age', 'gender')
+                ->get();
+
+            // Load guest patients from confirmed or completed appointments
+            $guestAppointments = \App\Models\Appointment::where('doctor_id', $effectiveDoctor->id)
+                ->whereIn('status', ['confirmed', 'completed'])
+                ->whereNotNull('guest_name')
+                ->whereNotNull('guest_email')
+                ->select('id', 'guest_name', 'guest_email', 'guest_date_of_birth', 'guest_gender', 'guest_phone', 'appointment_date')
+                ->orderBy('appointment_date', 'desc')
+                ->get();
+        }
 
         // Merge the two collections
         $patients = $assignedPatients->merge($appointmentPatients)->unique('id')->sortBy('name')->values();
-
-        // Load guest patients from confirmed or completed appointments
-        $guestAppointments = \App\Models\Appointment::where('doctor_id', $user->id)
-            ->whereIn('status', ['confirmed', 'completed'])
-            ->whereNotNull('guest_name')
-            ->whereNotNull('guest_email')
-            ->select('guest_name', 'guest_email', 'guest_date_of_birth', 'guest_gender', 'guest_phone', 'appointment_date')
-            ->orderBy('appointment_date', 'desc')
-            ->get();
 
         // Convert guest appointments to patient-like objects
         $guestPatients = $guestAppointments->map(function($appointment) {
@@ -249,14 +255,17 @@ class DiagnosisController extends Controller
                     $patient = $user->assignedPatients()->find($request->existing_patient);
 
                     if (!$patient) {
-                        // Check if patient has confirmed or completed appointments with this doctor
-                        $patient = User::where('role', 'patient')
-                            ->where('id', $request->existing_patient)
-                            ->whereHas('appointments', function($query) use ($user) {
-                                $query->where('doctor_id', $user->id)
-                                      ->whereIn('status', ['confirmed', 'completed']);
-                            })
-                            ->first();
+                        // Check if patient has confirmed or completed appointments with this doctor (doctors.id)
+                        $effectiveDoctor = $user->getEffectiveDoctor();
+                        if ($effectiveDoctor) {
+                            $patient = User::where('role', 'patient')
+                                ->where('id', $request->existing_patient)
+                                ->whereHas('appointments', function($query) use ($effectiveDoctor) {
+                                    $query->where('doctor_id', $effectiveDoctor->id)
+                                          ->whereIn('status', ['confirmed', 'completed']);
+                                })
+                                ->first();
+                        }
                     }
 
                     if (!$patient) {
@@ -293,10 +302,8 @@ class DiagnosisController extends Controller
             // Send notifications if new patient
             if ($isNewPatient) {
                 $tempPassword = SmsService::generateTempPassword();
-                info('Creating new patient account', [
-                    'email' => $patient->email,
-                    'name' => $patient->name,
-                    'password' => $tempPassword,
+                Log::info('Creating new patient account', [
+                    'patient_id' => $patient->id,
                 ]);
                 $patient->update(['password' => Hash::make($tempPassword)]);
 
@@ -937,38 +944,21 @@ class DiagnosisController extends Controller
 
         $voiceFilePath = $diagnosis->voice_files[$fileIndex];
 
-        // Handle empty/corrupted paths from migration
-        if (empty(trim($voiceFilePath))) {
-            // Try to find a file in the old location based on diagnosis creation time
-            $oldFiles = Storage::files('public/audio/voice_transcriptions');
-            $diagnosisTime = $diagnosis->created_at->timestamp;
-
-            // Look for files created around the diagnosis time (± 1 hour)
-            foreach ($oldFiles as $oldFile) {
-                $fileName = basename($oldFile);
-                // Extract timestamp from filename (format: session_uuid_timestamp_hash.ext)
-                if (preg_match('/_(\d+)_\w+\./', $fileName, $matches)) {
-                    $fileTime = (int) $matches[1];
-                    if (abs($fileTime - $diagnosisTime) < 3600) { // Within 1 hour
-                        $voiceFilePath = $oldFile;
-                        break;
-                    }
-                }
-            }
-
-            if (empty($voiceFilePath) || !Storage::exists($voiceFilePath)) {
-                abort(404, 'Voice file not found.');
-            }
-        } else {
-            // Check if the file exists in the new location
-            if (!Storage::exists($voiceFilePath)) {
-                abort(404, 'Voice file not found.');
-            }
+        if (!is_string($voiceFilePath) || empty(trim($voiceFilePath)) || str_contains($voiceFilePath, '..')) {
+            abort(404, 'Voice file not found.');
         }
 
-        // Get the file path and headers
-        $filePath = Storage::path($voiceFilePath);
-        $mimeType = Storage::mimeType($voiceFilePath);
+        // Only serve the exact stored path — never guess nearby files by timestamp
+        $disk = Storage::disk('local')->exists($voiceFilePath)
+            ? Storage::disk('local')
+            : (Storage::exists($voiceFilePath) ? Storage::disk() : null);
+
+        if (!$disk) {
+            abort(404, 'Voice file not found.');
+        }
+
+        $filePath = $disk->path($voiceFilePath);
+        $mimeType = $disk->mimeType($voiceFilePath);
 
         // Set appropriate headers for audio streaming
         $headers = [

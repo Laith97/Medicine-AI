@@ -24,8 +24,6 @@ class DiagnosisSubmittedNotification extends Notification implements ShouldBroad
     {
         $this->diagnosis = $diagnosis;
 
-        // Use realtime queue for instant processing
-        $this->onQueue('realtime');
     }
 
     /**
@@ -172,15 +170,6 @@ class DiagnosisSubmittedNotification extends Notification implements ShouldBroad
         }
     }
 
-    /**
-     * Get the channels the notification should broadcast on.
-     *
-     * @return array
-     */
-    public function broadcastOn(): array
-    {
-        return [new PrivateChannel('App.User.' . ($this->notifiable?->id ?? 'default'))];
-    }
 
     /**
      * Get the broadcast event name.

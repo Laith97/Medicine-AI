@@ -97,9 +97,12 @@ class WaitlistController extends Controller
             });
         }
 
-        // Sort options
-        $sortBy = $request->get('sort_by', 'priority');
-        $sortOrder = $request->get('sort_order', 'asc');
+        // Sort options (strictly allowlisted to prevent SQL injection)
+        $allowedSortBy = ['priority', 'created_at', 'patient_name'];
+        $sortBy = in_array($request->get('sort_by', 'priority'), $allowedSortBy, true)
+            ? $request->get('sort_by', 'priority')
+            : 'priority';
+        $sortOrder = strtolower((string) $request->get('sort_order', 'asc')) === 'desc' ? 'desc' : 'asc';
 
         switch ($sortBy) {
             case 'priority':
@@ -318,14 +321,24 @@ class WaitlistController extends Controller
     /**
      * Manually offer a slot to a patient
      */
-    public function offerSlot(Request $request, $waitlistId)
+    public function offerSlot(Request $request, $waitlistId = null)
     {
+        if ($waitlistId === null) {
+            $waitlistId = $request->input('waitlist_id');
+        }
+
         $request->validate([
             'slot_date' => 'required|date|after_or_equal:today',
             'slot_time' => 'required|date_format:H:i',
         ]);
 
-        $doctor = Auth::user()->doctor;
+        $doctor = Auth::user()->getEffectiveDoctor();
+        if (!$doctor) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Doctor profile required.',
+            ], 403);
+        }
 
         // Validate waitlist ID format
         if (!is_numeric($waitlistId) || $waitlistId <= 0) {
@@ -861,5 +874,112 @@ class WaitlistController extends Controller
         }
 
         return $trends;
+    }
+
+    /**
+     * Manually offer a slot to a waitlisted patient (reads waitlist_id from request).
+     */
+    public function manualOffer(Request $request)
+    {
+        return $this->offerSlot($request, $request->input('waitlist_id'));
+    }
+
+    /**
+     * Remove a patient from the authenticated doctor's waitlist.
+     */
+    public function removePatient($waitlistId)
+    {
+        $doctor = Auth::user()->getEffectiveDoctor();
+        if (!$doctor) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Doctor profile required.',
+            ], 403);
+        }
+
+        $waitlist = Waitlist::where('id', $waitlistId)
+            ->where('doctor_id', $doctor->id)
+            ->firstOrFail();
+
+        $waitlist->entries()
+            ->whereIn('status', ['pending', 'offered'])
+            ->update(['status' => 'cancelled']);
+
+        if ($waitlist->entries()->count() === 0) {
+            $waitlist->delete();
+        } else {
+            $waitlist->update(['status' => 'cancelled']);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Patient removed from waitlist successfully.',
+        ]);
+    }
+
+    /**
+     * JSON dashboard data for the doctor's waitlist UI.
+     */
+    public function getDashboard(Request $request)
+    {
+        $doctor = Auth::user()->getEffectiveDoctor();
+        if (!$doctor) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Doctor profile required.',
+            ], 403);
+        }
+
+        $query = Waitlist::where('doctor_id', $doctor->id)
+            ->where('status', 'active')
+            ->with(['patient:id,name,email', 'entries']);
+
+        if ($request->filled('priority')) {
+            $query->where('priority_level', $request->input('priority'));
+        }
+
+        $waitlists = $query
+            ->orderByRaw("
+                CASE priority_level
+                    WHEN 'urgent' THEN 1
+                    WHEN 'high' THEN 2
+                    WHEN 'medium' THEN 3
+                    WHEN 'low' THEN 4
+                END
+            ")
+            ->orderBy('created_at')
+            ->get();
+
+        $stats = $this->waitlistService->getWaitlistStatistics($doctor->id);
+
+        return response()->json([
+            'success' => true,
+            'waitlists' => $waitlists,
+            'stats' => $stats,
+        ]);
+    }
+
+    /**
+     * JSON single waitlisted patient details for the doctor's waitlist UI.
+     */
+    public function getPatient($waitlistId)
+    {
+        $doctor = Auth::user()->getEffectiveDoctor();
+        if (!$doctor) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Doctor profile required.',
+            ], 403);
+        }
+
+        $waitlist = Waitlist::where('id', $waitlistId)
+            ->where('doctor_id', $doctor->id)
+            ->with(['patient:id,name,email,phone', 'entries'])
+            ->firstOrFail();
+
+        return response()->json([
+            'success' => true,
+            'waitlist' => $waitlist,
+        ]);
     }
 }

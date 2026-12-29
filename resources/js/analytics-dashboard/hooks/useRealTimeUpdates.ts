@@ -1,57 +1,63 @@
 import { useEffect, useRef, useCallback } from 'react';
-import { io, Socket } from 'socket.io-client';
 import { RealTimeUpdate } from '../types/dashboard';
 
 export const useRealTimeUpdates = (
   dashboardId: string,
   onUpdate: (update: RealTimeUpdate) => void
 ) => {
-  const socketRef = useRef<Socket | null>(null);
+  const onUpdateRef = useRef(onUpdate);
+  onUpdateRef.current = onUpdate;
+
+  const channelRef = useRef<any>(null);
 
   const connect = useCallback(() => {
-    if (!socketRef.current) {
-      socketRef.current = io('/analytics', {
-        auth: {
-          token: localStorage.getItem('auth_token'),
-        },
-      });
+    const echo = (window as any).Echo;
+    if (!echo || typeof echo.private !== 'function') {
+      return;
+    }
 
-      socketRef.current.on('connect', () => {
-        console.log('Connected to real-time updates');
+    if (channelRef.current) {
+      return;
+    }
 
-        // Subscribe to dashboard updates
-        socketRef.current?.emit('subscribe_dashboard', {
-          dashboard_id: dashboardId,
-          components: ['revenue_card', 'satisfaction_chart', 'appointments_chart'],
+    try {
+      const userId = document.querySelector('meta[name="user-id"]')?.getAttribute('content');
+      const channelName = userId ? `App.User.${userId}` : 'clinic-staff';
+      const channel = echo.private(channelName);
+
+      channel.listen('.analytics.dashboard.update', (payload: any) => {
+        const update = payload?.update || payload;
+        if (!update) return;
+        onUpdateRef.current({
+          event: 'analytics.dashboard.update',
+          dashboard: update.dashboard || dashboardId,
+          component: update.component || '',
+          data: update.data || update,
+          timestamp: update.timestamp || new Date().toISOString(),
         });
       });
 
-      socketRef.current.on('dashboard_update', (data: RealTimeUpdate) => {
-        onUpdate(data);
-      });
-
-      socketRef.current.on('disconnect', () => {
-        console.log('Disconnected from real-time updates');
-      });
-
-      socketRef.current.on('connect_error', (error) => {
-        console.error('Real-time connection error:', error);
-      });
+      channelRef.current = channel;
+    } catch (error) {
+      console.warn('Real-time analytics subscription unavailable');
     }
-  }, [dashboardId, onUpdate]);
+  }, [dashboardId]);
 
   const disconnect = useCallback(() => {
-    if (socketRef.current) {
-      socketRef.current.disconnect();
-      socketRef.current = null;
+    if (channelRef.current && typeof channelRef.current.stopListening === 'function') {
+      try {
+        channelRef.current.stopListening('.analytics.dashboard.update');
+      } catch (error) {
+        // Ignore cleanup errors
+      }
     }
+    channelRef.current = null;
   }, []);
 
   useEffect(() => {
-    return () => {
-      disconnect();
-    };
-  }, [disconnect]);
+    connect();
+    return () => disconnect();
+  }, [connect, disconnect]);
 
   return { connect, disconnect };
 };

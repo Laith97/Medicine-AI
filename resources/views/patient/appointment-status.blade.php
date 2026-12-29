@@ -175,7 +175,7 @@
                                 <i class="fas fa-eye me-2"></i>View Details
                             </a>
                             @if(in_array($currentStatus ?? '', ['confirmed', 'pending']))
-                                <a href="{{ route('appointments.reschedule.form', $appointment) }}"
+                                <a href="{{ route('appointments.show', $appointment) }}"
                                    class="btn btn-outline-warning">
                                     <i class="fas fa-calendar-alt me-2"></i>Reschedule
                                 </a>
@@ -227,7 +227,7 @@
 @endsection
 
 @push('styles')
-    @vite(['public/css/realtime-appointments.css'])
+    <link rel="stylesheet" href="{{ asset('css/realtime-appointments.css') }}">
     <style>
         .appointment-status-container {
             padding: 2rem 0;
@@ -573,7 +573,8 @@
 @endpush
 
 @push('scripts')
-    <script src="https://js.pusher.com/8.2/pusher.min.js"></script>
+    <script src="{{ asset('js/realtime-appointment-client.js') }}"></script>
+    <script src="{{ asset('js/patient-status-display.js') }}"></script>
     <script>
         document.addEventListener('DOMContentLoaded', function() {
             // Initialize real-time patient status display

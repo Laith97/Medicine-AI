@@ -2,7 +2,6 @@
 
 namespace App\Events;
 
-use Illuminate\Broadcasting\Channel;
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Foundation\Events\Dispatchable;
@@ -24,7 +23,7 @@ class AppointmentCompletedEvent implements ShouldBroadcast
     public function broadcastOn()
     {
         return [
-            new Channel('doctor.' . $this->appointment->doctor->id),
+            new PrivateChannel('doctor.' . $this->appointment->doctor->id),
             new PrivateChannel('App.User.' . $this->appointment->doctor->user_id),
         ];
     }

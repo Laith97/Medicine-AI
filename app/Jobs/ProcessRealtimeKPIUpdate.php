@@ -21,6 +21,7 @@ class ProcessRealtimeKPIUpdate implements ShouldQueue
     public int $tries = 3;
     public int $backoff = 60; // 1 minute
     public int $timeout = 300; // 5 minutes
+    public bool $deleteWhenMissingModels = true;
 
     protected string $kpiName;
     protected int $hospitalKey;
@@ -44,7 +45,6 @@ class ProcessRealtimeKPIUpdate implements ShouldQueue
         $this->broadcastUpdate = $broadcastUpdate;
         $this->additionalData = $additionalData;
 
-        $this->queue = 'realtime-kpi-updates';
         $this->delay = 0; // Process immediately unless specified
     }
 
@@ -59,7 +59,7 @@ class ProcessRealtimeKPIUpdate implements ShouldQueue
         Log::info("Processing real-time KPI update", [
             'kpi_name' => $this->kpiName,
             'hospital_key' => $this->hospitalKey,
-            'job_id' => $this->job->getJobId()
+            'job_id' => $this->job?->getJobId()
         ]);
 
         try {

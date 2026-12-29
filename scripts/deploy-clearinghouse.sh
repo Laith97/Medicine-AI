@@ -1,17 +1,27 @@
-#!/bin/bash
+#!/usr/bin/env bash
 
 # Clearinghouse Integration Deployment Script
-# Provides zero-downtime deployment with rollback capabilities
+# Provides safe, repeatable deployment with rollback capabilities
 
-set -e  # Exit on any error
+set -euo pipefail
 
 # Configuration
 APP_NAME="medicine-ai"
-DEPLOY_ENV=${1:-"production"}
-DEPLOY_USER=${2:-"deploy"}
-TIMESTAMP=$(date +%Y%m%d_%H%M%S)
-BACKUP_DIR="/var/backups/${APP_NAME}/${TIMESTAMP}"
+APP_DIR="/var/www/${APP_NAME}"
+DEPLOY_ENV="${1:-production}"
+BACKUP_ROOT="/var/backups/${APP_NAME}"
+TIMESTAMP="$(date +%Y%m%d_%H%M%S)"
+BACKUP_DIR="${BACKUP_ROOT}/${TIMESTAMP}"
 ROLLBACK_SCRIPT="${BACKUP_DIR}/rollback.sh"
+PHP_FPM_SERVICE="${PHP_FPM_SERVICE:-php8.2-fpm}"
+
+case "${DEPLOY_ENV}" in
+    production|staging) ;;
+    *)
+        echo "[ERROR] Invalid DEPLOY_ENV '${DEPLOY_ENV}'. Allowed: production, staging" >&2
+        exit 1
+        ;;
+esac
 
 # Color codes for output
 RED='\033[0;31m'
@@ -20,96 +30,134 @@ YELLOW='\033[1;33m'
 BLUE='\033[0;34m'
 NC='\033[0m' # No Color
 
-# Logging functions
-log_info() {
-    echo -e "${BLUE}[INFO]${NC} $1"
-}
+log_info() { echo -e "${BLUE}[INFO]${NC} $1"; }
+log_success() { echo -e "${GREEN}[SUCCESS]${NC} $1"; }
+log_warning() { echo -e "${YELLOW}[WARNING]${NC} $1"; }
+log_error() { echo -e "${RED}[ERROR]${NC} $1" >&2; }
 
-log_success() {
-    echo -e "${GREEN}[SUCCESS]${NC} $1"
-}
-
-log_warning() {
-    echo -e "${YELLOW}[WARNING]${NC} $1"
-}
-
-log_error() {
-    echo -e "${RED}[ERROR]${NC} $1"
+# Safely read a single key from .env without executing shell content
+read_env_var() {
+    local file="$1"
+    local key="$2"
+    if [[ ! -f "$file" ]]; then
+        return 0
+    fi
+    local raw
+    raw="$(grep -m1 -E "^${key}=" "$file" 2>/dev/null | cut -d= -f2- || true)"
+    # Strip surrounding single/double quotes and trailing CR
+    raw="${raw%$'\r'}"
+    raw="${raw%\"}"
+    raw="${raw#\"}"
+    raw="${raw%\'}"
+    raw="${raw#\'}"
+    printf '%s' "$raw"
 }
 
 # Pre-deployment checks
 pre_deployment_checks() {
     log_info "Running pre-deployment checks..."
 
-    # Check if user has sudo privileges
-    if ! sudo -n true 2>/dev/null; then
-        log_error "User does not have sudo privileges"
+    if [[ ! -d "${APP_DIR}" ]]; then
+        log_error "Application directory not found: ${APP_DIR}"
         exit 1
     fi
 
-    # Check disk space
-    DISK_USAGE=$(df / | tail -1 | awk '{print $5}' | sed 's/%//')
-    if [ $DISK_USAGE -gt 90 ]; then
+    cd "${APP_DIR}"
+
+    if ! php artisan migrate:status >/dev/null 2>&1; then
+        log_error "Database connectivity check failed"
+        exit 1
+    fi
+
+    DISK_USAGE="$(df "${APP_DIR}" | awk 'NR==2 {gsub("%", "", $5); print $5}')"
+    if [[ -n "${DISK_USAGE}" && "${DISK_USAGE}" -gt 90 ]]; then
         log_error "Disk usage is too high: ${DISK_USAGE}%"
-        exit 1
-    fi
-
-    # Check if application is running
-    if ! pgrep -f "php.*artisan.*serve" > /dev/null; then
-        log_warning "Application does not appear to be running"
-    fi
-
-    # Check database connectivity
-    if ! php artisan tinker --execute="echo 'Database connection OK'" > /dev/null 2>&1; then
-        log_error "Database connection failed"
         exit 1
     fi
 
     log_success "Pre-deployment checks passed"
 }
 
-# Create backup
+# Create backup (database password passed via MYSQL_PWD, never CLI args)
 create_backup() {
     log_info "Creating backup..."
 
-    # Create backup directory
-    sudo mkdir -p $BACKUP_DIR
+    mkdir -p "${BACKUP_DIR}"
+    chmod 700 "${BACKUP_DIR}"
 
-    # Backup application code
-    sudo cp -r /var/www/${APP_NAME} ${BACKUP_DIR}/app_backup/
+    if [[ -f "${APP_DIR}/.env" ]]; then
+        cp "${APP_DIR}/.env" "${BACKUP_DIR}/.env.backup"
+        chmod 600 "${BACKUP_DIR}/.env.backup"
+    fi
 
-    # Backup database
-    DB_NAME=$(grep DB_DATABASE .env | cut -d '=' -f2)
-    DB_USER=$(grep DB_USERNAME .env | cut -d '=' -f2)
-    DB_PASS=$(grep DB_PASSWORD .env | cut -d '=' -f2)
+    # Backup application code (exclude vendor/node_modules for speed)
+    tar -C /var/www -czf "${BACKUP_DIR}/app_backup.tar.gz" \
+        --exclude="${APP_NAME}/vendor" \
+        --exclude="${APP_NAME}/node_modules" \
+        "${APP_NAME}"
 
-    sudo mysqldump -u$DB_USER -p$DB_PASS $DB_NAME > ${BACKUP_DIR}/database_backup.sql
+    # Backup database using MYSQL_PWD
+    local db_name db_user db_pass
+    db_name="$(read_env_var "${APP_DIR}/.env" DB_DATABASE)"
+    db_user="$(read_env_var "${APP_DIR}/.env" DB_USERNAME)"
+    db_pass="$(read_env_var "${APP_DIR}/.env" DB_PASSWORD)"
 
-    # Backup environment file
-    sudo cp .env ${BACKUP_DIR}/.env.backup
+    if [[ -z "${db_name}" || -z "${db_user}" ]]; then
+        log_error "Could not read DB_DATABASE/DB_USERNAME from .env"
+        exit 1
+    fi
 
-    # Create rollback script
-    cat > $ROLLBACK_SCRIPT << EOF
-#!/bin/bash
-echo "Rolling back deployment from ${TIMESTAMP}..."
+    chmod 700 "${BACKUP_DIR}"
+    MYSQL_PWD="${db_pass}" mysqldump --single-transaction --routines --triggers \
+        -h "$(read_env_var "${APP_DIR}/.env" DB_HOST)" \
+        -u "${db_user}" "${db_name}" > "${BACKUP_DIR}/database_backup.sql"
+    chmod 600 "${BACKUP_DIR}/database_backup.sql"
 
-# Restore application code
-sudo cp -r ${BACKUP_DIR}/app_backup/* /var/www/${APP_NAME}/
+    # Create rollback script (quoted heredoc: no secrets embedded)
+    cat > "${ROLLBACK_SCRIPT}" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
 
-# Restore database
-mysql -u$DB_USER -p$DB_PASS $DB_NAME < ${BACKUP_DIR}/database_backup.sql
+APP_DIR="__APP_DIR__"
+BACKUP_DIR="__BACKUP_DIR__"
+PHP_FPM_SERVICE="${PHP_FPM_SERVICE:-php8.2-fpm}"
 
-# Restore environment file
-sudo cp ${BACKUP_DIR}/.env.backup .env
+read_env_var() {
+    local file="$1" key="$2"
+    [[ -f "$file" ]] || return 0
+    local raw
+    raw="$(grep -m1 -E "^${key}=" "$file" 2>/dev/null | cut -d= -f2- || true)"
+    raw="${raw%$'\r'}"
+    raw="${raw%\"}"; raw="${raw#\"}"; raw="${raw%\'}"; raw="${raw#\'}"
+    printf '%s' "$raw"
+}
 
-# Restart services
-sudo systemctl restart php8.1-fpm
-sudo systemctl restart nginx
+echo "Rolling back deployment in ${APP_DIR}..."
 
+if [[ -f "${BACKUP_DIR}/.env.backup" ]]; then
+    cp "${BACKUP_DIR}/.env.backup" "${APP_DIR}/.env"
+    chmod 640 "${APP_DIR}/.env"
+fi
+
+if [[ -f "${BACKUP_DIR}/app_backup.tar.gz" ]]; then
+    rm -rf "${APP_DIR}/app" "${APP_DIR}/bootstrap/app.php" "${APP_DIR}/config" "${APP_DIR}/database" "${APP_DIR}/public/build" "${APP_DIR}/resources" "${APP_DIR}/routes"
+    tar -C /var/www -xzf "${BACKUP_DIR}/app_backup.tar.gz"
+fi
+
+db_name="$(read_env_var "${APP_DIR}/.env" DB_DATABASE)"
+db_user="$(read_env_var "${APP_DIR}/.env" DB_USERNAME)"
+db_pass="$(read_env_var "${APP_DIR}/.env" DB_PASSWORD)"
+db_host="$(read_env_var "${APP_DIR}/.env" DB_HOST)"
+if [[ -n "${db_name}" && -n "${db_user}" && -f "${BACKUP_DIR}/database_backup.sql" ]]; then
+    MYSQL_PWD="${db_pass}" mysql -h "${db_host}" -u "${db_user}" "${db_name}" < "${BACKUP_DIR}/database_backup.sql"
+fi
+
+systemctl reload "${PHP_FPM_SERVICE}" 2>/dev/null || true
 echo "Rollback completed"
 EOF
 
-    sudo chmod +x $ROLLBACK_SCRIPT
+    sed -i "s|__APP_DIR__|${APP_DIR}|g; s|__BACKUP_DIR__|${BACKUP_DIR}|g" "${ROLLBACK_SCRIPT}"
+    chmod 700 "${ROLLBACK_SCRIPT}"
 
     log_success "Backup created at ${BACKUP_DIR}"
 }
@@ -118,27 +166,22 @@ EOF
 deploy_application() {
     log_info "Deploying application..."
 
-    # Pull latest changes
+    cd "${APP_DIR}"
+
     git fetch origin
-    git checkout ${DEPLOY_ENV}
-    git pull origin ${DEPLOY_ENV}
+    git checkout "${DEPLOY_ENV}"
+    git pull origin "${DEPLOY_ENV}"
 
-    # Install dependencies
-    composer install --no-dev --optimize-autoloader
+    composer install --no-dev --optimize-autoloader --no-interaction
 
-    # Clear and cache config
-    php artisan config:clear
-    php artisan config:cache
+    if [[ -f package.json && -f package-lock.json ]]; then
+        npm ci --no-fund --no-audit
+        npm run build
+    fi
 
-    # Run database migrations
     php artisan migrate --force
 
-    # Clear all caches
-    php artisan cache:clear
-    php artisan view:clear
-    php artisan route:clear
-
-    # Optimize application
+    php artisan optimize:clear
     php artisan config:cache
     php artisan route:cache
     php artisan view:cache
@@ -150,84 +193,51 @@ deploy_application() {
 run_health_checks() {
     log_info "Running health checks..."
 
-    # Wait for application to be ready
-    sleep 10
+    sleep 3
 
-    # Check if application is responding
-    if ! curl -f -s http://localhost/health > /dev/null; then
+    if ! curl -fsS http://localhost/health >/dev/null; then
         log_error "Health check failed - application not responding"
         return 1
     fi
 
-    # Check database connectivity
-    if ! php artisan tinker --execute="DB::connection()->getPdo(); echo 'DB OK';" > /dev/null; then
+    if ! php artisan migrate:status >/dev/null 2>&1; then
         log_error "Database health check failed"
         return 1
     fi
 
-    # Check queue worker status
-    if ! pgrep -f "php.*artisan.*queue:work" > /dev/null; then
+    if ! pgrep -f "php.*artisan.*queue:work" >/dev/null; then
         log_warning "Queue worker not running"
-    fi
-
-    # Run application-specific health checks
-    if ! php artisan clearinghouse:health-check > /dev/null; then
-        log_error "Clearinghouse health check failed"
-        return 1
     fi
 
     log_success "All health checks passed"
     return 0
 }
 
-# Zero-downtime deployment
+# Graceful PHP-FPM reload (zero downtime)
 zero_downtime_deploy() {
-    log_info "Performing zero-downtime deployment..."
+    log_info "Performing zero-downtime PHP-FPM reload..."
 
-    # Get current PHP-FPM master process ID for graceful reload
-    FPM_MASTER_PID=$(pgrep -f "php-fpm.*master")
-
-    # Graceful reload of PHP-FPM (zero downtime)
-    sudo kill -USR2 $FPM_MASTER_PID
-
-    # Wait for new workers to be ready
-    sleep 5
-
-    # Terminate old workers gracefully
-    sudo kill -WINCH $FPM_MASTER_PID
-
-    # Wait for old workers to finish
-    sleep 10
-
-    # Check if new workers are handling requests
-    if pgrep -f "php.*artisan.*serve" > /dev/null; then
-        # If using artisan serve, restart it
-        pkill -f "php.*artisan.*serve"
-        nohup php artisan serve --host=0.0.0.0 --port=8000 > storage/logs/artisan_serve.log 2>&1 &
+    if systemctl is-active --quiet "${PHP_FPM_SERVICE}"; then
+        systemctl reload "${PHP_FPM_SERVICE}"
+    else
+        log_warning "${PHP_FPM_SERVICE} is not managed by systemd; skipping reload"
     fi
 
-    log_success "Zero-downtime deployment completed"
+    log_success "Zero-downtime reload completed"
 }
 
 # Post-deployment tasks
 post_deployment_tasks() {
     log_info "Running post-deployment tasks..."
 
-    # Update file permissions
-    sudo chown -R www-data:www-data /var/www/${APP_NAME}
-    sudo chmod -R 755 /var/www/${APP_NAME}
-    sudo chmod -R 775 /var/www/${APP_NAME}/storage
-
-    # Clear opcode cache if using APCu or OPcache
-    if php -m | grep -q "Zend OPcache"; then
-        php artisan opcache:clear
+    chown -R www-data:www-data "${APP_DIR}"
+    find "${APP_DIR}" -type d -exec chmod 755 {} +
+    find "${APP_DIR}" -type f -exec chmod 644 {} +
+    find "${APP_DIR}/storage" "${APP_DIR}/bootstrap/cache" -type d -exec chmod 775 {} +
+    find "${APP_DIR}/storage" "${APP_DIR}/bootstrap/cache" -type f -exec chmod 664 {} +
+    if [[ -f "${APP_DIR}/.env" ]]; then
+        chmod 640 "${APP_DIR}/.env"
     fi
-
-    # Warm up application cache
-    php artisan clearinghouse:warm-cache
-
-    # Send deployment notification
-    php artisan clearinghouse:deployment-notification --environment=$DEPLOY_ENV --status=success
 
     log_success "Post-deployment tasks completed"
 }
@@ -236,81 +246,63 @@ post_deployment_tasks() {
 rollback() {
     log_error "Deployment failed, initiating rollback..."
 
-    if [ -f "$ROLLBACK_SCRIPT" ]; then
-        bash $ROLLBACK_SCRIPT
-
-        # Send failure notification
-        php artisan clearinghouse:deployment-notification --environment=$DEPLOY_ENV --status=failed || true
-
+    if [[ -f "${ROLLBACK_SCRIPT}" ]]; then
+        bash "${ROLLBACK_SCRIPT}"
         log_info "Rollback completed"
         exit 1
     else
-        log_error "No rollback script found"
+        log_error "No rollback script found at ${ROLLBACK_SCRIPT}"
         exit 1
     fi
 }
 
-# Main deployment function
 main() {
     log_info "Starting deployment of ${APP_NAME} to ${DEPLOY_ENV} environment"
     log_info "Timestamp: ${TIMESTAMP}"
 
-    # Change to application directory
-    cd /var/www/${APP_NAME}
-
-    # Run pre-deployment checks
     pre_deployment_checks
-
-    # Create backup
     create_backup
 
-    # Deploy application
     if ! deploy_application; then
         rollback
     fi
 
-    # Run health checks
     if ! run_health_checks; then
         rollback
     fi
 
-    # Zero-downtime deployment
     if ! zero_downtime_deploy; then
         rollback
     fi
 
-    # Post-deployment tasks
-    if ! post_deployment_tasks; then
-        log_warning "Post-deployment tasks failed, but deployment succeeded"
-    fi
+    post_deployment_tasks || log_warning "Post-deployment tasks failed, but deployment succeeded"
 
     log_success "Deployment completed successfully!"
     log_info "Rollback script available at: ${ROLLBACK_SCRIPT}"
 
     # Clean up old backups (keep last 10)
-    sudo find /var/backups/${APP_NAME} -maxdepth 1 -type d -name "20*" | sort | head -n -10 | xargs -r sudo rm -rf
+    find "${BACKUP_ROOT}" -maxdepth 1 -type d -name "20*" | sort | head -n -10 | xargs -r rm -rf
 }
 
-# Handle command line arguments
-case "$1" in
+case "${1:-}" in
     --rollback)
-        if [ -z "$2" ]; then
+        if [[ -z "${2:-}" ]]; then
             log_error "Please specify timestamp for rollback: $0 --rollback YYYYMMDD_HHMMSS"
             exit 1
         fi
-        ROLLBACK_SCRIPT="/var/backups/${APP_NAME}/$2/rollback.sh"
-        if [ -f "$ROLLBACK_SCRIPT" ]; then
-            bash $ROLLBACK_SCRIPT
+        ROLLBACK_TARGET="/var/backups/${APP_NAME}/${2}/rollback.sh"
+        if [[ -f "${ROLLBACK_TARGET}" ]]; then
+            bash "${ROLLBACK_TARGET}"
         else
-            log_error "Rollback script not found: $ROLLBACK_SCRIPT"
+            log_error "Rollback script not found: ${ROLLBACK_TARGET}"
             exit 1
         fi
         ;;
     --list-backups)
         log_info "Available backups:"
-        ls -la /var/backups/${APP_NAME}/ | grep "^d" | awk '{print $9}'
+        ls -1 "${BACKUP_ROOT}/" 2>/dev/null | grep '^20' || true
         ;;
     *)
-        main "$@"
+        main
         ;;
 esac

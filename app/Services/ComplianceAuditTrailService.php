@@ -9,7 +9,6 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Carbon\Carbon;
-use League\Csv\Writer;
 
 class ComplianceAuditTrailService
 {
@@ -445,7 +444,7 @@ class ComplianceAuditTrailService
         $filename = 'compliance-audit-trail-' . now()->format('Y-m-d-H-i-s') . '.csv';
         $path = 'exports/' . $filename;
 
-        $csv = Writer::createFromString('');
+        $handle = fopen('php://temp', 'r+');
 
         // Add headers
         $headers = [
@@ -463,11 +462,11 @@ class ComplianceAuditTrailService
             'Compliance Context',
             'Event Data',
         ];
-        $csv->insertOne($headers);
+        fputcsv($handle, $headers);
 
         // Add data rows
         foreach ($events as $event) {
-            $csv->insertOne([
+            fputcsv($handle, [
                 $event->id,
                 $event->event_type,
                 $event->event_category,
@@ -484,7 +483,11 @@ class ComplianceAuditTrailService
             ]);
         }
 
-        Storage::put($path, $csv->getContent());
+        rewind($handle);
+        $csvContent = stream_get_contents($handle);
+        fclose($handle);
+
+        Storage::put($path, $csvContent !== false ? $csvContent : '');
 
         return $path;
     }

@@ -161,7 +161,13 @@
                 tag.style.cssText='background:#eff6ff;color:#1d4ed8;padding:0.25rem 0.5rem;border-radius:20px;font-size:0.82rem;border:1px solid #dbeafe;display:flex;align-items:center;gap:0.25rem';
                 if(inputName.includes('muscle')) tag.style.cssText='background:#f5f3ff;color:#6d28d9;padding:0.25rem 0.5rem;border-radius:20px;font-size:0.82rem;border:1px solid #ddd6fe;display:flex;align-items:center;gap:0.25rem';
                 if(inputName.includes('contraindications')) tag.style.cssText='background:#fef2f2;color:#991b1b;padding:0.25rem 0.5rem;border-radius:20px;font-size:0.82rem;border:1px solid #fecaca;display:flex;align-items:center;gap:0.25rem';
-                tag.innerHTML = `${value} <span class="tag-remove" onclick="removeTag(this, '${inputName}')" style="cursor:pointer;opacity:0.7">×</span>`;
+                tag.textContent = value + ' ';
+                const removeBtn = document.createElement('span');
+                removeBtn.className = 'tag-remove';
+                removeBtn.textContent = '×';
+                removeBtn.style.cssText = 'cursor:pointer;opacity:0.7';
+                removeBtn.addEventListener('click', function () { removeTag(removeBtn, inputName); });
+                tag.appendChild(removeBtn);
                 const container = document.getElementById(containerId);
                 container.insertBefore(tag, input);
                 const hiddenContainer = document.getElementById(containerId.replace('-container', '-hidden'));
@@ -176,8 +182,8 @@
         const tag = element.parentElement;
         const value = tag.textContent.replace('×', '').trim();
         tag.remove();
-        const hiddenInputs = document.querySelectorAll(`input[name="${inputName}"][value="${value}"]`);
-        hiddenInputs.forEach(input => input.remove());
+        const hiddenInputs = Array.from(document.querySelectorAll(`input[name="${inputName}"]`));
+        hiddenInputs.forEach(input => { if (input.value === value) input.remove(); });
     }
     document.getElementById('image_file')?.addEventListener('change', function(e) {
         const file = e.target.files[0];

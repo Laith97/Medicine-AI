@@ -12,9 +12,29 @@ return new class extends Migration
      */
     public function up(): void
     {
-        // Modify the columns to match the new session_id type
-        DB::statement('ALTER TABLE kiosk_checkins MODIFY kiosk_session_id VARCHAR(128) NOT NULL');
-        DB::statement('ALTER TABLE kiosk_payments MODIFY kiosk_session_id VARCHAR(128) NOT NULL');
+        if (DB::getDriverName() !== 'mysql') {
+            return;
+        }
+
+        $dbName = DB::getDatabaseName();
+        $checkinCol = DB::selectOne(
+            "SELECT COLUMN_TYPE FROM INFORMATION_SCHEMA.COLUMNS
+             WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'kiosk_checkins' AND COLUMN_NAME = 'kiosk_session_id'",
+            [$dbName]
+        );
+        $paymentCol = DB::selectOne(
+            "SELECT COLUMN_TYPE FROM INFORMATION_SCHEMA.COLUMNS
+             WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'kiosk_payments' AND COLUMN_NAME = 'kiosk_session_id'",
+            [$dbName]
+        );
+
+        // Skip if already altered to varchar(128) by 2025_12_09_144414 (prevents MySQL 8 FK ERROR 1832/3780)
+        if ($checkinCol && strtolower($checkinCol->COLUMN_TYPE) !== 'varchar(128)') {
+            DB::statement('ALTER TABLE kiosk_checkins MODIFY kiosk_session_id VARCHAR(128) NOT NULL');
+        }
+        if ($paymentCol && strtolower($paymentCol->COLUMN_TYPE) !== 'varchar(128)') {
+            DB::statement('ALTER TABLE kiosk_payments MODIFY kiosk_session_id VARCHAR(128) NOT NULL');
+        }
     }
 
     /**

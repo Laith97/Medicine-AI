@@ -23,3 +23,11 @@ yarn-error.log
 /.nova
 /.vscode
 /.zed
+/cookies.txt
+/.playwright-mcp/
+/.ruff_cache/
+/.claude/
+/.serena/
+/.worktrees/
+__pycache__/
+*.pyc

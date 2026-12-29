@@ -59,6 +59,51 @@ class DoctorLandingPage extends Model
     ];
 
     /**
+     * Get custom CSS array safely (handles legacy string values as well as arrays)
+     */
+    public function getCustomCssAttribute($value)
+    {
+        if (is_array($value)) {
+            return $value;
+        }
+        if (is_string($value) && $value !== '') {
+            $decoded = json_decode($value, true);
+            if (is_array($decoded)) {
+                return $decoded;
+            }
+            return [$value];
+        }
+        return [];
+    }
+
+    /**
+     * Get sanitized raw CSS string safe for inline <style> rendering.
+     */
+    public function getCustomCssStylesheetAttribute(): string
+    {
+        $css = $this->custom_css;
+        $parts = [];
+
+        array_walk_recursive($css, function ($item) use (&$parts) {
+            if (is_string($item) && trim($item) !== '') {
+                $parts[] = $item;
+            }
+        });
+
+        if (empty($parts)) {
+            return '';
+        }
+
+        $joined = implode("\n", $parts);
+        // Strip all angle brackets to prevent closing </style> or HTML/script tag injection,
+        // and neutralize dangerous CSS constructs.
+        $joined = str_replace(['<', '<!--', '-->'], '', $joined);
+        $joined = preg_replace('/(expression\s*\(|javascript\s*:|vbscript\s*:|data\s*:\s*text\/html|@import\b|behavior\s*:|-moz-binding\s*:)/i', '', $joined) ?? '';
+
+        return trim($joined);
+    }
+
+    /**
      * Get the doctor that owns the landing page
      */
     public function doctor()

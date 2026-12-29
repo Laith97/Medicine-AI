@@ -496,4 +496,21 @@ class ComplianceMonitoringService
             $document
         );
     }
+
+    /**
+     * Monitor document versioning events
+     */
+    public function monitorDocumentVersioning($document, $version): array
+    {
+        return $this->evaluateRules(
+            'document_version_created',
+            get_class($document),
+            [
+                'document_id' => $document->id ?? null,
+                'version_id' => $version->id ?? null,
+                'version_number' => $version->version_number ?? null,
+            ],
+            $document
+        );
+    }
 }

@@ -56,6 +56,13 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Application Domain
+    |--------------------------------------------------------------------------
+    */
+    'domain' => env('APP_DOMAIN', 'medcuraai.com'),
+
+    /*
+    |--------------------------------------------------------------------------
     | Application Timezone
     |--------------------------------------------------------------------------
     |
@@ -79,6 +86,8 @@ return [
     */
 
     'locale' => env('APP_LOCALE', 'en'),
+
+    'edi_encryption_key' => env('EDI_ENCRYPTION_KEY'),
 
     'fallback_locale' => env('APP_FALLBACK_LOCALE', 'en'),
 
@@ -123,5 +132,14 @@ return [
         'store' => env('APP_MAINTENANCE_STORE', 'database'),
     ],
 
-
+    /*
+    |--------------------------------------------------------------------------
+    | Notification UI Preferences
+    |--------------------------------------------------------------------------
+    */
+    'notifications' => [
+        'sound_enabled' => env('NOTIFICATION_SOUND_ENABLED', true),
+        'toast_enabled' => env('NOTIFICATION_TOAST_ENABLED', true),
+        'badge_enabled' => env('NOTIFICATION_BADGE_ENABLED', true),
+    ],
 ];

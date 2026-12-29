@@ -19,32 +19,26 @@ abstract class EligibilityService implements EligibilityServiceInterface
     protected int $cacheTtl = 3600; // 1 hour in seconds
 
     /**
-     * Clean up resources when the service is destroyed
-     */
-    public function __destruct()
-    {
-        // Clear any cached data that might be holding memory
-        if (method_exists($this, 'clearCache')) {
-            $this->clearCache();
-        }
-    }
-
-    /**
-     * Clear service-specific cache to prevent memory leaks
+     * Explicitly clear service-specific cache using non-blocking Redis SCAN.
      */
     protected function clearCache(): void
     {
-        // Clear any service-specific cache patterns
         if (config('cache.default') === 'redis') {
             try {
-                $pattern = "eligibility_service:*";
+                $pattern = 'eligibility_service:*';
                 $redis = Redis::connection();
-                $keys = $redis->keys($pattern);
-                if (!empty($keys)) {
-                    $redis->del($keys);
-                }
+                $cursor = null;
+                do {
+                    $result = $redis->scan($cursor, ['match' => $pattern, 'count' => 100]);
+                    if ($result === false) {
+                        break;
+                    }
+                    [$cursor, $keys] = $result;
+                    if (!empty($keys)) {
+                        $redis->del($keys);
+                    }
+                } while ($cursor !== 0 && $cursor !== '0' && $cursor !== null);
             } catch (\Exception $e) {
-                // Log but don't throw - this is cleanup
                 Log::warning('Failed to clear eligibility service cache', [
                     'error' => $e->getMessage()
                 ]);

@@ -49,7 +49,7 @@ class PredictionController extends Controller
 
             // Retrieve patient and appointment
             $patient = User::find($patientId);
-            $appointment = Appointment::find($appointmentId);
+            $appointment = Appointment::with('doctor.user')->find($appointmentId);
 
             if (!$patient) {
                 return response()->json([
@@ -63,6 +63,30 @@ class PredictionController extends Controller
                     'success' => false,
                     'message' => 'Appointment not found'
                 ], 404);
+            }
+
+            // Ensure appointment belongs to specified patient
+            if ((int) $appointment->patient_id !== (int) $patient->id) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Appointment does not belong to the specified patient.'
+                ], 422);
+            }
+
+            // Enforce RBAC and tenant ownership BEFORE running predictions
+            $actor = $request->user();
+            $effectiveDoctor = $actor?->getEffectiveDoctor();
+            $isAuthorized = $actor && (
+                $actor->isAdmin()
+                || ($actor->isHospitalAdmin() && $actor->hospital_id && (int) $appointment->doctor?->user?->hospital_id === (int) $actor->hospital_id)
+                || ($effectiveDoctor && (int) $appointment->doctor_id === (int) $effectiveDoctor->id)
+            );
+
+            if (!$isAuthorized) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Unauthorized access to patient appointment.'
+                ], 403);
             }
 
             // Predict risks
@@ -95,9 +119,15 @@ class PredictionController extends Controller
             ]);
 
         } catch (\Exception $e) {
+            \Illuminate\Support\Facades\Log::error('Prediction failed', [
+                'patient_id' => $request->input('patient_id'),
+                'appointment_id' => $request->input('appointment_id'),
+                'error' => $e->getMessage(),
+            ]);
+
             return response()->json([
                 'success' => false,
-                'message' => 'Prediction failed: ' . $e->getMessage()
+                'message' => 'Prediction failed'
             ], 500);
         }
     }

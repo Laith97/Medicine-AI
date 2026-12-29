@@ -59,29 +59,43 @@ const AmbientAudioRecorder = ({ visitId, authToken, language = 'en' }) => {
             window.setCurrentLanguage(language);
         }
 
-        // Cleanup function to stop recording if component unmounts while recording
+        // Cleanup function to release microphone, audio context and sockets on unmount
         return () => {
-            if (recorderRef.current && isRecording) {
-                console.log('🧹 Component unmounting, stopping recorder');
-                recorderRef.current.stopRecording();
+            const recorder = recorderRef.current;
+            recorderRef.current = null;
+            if (recorder) {
+                try {
+                    if (typeof recorder.destroy === 'function') {
+                        recorder.destroy();
+                    } else if (typeof recorder.cleanup === 'function') {
+                        recorder.cleanup();
+                    }
+                } catch (cleanupError) {
+                    console.warn('Failed to release recorder resources on unmount');
+                }
             }
         };
     }, []); // Empty dependency array - only run once on mount
 
     const startRecording = async () => {
         setError(null);
+
+        // Validate patient selection before entering the try/fallback block
+        const patientSelect = document.getElementById('patientSelect');
+        const selectedPatient = patientSelect ? patientSelect.value : null;
+        if (!selectedPatient) {
+            setError('Please select a patient first before starting the recording.');
+            setStatus('idle');
+            setIsConnecting(false);
+            setIsRecording(false);
+            return;
+        }
+
         setIsConnecting(true);
         setStatus('connecting');
 
         try {
             // 1. Call start-session API to get AssemblyAI config and ensure session is active
-            const patientSelect = document.getElementById('patientSelect');
-            const selectedPatient = patientSelect ? patientSelect.value : null;
-
-            if (!selectedPatient) {
-                throw new Error('Please select a patient first');
-            }
-
             const response = await window.axios.post('/ai/ambient-listening/start-session', {
                 selectedPatient: selectedPatient,
                 language: language
@@ -264,25 +278,20 @@ const AmbientAudioRecorder = ({ visitId, authToken, language = 'en' }) => {
             setIsRecording(false);
             setStatus('stopped');
         } else if (recorderRef.current) {
-            console.log('⏹️ Stopping recording via MedicalAmbientRecorder...');
-            const audioBlob = await recorderRef.current.stopRecordingAsync();
-            console.log('✅ Recording stopped, audio blob received:', audioBlob ? audioBlob.size + ' bytes' : 'null');
-
-            // Clean up after getting the blob
-            if (recorderRef.current) {
-                recorderRef.current.cleanup();
-            }
-
-            // Trigger server-side processing
+            let audioBlob = null;
             try {
-                if (audioBlob && audioBlob.size > 0) {
-                    console.log('🚀 Triggering server-side processing for audio blob...');
+                audioBlob = await recorderRef.current.stopRecordingAsync();
 
-                    // Show loading spinner
+                // Clean up after getting the blob
+                if (typeof recorderRef.current.cleanup === 'function') {
+                    recorderRef.current.cleanup();
+                }
+
+                // Trigger server-side processing
+                if (audioBlob && audioBlob.size > 0) {
                     window.dispatchEvent(new CustomEvent('showTranscriptLoading'));
 
                     const currentSessionId = sessionId || window.sessionId || (typeof window.getSessionId === 'function' ? window.getSessionId() : null);
-                    console.log('   Using session ID:', currentSessionId);
 
                     if (currentSessionId) {
                         const formData = new FormData();
@@ -298,16 +307,9 @@ const AmbientAudioRecorder = ({ visitId, authToken, language = 'en' }) => {
                         });
 
                         if (response.data.success) {
-                            console.log('✅ Server-side processing completed successfully');
-                            console.log('📥 Server response data:', response.data);
-                            console.log('📥 Server transcript received:', response.data.improved_transcription);
-                            console.log('📥 Transcript length:', response.data.improved_transcription ? response.data.improved_transcription.length : 0);
-
-                            // Hide loading spinner
                             window.dispatchEvent(new CustomEvent('hideTranscriptLoading'));
 
                             if (response.data.improved_transcription) {
-                                console.log('🎯 Dispatching serverTranscriptReady event');
                                 window.dispatchEvent(new CustomEvent('serverTranscriptReady', {
                                     detail: {
                                         transcription: response.data.improved_transcription,
@@ -316,24 +318,22 @@ const AmbientAudioRecorder = ({ visitId, authToken, language = 'en' }) => {
                                         corrected_segments: response.data.corrected_segments || null
                                     }
                                 }));
-                            } else {
-                                console.warn('⚠️ No improved_transcription in response');
                             }
                         } else {
-                            console.error('❌ Server-side processing failed:', response.data.message);
-                            // Hide loading on error
+                            console.warn('Server-side audio processing did not succeed');
                             window.dispatchEvent(new CustomEvent('hideTranscriptLoading'));
                         }
                     } else {
-                        console.warn('⚠️ No session ID available for server-side processing');
+                        console.warn('No active session ID available for server-side processing');
+                        window.dispatchEvent(new CustomEvent('hideTranscriptLoading'));
                     }
-                } else {
-                    console.warn('⚠️ No audio blob available for server-side processing');
                 }
             } catch (error) {
-                console.error('❌ Error during server-side processing:', error);
-                // Hide loading on error
+                console.error('Server-side audio processing error');
                 window.dispatchEvent(new CustomEvent('hideTranscriptLoading'));
+                setError('Recording processing failed. Please try again.');
+                setIsRecording(false);
+                setStatus('stopped');
             }
         }
     };

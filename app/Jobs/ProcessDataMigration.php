@@ -7,7 +7,6 @@ use App\Models\DataMigrationIdMapping;
 use App\Models\DataMigrationRecord;
 use App\Models\Department;
 use App\Models\Doctor;
-use App\Models\Patient;
 use App\Models\Appointment;
 use App\Models\Diagnosis;
 use App\Models\Prescription;
@@ -22,11 +21,24 @@ use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
-use PhpOffice\PhpSpreadsheet\IOFactory;
+use Illuminate\Support\Str;
 
 class ProcessDataMigration implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+
+    public int $tries = 3;
+    public array $backoff = [30, 120, 300];
+    public int $timeout = 300;
+    public bool $deleteWhenMissingModels = true;
+
+    public function failed(\Throwable $exception): void
+    {
+        Log::error('ProcessDataMigration failed', [
+            'migration_id' => $this->migration->id ?? null,
+            'error' => $exception->getMessage(),
+        ]);
+    }
 
     public DataMigration $migration;
     public int $batchSize = 100;
@@ -117,7 +129,11 @@ class ProcessDataMigration implements ShouldQueue
 
     private function parseExcel(string $filePath): array
     {
-        $spreadsheet = IOFactory::load($filePath);
+        if (!class_exists(\PhpOffice\PhpSpreadsheet\IOFactory::class)) {
+            throw new \RuntimeException('Excel import requires phpoffice/phpspreadsheet. Please convert the file to CSV and retry.');
+        }
+
+        $spreadsheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($filePath);
         $sheet = $spreadsheet->getActiveSheet();
         $rows = $sheet->rangeToArray('A1:' . $sheet->getHighestColumn() . $sheet->getHighestRow());
 
@@ -359,24 +375,20 @@ class ProcessDataMigration implements ShouldQueue
     private function importPatient(array $data): string
     {
         $user = User::create([
-            'name' => ($data['first_name'] ?? '') . ' ' . ($data['last_name'] ?? ''),
+            'name' => trim(($data['first_name'] ?? '') . ' ' . ($data['last_name'] ?? '')),
             'email' => $data['email'] ?? null,
             'phone' => $data['phone'] ?? null,
             'role' => 'patient',
-            'password' => bcrypt(Str::random(16)),
-        ]);
-
-        $patient = Patient::create([
-            'user_id' => $user->id,
             'date_of_birth' => $data['date_of_birth'] ?? null,
             'gender' => $data['gender'] ?? null,
             'address' => $data['address'] ?? null,
             'city' => $data['city'] ?? null,
             'state' => $data['state'] ?? null,
             'zip_code' => $data['zip_code'] ?? null,
+            'password' => bcrypt(Str::random(24)),
         ]);
 
-        return $patient->id;
+        return (string) $user->id;
     }
 
     private function importAppointment(array $data): string

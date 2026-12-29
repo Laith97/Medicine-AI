@@ -86,7 +86,7 @@
                 <h5 class="mb-0">Filters</h5>
             </div>
             <div class="admin-card-body" style="padding: 1rem 1.5rem;">
-                <form method="GET" action="{{ route('admin.monthly-invoices.index') }}" class="row g-3">
+                <form method="GET" action="{{ \App\Support\SafeRoute::to('admin.monthly-invoices.index') }}" class="row g-3">
                     <div class="col-md-3">
                         <label for="status" class="form-label">Status</label>
                         <select name="status" id="status" class="form-select">
@@ -107,7 +107,7 @@
                             <button type="submit" class="btn btn-primary btn-sm">
                                 <i class="fas fa-search me-1"></i> Filter
                             </button>
-                            <a href="{{ route('admin.monthly-invoices.index') }}" class="btn btn-secondary btn-sm">
+                            <a href="{{ \App\Support\SafeRoute::to('admin.monthly-invoices.index') }}" class="btn btn-secondary btn-sm">
                                 <i class="fas fa-times me-1"></i> Clear
                             </a>
                         </div>
@@ -241,11 +241,11 @@
                                                 </td>
                                                 <td>
                                                     <div class="admin-actions">
-                                                        <a href="{{ route('admin.monthly-invoices.edit', $user) }}" class="admin-btn primary">
+                                                        <a href="{{ \App\Support\SafeRoute::to('admin.monthly-invoices.edit', $user) }}" class="admin-btn primary">
                                                             <i class="fas fa-edit"></i>
                                                         </a>
                                                         @if($setting && $setting->is_restricted)
-                                                            <form method="POST" action="{{ route('admin.monthly-invoices.unrestrict', $user) }}" class="d-inline">
+                                                            <form method="POST" action="{{ \App\Support\SafeRoute::to('admin.monthly-invoices.unrestrict', $user) }}" class="d-inline">
                                                                 @csrf
                                                                 <button type="submit" class="admin-btn success" 
                                                                         onclick="return confirm('Are you sure you want to unrestrict this user?')"
@@ -294,7 +294,7 @@
 <div class="modal fade" id="generateInvoicesModal" tabindex="-1">
     <div class="modal-dialog">
         <div class="modal-content">
-            <form method="POST" action="{{ route('admin.monthly-invoices.generate') }}">
+            <form method="POST" action="{{ \App\Support\SafeRoute::to('admin.monthly-invoices.generate') }}">
                 @csrf
                 <div class="modal-header">
                     <h5 class="modal-title">Generate Invoices</h5>
@@ -325,7 +325,7 @@
 <div class="modal fade" id="bulkUpdateModal" tabindex="-1">
     <div class="modal-dialog">
         <div class="modal-content">
-            <form method="POST" action="{{ route('admin.monthly-invoices.bulk-update') }}">
+            <form method="POST" action="{{ \App\Support\SafeRoute::to('admin.monthly-invoices.bulk-update') }}">
                 @csrf
                 <div class="modal-header">
                     <h5 class="modal-title">Bulk Update Settings</h5>
@@ -535,7 +535,7 @@ function showRestrictModal(userId, userName) {
 // Process overdue invoices
 function processOverdue() {
     if (confirm('This will process all overdue invoices and send reminders. Continue?')) {
-        fetch('{{ route("admin.monthly-invoices.process-overdue") }}', {
+        fetch('{{ \App\Support\SafeRoute::to("admin.monthly-invoices.process-overdue") }}', {
             method: 'POST',
             headers: {
                 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
@@ -567,7 +567,7 @@ function processOverdue() {
 // Process payments
 function processPayments() {
     if (confirm('This will check for paid invoices and remove restrictions. Continue?')) {
-        fetch('{{ route("admin.monthly-invoices.process-payments") }}', {
+        fetch('{{ \App\Support\SafeRoute::to("admin.monthly-invoices.process-payments") }}', {
             method: 'POST',
             headers: {
                 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,

@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Gate;
 use App\Models\DoctorNote;
 use App\Models\HepProgram;
 use App\Models\HepAssignment;
+use App\Models\User;
 use App\Policies\DoctorNotePolicy;
 use App\Policies\HepProgramPolicy;
 use App\Policies\HepAssignmentPolicy;
@@ -30,5 +31,10 @@ class AuthServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->registerPolicies();
+
+        Gate::define('viewAnalytics', fn (User $user) => $user->hasAnyRole(['admin', 'hospital_admin', 'doctor']));
+        Gate::define('exportAnalytics', fn (User $user) => $user->hasAnyRole(['admin', 'hospital_admin']));
+        Gate::define('exportPatientData', fn (User $user) => $user->hasAnyRole(['admin', 'hospital_admin', 'doctor']));
+        Gate::define('manageAnalytics', fn (User $user) => $user->hasAnyRole(['admin', 'hospital_admin']));
     }
 }

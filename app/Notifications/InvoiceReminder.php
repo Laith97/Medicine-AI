@@ -164,17 +164,6 @@ class InvoiceReminder extends Notification implements ShouldQueue, ShouldBroadca
         ];
     }
 
-    /**
-     * Get the channels the notification should broadcast on.
-     *
-     * @return array
-     */
-    public function broadcastOn(): array
-    {
-        // Use invoice's user_id directly since notifiable may be null during queue processing
-        $userId = $this->invoice->user_id ?? $this->notifiable?->id ?? 'default';
-        return [new PrivateChannel('App.User.' . $userId)];
-    }
 
     /**
      * Get the broadcast event name.

@@ -7,6 +7,7 @@ use App\Notifications\TaskReminderNotification;
 use App\Notifications\TaskOverdueNotification;
 use App\Notifications\UrgentTaskAlert;
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
@@ -14,9 +15,19 @@ use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
 
-class ProcessWorkflowTasks implements ShouldQueue
+class ProcessWorkflowTasks implements ShouldQueue, ShouldBeUnique
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+
+    public int $tries = 3;
+    public array $backoff = [30, 120, 300];
+    public int $timeout = 180;
+    public bool $deleteWhenMissingModels = true;
+
+    public function uniqueId(): string
+    {
+        return 'process-workflow-tasks';
+    }
 
     /**
      * Create a new job instance.

@@ -1,7 +1,9 @@
+/* CSS @import rules must precede all other rules (including @tailwind directives) */
+@import 'dashboard-enhancements.css';
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 /* Application-specific UI enhancements */
-@import 'dashboard-enhancements.css';
 /* @import 'notifications-dropdown.css'; — file missing, styles injected by JS */

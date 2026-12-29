@@ -211,10 +211,10 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script>
     // Safe JSON parsing with fallbacks
-    const revenueLabels = {!! json_encode(array_column($revenueByDoctor ?? [], 'doctor_name')) !!};
-    const revenueData = {!! json_encode(array_column($revenueByDoctor ?? [], 'monthly_revenue')) !!};
-    const monthlyRevenueData = {!! json_encode($monthlyTrends['revenue'] ?? [0,0,0,0,0,0,0,0,0,0,0,0]) !!};
-    const monthlyCostsData = {!! json_encode($monthlyTrends['costs'] ?? array_fill(0, 12, $subscriptionCosts['monthly_cost'] ?? 0)) !!};
+    const revenueLabels = @json(array_column($revenueByDoctor ?? [], 'doctor_name'));
+    const revenueData = @json(array_column($revenueByDoctor ?? [], 'monthly_revenue'));
+    const monthlyRevenueData = @json($monthlyTrends['revenue'] ?? [0,0,0,0,0,0,0,0,0,0,0,0]);
+    const monthlyCostsData = @json($monthlyTrends['costs'] ?? array_fill(0, 12, $subscriptionCosts['monthly_cost'] ?? 0));
 
     // Revenue Distribution Chart
     const revenueDistributionCtx = document.getElementById('revenueDistributionChart').getContext('2d');

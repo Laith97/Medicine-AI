@@ -27,6 +27,69 @@ class HEPGenerator
 
 
     /**
+     * Generate a structured HIPAA-safe compliance document summary for a HEP program.
+     */
+    public function generateComplianceDocument(HepProgram $program): array
+    {
+        $program->loadMissing([
+            'patient',
+            'doctor.user',
+            'diagnosis',
+            'hepExercises.exercise',
+            'hepAssignments.hepProgress',
+        ]);
+
+        $exercises = $program->hepExercises->map(function ($hepExercise) {
+            return [
+                'id' => $hepExercise->id,
+                'exercise_id' => $hepExercise->exercise_id,
+                'name' => $hepExercise->exercise?->name ?? 'Exercise',
+                'sets' => $hepExercise->sets,
+                'reps' => $hepExercise->reps,
+                'duration_seconds' => $hepExercise->duration_seconds ?? null,
+                'frequency' => $hepExercise->frequency ?? null,
+                'week_number' => $hepExercise->week_number ?? null,
+            ];
+        })->values()->all();
+
+        $assignments = $program->hepAssignments;
+        $progressEntries = $assignments->flatMap(fn ($assignment) => $assignment->hepProgress);
+        $completedProgress = $progressEntries->filter(function ($entry) {
+            return (bool) ($entry->completed ?? ($entry->completion_status === 'completed'));
+        })->count();
+        $totalProgressEntries = $progressEntries->count();
+        $adherenceRate = $totalProgressEntries > 0
+            ? round(($completedProgress / $totalProgressEntries) * 100, 2)
+            : 0.0;
+
+        return [
+            'document_type' => 'hep_compliance_summary',
+            'generated_at' => now()->toISOString(),
+            'program_id' => $program->id,
+            'title' => $program->title,
+            'status' => $program->status,
+            'duration_weeks' => $program->duration_weeks,
+            'frequency_per_week' => $program->frequency_per_week,
+            'doctor_id' => $program->doctor_id,
+            'patient_id' => $program->patient_id,
+            'diagnosis_id' => $program->diagnosis_id,
+            'exercises' => $exercises,
+            'adherence_summary' => [
+                'total_exercises' => count($exercises),
+                'assignment_count' => $assignments->count(),
+                'progress_entries' => $totalProgressEntries,
+                'completed_entries' => $completedProgress,
+                'average_adherence_percent' => $adherenceRate,
+            ],
+            'hipaa_attestation' => [
+                'phi_minimized' => true,
+                'generated_for_compliance' => true,
+                'notice' => 'Contains minimal clinical references required for HEP compliance verification.',
+            ],
+        ];
+    }
+
+    /**
      * Generate a HEP program using AI based on diagnosis and clinical notes
      */
     public function generateProgram(
@@ -110,11 +173,17 @@ class HEPGenerator
         }
 
         // If no appointment_id on diagnosis, search for recent appointments
+        $doctorProfileId = $doctor->doctor?->id;
+        if (!$doctorProfileId) {
+            return null;
+        }
+
+        $baseDate = $diagnosis->created_at ? $diagnosis->created_at->copy() : now();
         $appointment = Appointment::where('patient_id', $patient->id)
-            ->where('doctor_id', $doctor->doctor->id) // Use doctor profile ID, not user ID
+            ->where('doctor_id', $doctorProfileId) // Use doctor profile ID, not user ID
             ->whereBetween('appointment_date', [
-                $diagnosis->created_at->subDays(30), // 30 days before diagnosis
-                $diagnosis->created_at->addDays(30)  // 30 days after diagnosis
+                $baseDate->copy()->subDays(30), // 30 days before diagnosis
+                $baseDate->copy()->addDays(30)  // 30 days after diagnosis
             ])
             ->whereIn('status', ['confirmed', 'completed']) // Only relevant appointments
             ->orderBy('appointment_date', 'desc')

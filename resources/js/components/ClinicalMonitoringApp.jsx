@@ -12,9 +12,10 @@ const ClinicalMonitoringApp = () => {
 
         if (dashboardElement) {
             const patientId = dashboardElement.getAttribute('data-patient-id');
+            const appointmentId = dashboardElement.getAttribute('data-appointment-id') || null;
             if (patientId) {
                 const root = createRoot(dashboardElement);
-                root.render(<ClinicalDashboard patientId={patientId} />);
+                root.render(<ClinicalDashboard patientId={patientId} appointmentId={appointmentId} />);
             } else {
                 console.warn('ClinicalDashboard element found but no data-patient-id attribute provided');
             }

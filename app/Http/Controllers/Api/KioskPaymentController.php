@@ -10,6 +10,7 @@ use App\Services\StripeService;
 use App\Services\AuditLoggingService;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\Log;
 use Stripe\Stripe;
@@ -26,9 +27,16 @@ class KioskPaymentController extends Controller
      */
     public function createPaymentIntent(Request $request, Appointment $appointment): JsonResponse
     {
+        if (!$this->canAccessAppointment($request, $appointment)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized access to this appointment.',
+            ], 403);
+        }
+
         $validator = Validator::make($request->all(), [
             'kiosk_session_id' => 'required|string|exists:kiosk_sessions,session_id',
-            'amount' => 'required|integer|min:1', // Amount in cents
+            'amount' => 'nullable|integer|min:1', // Ignored — computed server-side
             'currency' => 'nullable|string|size:3',
         ]);
 
@@ -40,24 +48,48 @@ class KioskPaymentController extends Controller
             ], 422);
         }
 
-        try {
-            // Check if appointment already has a payment
-            $existingPayment = $appointment->kioskPayments()->first();
+        // Always compute payment amount server-side from appointment/doctor fee
+        $fee = $appointment->fee ?? $appointment->doctor?->consultation_fee ?? 0;
+        $amountInCents = (int) round(((float) $fee) * 100);
+        if ($amountInCents <= 0) {
+            return response()->json([
+                'success' => false,
+                'message' => 'No payment amount due for this appointment',
+            ], 422);
+        }
 
-            if ($existingPayment) {
+        try {
+            // Check existing payment & session under a brief lock before calling Stripe
+            $preflight = DB::transaction(function () use ($request, $appointment) {
+                $lockedAppointment = Appointment::whereKey($appointment->id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                $existingPayment = $lockedAppointment->kioskPayments()->first();
+                if ($existingPayment) {
+                    return ['conflict' => $existingPayment];
+                }
+
+                $session = KioskSession::where('session_id', $request->kiosk_session_id)
+                    ->where('status', 'active')
+                    ->first();
+
+                if (!$session) {
+                    return ['invalid_session' => true];
+                }
+
+                return ['ok' => true];
+            });
+
+            if (!empty($preflight['conflict'])) {
                 return response()->json([
                     'success' => false,
                     'message' => 'Appointment already has a payment record',
-                    'data' => $existingPayment,
+                    'data' => $preflight['conflict'],
                 ], 409);
             }
 
-            // Verify kiosk session is active
-            $session = KioskSession::where('session_id', $request->kiosk_session_id)
-                                  ->where('status', 'active')
-                                  ->first();
-
-            if (!$session) {
+            if (!empty($preflight['invalid_session'])) {
                 return response()->json([
                     'success' => false,
                     'message' => 'Invalid or inactive kiosk session',
@@ -67,10 +99,11 @@ class KioskPaymentController extends Controller
             // Initialize Stripe
             Stripe::setApiKey(config('stripe.secret'));
 
-            // Create payment intent
+            // Create payment intent using server-computed amount with deterministic idempotency key
+            $currency = strtolower($request->currency ?? 'usd');
             $paymentIntent = PaymentIntent::create([
-                'amount' => $request->amount,
-                'currency' => $request->currency ?? 'usd',
+                'amount' => $amountInCents,
+                'currency' => $currency,
                 'metadata' => [
                     'appointment_id' => $appointment->id,
                     'kiosk_session_id' => $request->kiosk_session_id,
@@ -78,20 +111,45 @@ class KioskPaymentController extends Controller
                     'patient_name' => $appointment->patient_name,
                 ],
                 'description' => "Payment for appointment {$appointment->appointment_number}",
+            ], [
+                'idempotency_key' => 'kiosk_pi_' . $appointment->id . '_' . $amountInCents,
             ]);
 
-            // Create payment record
-            $payment = KioskPayment::create([
-                'appointment_id' => $appointment->id,
-                'kiosk_session_id' => $request->kiosk_session_id,
-                'stripe_payment_intent' => $paymentIntent->id,
-                'amount' => $request->amount,
-                'currency' => $request->currency ?? 'usd',
-                'status' => 'pending',
-                'payment_metadata' => [
-                    'client_secret' => $paymentIntent->client_secret,
-                ],
-            ]);
+            // Persist payment record atomically under lock (never persist client_secret at rest)
+            $persistResult = DB::transaction(function () use ($appointment, $request, $paymentIntent, $amountInCents, $currency) {
+                $lockedAppointment = Appointment::whereKey($appointment->id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                $existingPayment = $lockedAppointment->kioskPayments()->first();
+                if ($existingPayment) {
+                    return ['conflict' => $existingPayment];
+                }
+
+                $payment = KioskPayment::create([
+                    'appointment_id' => $lockedAppointment->id,
+                    'kiosk_session_id' => $request->kiosk_session_id,
+                    'stripe_payment_intent' => $paymentIntent->id,
+                    'amount' => $amountInCents,
+                    'currency' => $currency,
+                    'status' => 'pending',
+                    'payment_metadata' => [
+                        'created_via' => 'kiosk',
+                    ],
+                ]);
+
+                return ['payment' => $payment];
+            });
+
+            if (!empty($persistResult['conflict'])) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Appointment already has a payment record',
+                    'data' => $persistResult['conflict'],
+                ], 409);
+            }
+
+            $payment = $persistResult['payment'];
 
             return response()->json([
                 'success' => true,
@@ -110,7 +168,7 @@ class KioskPaymentController extends Controller
 
             return response()->json([
                 'success' => false,
-                'message' => 'Payment processing failed: ' . $e->getMessage(),
+                'message' => 'Payment processing failed. Please try again.',
             ], 400);
         } catch (\Exception $e) {
             Log::error('Payment intent creation failed', [
@@ -130,6 +188,13 @@ class KioskPaymentController extends Controller
      */
     public function confirmPayment(Request $request, KioskPayment $payment): JsonResponse
     {
+        if (!$payment->appointment || !$this->canAccessAppointment($request, $payment->appointment)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized access to this payment.',
+            ], 403);
+        }
+
         $validator = Validator::make($request->all(), [
             'payment_intent_id' => 'required|string',
         ]);
@@ -142,6 +207,13 @@ class KioskPaymentController extends Controller
             ], 422);
         }
 
+        if (!hash_equals((string) $payment->stripe_payment_intent, (string) $request->payment_intent_id)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Payment intent does not match this payment record.',
+            ], 422);
+        }
+
         try {
             // Initialize Stripe
             Stripe::setApiKey(config('stripe.secret'));
@@ -149,45 +221,58 @@ class KioskPaymentController extends Controller
             // Retrieve payment intent from Stripe
             $paymentIntent = PaymentIntent::retrieve($request->payment_intent_id);
 
-            // Update payment record based on Stripe status
-            $status = match($paymentIntent->status) {
-                'succeeded' => 'succeeded',
-                'processing' => 'processing',
-                'requires_payment_method' => 'failed',
-                'canceled' => 'cancelled',
-                default => 'failed',
-            };
+            [$lockedPayment, $status] = DB::transaction(function () use ($payment, $paymentIntent) {
+                $lockedPayment = KioskPayment::whereKey($payment->id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
 
-            $payment->update([
-                'status' => $status,
-                'processed_at' => $status === 'succeeded' ? now() : null,
-                'payment_metadata' => array_merge(
-                    $payment->payment_metadata ?? [],
-                    [
-                        'stripe_status' => $paymentIntent->status,
-                        'last_updated' => now()->toISOString(),
-                    ]
-                ),
-            ]);
+                // Idempotent: if already succeeded, do not overwrite
+                if ($lockedPayment->status === 'succeeded') {
+                    return [$lockedPayment, 'succeeded'];
+                }
 
-            // Update appointment payment status if payment succeeded
-            if ($status === 'succeeded') {
-                $payment->appointment->update([
-                    'payment_status' => 'paid',
-                    'payment_intent_id' => $paymentIntent->id,
+                // Update payment record based on Stripe status
+                $status = match($paymentIntent->status) {
+                    'succeeded' => 'succeeded',
+                    'processing' => 'processing',
+                    'requires_payment_method' => 'failed',
+                    'canceled' => 'cancelled',
+                    default => 'failed',
+                };
+
+                $lockedPayment->update([
+                    'status' => $status,
+                    'processed_at' => $status === 'succeeded' ? now() : null,
+                    'payment_metadata' => array_merge(
+                        $lockedPayment->payment_metadata ?? [],
+                        [
+                            'stripe_status' => $paymentIntent->status,
+                            'last_updated' => now()->toISOString(),
+                        ]
+                    ),
                 ]);
-            }
+
+                // Update appointment payment status if payment succeeded
+                if ($status === 'succeeded') {
+                    $lockedPayment->appointment->update([
+                        'payment_status' => 'paid',
+                        'payment_intent_id' => $paymentIntent->id,
+                    ]);
+                }
+
+                return [$lockedPayment, $status];
+            });
 
             // Log payment confirmation
             AuditLoggingService::logKioskPayment(
-                $payment->appointment_id,
-                $payment->kiosk_session_id,
-                $payment->amount,
+                $lockedPayment->appointment_id,
+                $lockedPayment->kiosk_session_id,
+                $lockedPayment->amount,
                 $status,
                 [
                     'stripe_payment_intent' => $paymentIntent->id,
-                    'appointment_number' => $payment->appointment->appointment_number,
-                    'patient_name' => $payment->appointment->patient_name,
+                    'appointment_number' => $lockedPayment->appointment->appointment_number,
+                    'patient_name' => $lockedPayment->appointment->patient_name,
                     'stripe_status' => $paymentIntent->status,
                 ]
             );
@@ -196,8 +281,8 @@ class KioskPaymentController extends Controller
                 'success' => true,
                 'message' => 'Payment confirmed successfully',
                 'data' => [
-                    'payment' => $payment->fresh(),
-                    'appointment' => $payment->appointment->fresh(),
+                    'payment' => $lockedPayment->fresh(),
+                    'appointment' => $lockedPayment->appointment->fresh(),
                 ],
             ]);
         } catch (\Stripe\Exception\ApiErrorException $e) {
@@ -208,7 +293,7 @@ class KioskPaymentController extends Controller
 
             return response()->json([
                 'success' => false,
-                'message' => 'Payment confirmation failed: ' . $e->getMessage(),
+                'message' => 'Payment confirmation failed. Please try again.',
             ], 400);
         } catch (\Exception $e) {
             Log::error('Payment confirmation failed', [
@@ -226,8 +311,15 @@ class KioskPaymentController extends Controller
     /**
      * Get payment status
      */
-    public function getPaymentStatus(KioskPayment $payment): JsonResponse
+    public function getPaymentStatus(Request $request, KioskPayment $payment): JsonResponse
     {
+        if (!$payment->appointment || !$this->canAccessAppointment($request, $payment->appointment)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized access to this payment.',
+            ], 403);
+        }
+
         try {
             // Initialize Stripe
             Stripe::setApiKey(config('stripe.secret'));
@@ -272,6 +364,20 @@ class KioskPaymentController extends Controller
      */
     public function refundPayment(Request $request, KioskPayment $payment): JsonResponse
     {
+        $user = $request->user();
+        $isAdmin = $user && $user->isAdmin();
+        $isSameHospitalAdmin = $user
+            && $user->isHospitalAdmin()
+            && $user->hospital_id
+            && (int) $payment->appointment?->doctor?->user?->hospital_id === (int) $user->hospital_id;
+
+        if (!$isAdmin && !$isSameHospitalAdmin) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized: only owning hospital admin or system admin may refund payments.',
+            ], 403);
+        }
+
         $validator = Validator::make($request->all(), [
             'amount' => 'nullable|integer|min:1|max:' . $payment->amount,
             'reason' => 'nullable|string|max:255',
@@ -360,8 +466,15 @@ class KioskPaymentController extends Controller
     /**
      * Get payments for a kiosk session
      */
-    public function getSessionPayments(KioskSession $session): JsonResponse
+    public function getSessionPayments(Request $request, KioskSession $session): JsonResponse
     {
+        if (!$this->canAccessSession($request, $session)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized access to this kiosk session.',
+            ], 403);
+        }
+
         try {
             $payments = $session->payments()
                                ->with(['appointment.doctor', 'appointment.patient'])
@@ -383,5 +496,50 @@ class KioskPaymentController extends Controller
                 'message' => 'Failed to get session payments',
             ], 500);
         }
+    }
+
+    /**
+     * Check whether the kiosk caller is authorized to access an appointment.
+     */
+    private function canAccessAppointment(Request $request, Appointment $appointment): bool
+    {
+        if ($request->attributes->get('kiosk_is_admin')) {
+            return true;
+        }
+
+        if ($doctorId = $request->attributes->get('kiosk_doctor_id')) {
+            return (int) $appointment->doctor_id === (int) $doctorId;
+        }
+
+        if ($hospitalId = $request->attributes->get('kiosk_hospital_id')) {
+            return (int) $appointment->doctor?->user?->hospital_id === (int) $hospitalId;
+        }
+
+        return false;
+    }
+
+    /**
+     * Check whether the kiosk caller is authorized to view a kiosk session.
+     */
+    private function canAccessSession(Request $request, KioskSession $session): bool
+    {
+        if ($request->attributes->get('kiosk_is_admin')) {
+            return true;
+        }
+
+        $sessionDoctorId = $session->session_data['doctor_id'] ?? null;
+
+        if ($doctorId = $request->attributes->get('kiosk_doctor_id')) {
+            if ($sessionDoctorId !== null) {
+                return (int) $sessionDoctorId === (int) $doctorId;
+            }
+            return !$session->payments()->whereHas('appointment', fn ($q) => $q->where('doctor_id', '!=', (int) $doctorId))->exists();
+        }
+
+        if ($hospitalId = $request->attributes->get('kiosk_hospital_id')) {
+            return !$session->payments()->whereHas('appointment.doctor.user', fn ($q) => $q->where('hospital_id', '!=', (int) $hospitalId))->exists();
+        }
+
+        return false;
     }
 }

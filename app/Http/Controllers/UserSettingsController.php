@@ -57,6 +57,14 @@ class UserSettingsController extends Controller
         ]);
     }
 
+    /**
+     * Return the currently authenticated API user.
+     */
+    public function currentUser(Request $request)
+    {
+        return response()->json($request->user());
+    }
+
 
 
     public function about(){

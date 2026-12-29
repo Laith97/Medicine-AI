@@ -28,7 +28,7 @@ class SmsSettingsController extends Controller
     public function getDoctorSettings(Request $request): JsonResponse
     {
         $user = $request->user();
-        $doctor = $user->doctor;
+        $doctor = $user->getEffectiveDoctor();
 
         if (!$doctor) {
             return response()->json([
@@ -61,7 +61,7 @@ class SmsSettingsController extends Controller
     public function updateDoctorSettings(Request $request): JsonResponse
     {
         $user = $request->user();
-        $doctor = $user->doctor;
+        $doctor = $user->getEffectiveDoctor();
 
         if (!$doctor) {
             return response()->json([
@@ -121,6 +121,14 @@ class SmsSettingsController extends Controller
      */
     public function getHospitalSettings(Request $request, int $hospitalId): JsonResponse
     {
+        $user = $request->user();
+        if (!$user->isAdmin() && (!$user->isHospitalAdmin() || (int) $user->hospital_id !== (int) $hospitalId)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized access to hospital SMS settings.',
+            ], 403);
+        }
+
         $hospital = Hospital::find($hospitalId);
 
         if (!$hospital) {
@@ -153,6 +161,14 @@ class SmsSettingsController extends Controller
      */
     public function updateHospitalSettings(Request $request, int $hospitalId): JsonResponse
     {
+        $user = $request->user();
+        if (!$user->isAdmin() && (!$user->isHospitalAdmin() || (int) $user->hospital_id !== (int) $hospitalId)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized access to hospital SMS settings.',
+            ], 403);
+        }
+
         $hospital = Hospital::find($hospitalId);
 
         if (!$hospital) {

@@ -505,9 +505,18 @@ class MedicalPageBuilder {
         this.bindEditorEvents(editorContainer, section);
     }
 
+    escapeHtml(value) {
+        return String(value ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
+    }
+
     generateEditorForm(section, template) {
-        let formHTML = `<div class="section-editor" data-section-id="${section.id}">`;
-        formHTML += `<h5 class="mb-4">${template.name} Settings</h5>`;
+        let formHTML = `<div class="section-editor" data-section-id="${this.escapeHtml(section.id)}">`;
+        formHTML += `<h5 class="mb-4">${this.escapeHtml(template.name)} Settings</h5>`;
 
         // Generate form fields based on config
         Object.keys(template.default_config).forEach(key => {
@@ -530,7 +539,9 @@ class MedicalPageBuilder {
     }
 
     generateFormField(key, value, sectionType) {
-        const label = this.formatLabel(key);
+        const safeKey = this.escapeHtml(key);
+        const label = this.escapeHtml(this.formatLabel(key));
+        const safeValue = this.escapeHtml(value);
 
         switch (key) {
             case 'background_color':
@@ -540,8 +551,8 @@ class MedicalPageBuilder {
                     <div class="mb-3">
                         <label class="form-label">${label}</label>
                         <div class="color-picker-group">
-                            <input type="color" class="form-control form-control-color" name="${key}" value="${value}">
-                            <input type="text" class="form-control" name="${key}_hex" value="${value}">
+                            <input type="color" class="form-control form-control-color" name="${safeKey}" value="${safeValue}">
+                            <input type="text" class="form-control" name="${safeKey}_hex" value="${safeValue}">
                         </div>
                     </div>
                 `;
@@ -550,7 +561,7 @@ class MedicalPageBuilder {
                 return `
                     <div class="mb-3">
                         <label class="form-label">${label}</label>
-                        <select class="form-select" name="${key}">
+                        <select class="form-select" name="${safeKey}">
                             <option value="">No Animation</option>
                             <optgroup label="Fade Effects">
                                 <option value="fadeIn" ${value === 'fadeIn' ? 'selected' : ''}>Fade In</option>
@@ -585,7 +596,7 @@ class MedicalPageBuilder {
                 return `
                     <div class="mb-3">
                         <label class="form-label">${label}</label>
-                        <textarea class="form-control" name="${key}" rows="4">${value}</textarea>
+                        <textarea class="form-control" name="${safeKey}" rows="4">${safeValue}</textarea>
                     </div>
                 `;
 
@@ -594,7 +605,7 @@ class MedicalPageBuilder {
                     return `
                         <div class="mb-3">
                             <div class="form-check form-switch">
-                                <input class="form-check-input" type="checkbox" name="${key}" ${value ? 'checked' : ''}>
+                                <input class="form-check-input" type="checkbox" name="${safeKey}" ${value ? 'checked' : ''}>
                                 <label class="form-check-label">${label}</label>
                             </div>
                         </div>
@@ -603,7 +614,7 @@ class MedicalPageBuilder {
                     return `
                         <div class="mb-3">
                             <label class="form-label">${label}</label>
-                            <input type="text" class="form-control" name="${key}" value="${value}">
+                            <input type="text" class="form-control" name="${safeKey}" value="${safeValue}">
                         </div>
                     `;
                 }

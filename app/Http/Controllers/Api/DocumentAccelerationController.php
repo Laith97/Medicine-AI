@@ -3,9 +3,12 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Appointment;
+use App\Models\Diagnosis;
 use App\Models\Document;
 use App\Models\DocumentTemplate;
 use App\Models\DocumentVersion;
+use App\Models\User;
 use App\Services\AIWritingAssistantService;
 use App\Services\TemplateAutofillService;
 use App\Services\ComplianceDocumentCheckerService;
@@ -42,6 +45,14 @@ class DocumentAccelerationController extends Controller
      */
     public function generateWithAI(Request $request): JsonResponse
     {
+        $user = $request->user();
+        if (!$user || !$user->hasAnyRole(['admin', 'hospital_admin', 'doctor'])) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized',
+            ], 403);
+        }
+
         $validator = Validator::make($request->all(), [
             'template_id' => 'required|exists:document_templates,id',
             'context_data' => 'required|array',
@@ -56,6 +67,13 @@ class DocumentAccelerationController extends Controller
                 'message' => 'Validation failed',
                 'errors' => $validator->errors(),
             ], 422);
+        }
+
+        if (!empty($request->context_data['patient_id']) && !$this->canAccessPatient($user, (int) $request->context_data['patient_id'])) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized access to patient data',
+            ], 403);
         }
 
         try {
@@ -87,6 +105,13 @@ class DocumentAccelerationController extends Controller
      */
     public function enhanceWithAI(Request $request, Document $document): JsonResponse
     {
+        if (!$this->canAccessDocument($request->user(), $document)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized access to document',
+            ], 403);
+        }
+
         $validator = Validator::make($request->all(), [
             'enhancement_type' => 'required|string|in:clarity,compliance,completeness',
             'options' => 'nullable|array',
@@ -129,7 +154,7 @@ class DocumentAccelerationController extends Controller
     public function generatePatientSection(Request $request): JsonResponse
     {
         $validator = Validator::make($request->all(), [
-            'patient_id' => 'required|exists:patients,id',
+            'patient_id' => 'required|exists:users,id',
             'section_type' => 'required|string|in:medical_history,assessment,treatment_plan,consent',
             'medical_context' => 'nullable|array',
         ]);
@@ -140,6 +165,13 @@ class DocumentAccelerationController extends Controller
                 'message' => 'Validation failed',
                 'errors' => $validator->errors(),
             ], 422);
+        }
+
+        if (!$this->canAccessPatient($request->user(), (int) $request->patient_id)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized access to patient data',
+            ], 403);
         }
 
         try {
@@ -170,7 +202,7 @@ class DocumentAccelerationController extends Controller
     public function autofillTemplate(Request $request, DocumentTemplate $template): JsonResponse
     {
         $validator = Validator::make($request->all(), [
-            'patient_id' => 'required|exists:patients,id',
+            'patient_id' => 'required|exists:users,id',
             'additional_context' => 'nullable|array',
         ]);
 
@@ -180,6 +212,13 @@ class DocumentAccelerationController extends Controller
                 'message' => 'Validation failed',
                 'errors' => $validator->errors(),
             ], 422);
+        }
+
+        if (!$this->canAccessPatient($request->user(), (int) $request->patient_id)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized access to patient data',
+            ], 403);
         }
 
         try {
@@ -210,7 +249,7 @@ class DocumentAccelerationController extends Controller
     public function getAutofillSuggestions(Request $request, DocumentTemplate $template): JsonResponse
     {
         $validator = Validator::make($request->all(), [
-            'patient_id' => 'required|exists:patients,id',
+            'patient_id' => 'required|exists:users,id',
         ]);
 
         if ($validator->fails()) {
@@ -219,6 +258,13 @@ class DocumentAccelerationController extends Controller
                 'message' => 'Validation failed',
                 'errors' => $validator->errors(),
             ], 422);
+        }
+
+        if (!$this->canAccessPatient($request->user(), (int) $request->patient_id)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized access to patient data',
+            ], 403);
         }
 
         try {
@@ -249,7 +295,7 @@ class DocumentAccelerationController extends Controller
     {
         $validator = Validator::make($request->all(), [
             'template_id' => 'required|exists:document_templates,id',
-            'patient_id' => 'required|exists:patients,id',
+            'patient_id' => 'required|exists:users,id',
             'options' => 'nullable|array',
             'title' => 'nullable|string|max:255',
             'description' => 'nullable|string',
@@ -261,6 +307,13 @@ class DocumentAccelerationController extends Controller
                 'message' => 'Validation failed',
                 'errors' => $validator->errors(),
             ], 422);
+        }
+
+        if (!$this->canAccessPatient($request->user(), (int) $request->patient_id)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized access to patient data',
+            ], 403);
         }
 
         try {
@@ -295,6 +348,13 @@ class DocumentAccelerationController extends Controller
      */
     public function checkCompliance(Request $request, Document $document): JsonResponse
     {
+        if (!$this->canAccessDocument($request->user(), $document)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized access to document',
+            ], 403);
+        }
+
         try {
             $result = $this->complianceChecker->checkDocumentCompliance(
                 $document,
@@ -321,6 +381,13 @@ class DocumentAccelerationController extends Controller
      */
     public function getComplianceHistory(Request $request, Document $document): JsonResponse
     {
+        if (!$this->canAccessDocument($request->user(), $document)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized access to document',
+            ], 403);
+        }
+
         try {
             $result = $this->complianceChecker->getComplianceHistory($document);
 
@@ -344,6 +411,13 @@ class DocumentAccelerationController extends Controller
      */
     public function createVersion(Request $request, Document $document): JsonResponse
     {
+        if (!$this->canAccessDocument($request->user(), $document)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized access to document',
+            ], 403);
+        }
+
         $validator = Validator::make($request->all(), [
             'content' => 'required|string',
             'change_reason' => 'required|string|max:500',
@@ -389,6 +463,13 @@ class DocumentAccelerationController extends Controller
      */
     public function getVersionHistory(Request $request, Document $document): JsonResponse
     {
+        if (!$this->canAccessDocument($request->user(), $document)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized access to document',
+            ], 403);
+        }
+
         try {
             $result = $this->versionControl->getVersionHistory(
                 $document,
@@ -414,6 +495,13 @@ class DocumentAccelerationController extends Controller
      */
     public function restoreVersion(Request $request, Document $document, DocumentVersion $version): JsonResponse
     {
+        if (!$this->canAccessDocument($request->user(), $document) || !$this->ensureVersionBelongsToDocument($document, $version)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized access to document version',
+            ], 403);
+        }
+
         $validator = Validator::make($request->all(), [
             'reason' => 'required|string|max:500',
         ]);
@@ -456,6 +544,13 @@ class DocumentAccelerationController extends Controller
      */
     public function compareVersions(Request $request, Document $document): JsonResponse
     {
+        if (!$this->canAccessDocument($request->user(), $document)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized access to document',
+            ], 403);
+        }
+
         $validator = Validator::make($request->all(), [
             'version1_id' => 'required|exists:document_versions,id',
             'version2_id' => 'required|exists:document_versions,id',
@@ -472,6 +567,13 @@ class DocumentAccelerationController extends Controller
         try {
             $version1 = DocumentVersion::findOrFail($request->version1_id);
             $version2 = DocumentVersion::findOrFail($request->version2_id);
+
+            if (!$this->ensureVersionBelongsToDocument($document, $version1) || !$this->ensureVersionBelongsToDocument($document, $version2)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Unauthorized: versions must belong to the specified document',
+                ], 403);
+            }
 
             $result = $this->versionControl->compareVersions($version1, $version2);
 
@@ -494,6 +596,13 @@ class DocumentAccelerationController extends Controller
      */
     public function getAuditTrail(Request $request, Document $document): JsonResponse
     {
+        if (!$this->canAccessDocument($request->user(), $document)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized access to document',
+            ], 403);
+        }
+
         try {
             $result = $this->versionControl->getAuditTrail(
                 $document,
@@ -519,6 +628,13 @@ class DocumentAccelerationController extends Controller
      */
     public function archiveVersions(Request $request, Document $document): JsonResponse
     {
+        if (!$this->canAccessDocument($request->user(), $document)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized access to document',
+            ], 403);
+        }
+
         $validator = Validator::make($request->all(), [
             'keep_versions' => 'nullable|integer|min:1|max:100',
         ]);
@@ -557,6 +673,13 @@ class DocumentAccelerationController extends Controller
      */
     public function exportVersionHistory(Request $request, Document $document): JsonResponse
     {
+        if (!$this->canAccessDocument($request->user(), $document)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized access to document',
+            ], 403);
+        }
+
         $validator = Validator::make($request->all(), [
             'format' => 'nullable|string|in:json,csv,pdf',
             'options' => 'nullable|array',
@@ -603,6 +726,13 @@ class DocumentAccelerationController extends Controller
      */
     public function getVersionStatistics(Request $request, Document $document): JsonResponse
     {
+        if (!$this->canAccessDocument($request->user(), $document)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized access to document',
+            ], 403);
+        }
+
         try {
             $result = $this->versionControl->getVersionStatistics($document);
 
@@ -625,6 +755,13 @@ class DocumentAccelerationController extends Controller
      */
     public function validateVersionIntegrity(Request $request, Document $document, DocumentVersion $version): JsonResponse
     {
+        if (!$this->canAccessDocument($request->user(), $document) || !$this->ensureVersionBelongsToDocument($document, $version)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized access to document version',
+            ], 403);
+        }
+
         try {
             $result = $this->versionControl->validateVersionIntegrity($version);
 
@@ -640,5 +777,68 @@ class DocumentAccelerationController extends Controller
                 'error' => $e->getMessage(),
             ], 500);
         }
+    }
+
+    private function canAccessDocument(?User $user, Document $document): bool
+    {
+        if (!$user) {
+            return false;
+        }
+
+        if ($user->isAdmin()) {
+            return true;
+        }
+
+        $effectiveDoctorUserId = $user->getEffectiveDoctorUser()?->id ?? $user->id;
+        if ((int) $document->created_by === (int) $user->id || (int) $document->created_by === (int) $effectiveDoctorUserId) {
+            return true;
+        }
+
+        if ($user->isHospitalAdmin() && $user->hospital_id) {
+            return (int) $document->creator?->hospital_id === (int) $user->hospital_id;
+        }
+
+        return false;
+    }
+
+    private function canAccessPatient(?User $user, int $patientId): bool
+    {
+        if (!$user) {
+            return false;
+        }
+
+        if ($user->isAdmin()) {
+            return true;
+        }
+
+        $patient = User::find($patientId);
+        if (!$patient) {
+            return false;
+        }
+
+        if ($user->isHospitalAdmin() && $user->hospital_id) {
+            $hospitalId = (int) $user->hospital_id;
+            return (int) $patient->hospital_id === $hospitalId
+                || (int) $patient->primaryDoctor?->hospital_id === $hospitalId
+                || Appointment::where('patient_id', $patientId)
+                    ->whereHas('doctor.user', fn ($q) => $q->where('hospital_id', $hospitalId))
+                    ->exists();
+        }
+
+        $effectiveDoctor = $user->getEffectiveDoctor();
+        $effectiveDoctorUserId = $user->getEffectiveDoctorUser()?->id ?? $user->id;
+
+        if ($effectiveDoctor || $user->isDoctor()) {
+            return (int) $patient->primary_doctor_id === (int) $effectiveDoctorUserId
+                || ($effectiveDoctor && Appointment::where('patient_id', $patientId)->where('doctor_id', $effectiveDoctor->id)->exists())
+                || Diagnosis::where('patient_id', $patientId)->where('doctor_id', $effectiveDoctorUserId)->exists();
+        }
+
+        return false;
+    }
+
+    private function ensureVersionBelongsToDocument(Document $document, DocumentVersion $version): bool
+    {
+        return (int) $version->document_id === (int) $document->id;
     }
 }

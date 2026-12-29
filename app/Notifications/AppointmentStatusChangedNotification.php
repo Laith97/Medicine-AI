@@ -201,20 +201,6 @@ class AppointmentStatusChangedNotification extends Notification implements Shoul
         };
     }
 
-    /**
-     * Get the channels the notification should broadcast on.
-     *
-     * @return array
-     */
-    public function broadcastOn(): array
-    {
-        $userId = $this->notifiable?->id
-            ?? $this->appointment->doctor?->user_id
-            ?? $this->appointment->patient_id
-            ?? 'default';
-
-        return [new PrivateChannel('App.User.' . $userId)];
-    }
 
     /**
      * Get the broadcast event name.

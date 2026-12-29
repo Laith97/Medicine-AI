@@ -4,48 +4,59 @@ namespace App\Services;
 
 use App\Models\Claim;
 use App\Models\User;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
 
 class ClaimDenialPredictionService
 {
+    protected PythonProcessRunner $pythonRunner;
+
+    public function __construct(?PythonProcessRunner $pythonRunner = null)
+    {
+        $this->pythonRunner = $pythonRunner ?? new PythonProcessRunner();
+    }
+
     /**
      * Predict denial risk for a claim
      */
     public function predictDenialRisk(Claim $claim): array
     {
         try {
-            // Prepare claim data with patient demographics
             $claimData = $this->prepareClaimData($claim);
 
             // Evaluate payer rules and include violations in prediction
             $ruleViolations = $this->evaluateRuleViolations($claim);
             $claimData['rule_violations'] = $ruleViolations;
 
-            // Create temporary file for Python script
-            $tempFile = $this->createTempDataFile($claimData);
+            // Call Python prediction script via stdin JSON (no temp PHI files)
+            $result = $this->callPredictionScript($claimData);
 
-            // Call Python prediction script
-            $result = $this->callPredictionScript($tempFile);
+            if (!isset($result['denial_risk']) || !is_numeric($result['denial_risk'])) {
+                throw new \RuntimeException('Prediction response missing denial risk');
+            }
 
-            // Clean up temp file
-            $this->cleanupTempFile($tempFile);
+            $result['denial_risk'] = max(0.0, min(1.0, (float) $result['denial_risk']));
 
             // Enhance result with rule violation information
             if (isset($result['top_factors']) && is_array($result['top_factors'])) {
                 $ruleFactors = $this->extractRuleViolationFactors($ruleViolations);
                 $result['top_factors'] = array_merge($ruleFactors, $result['top_factors']);
+            } else {
+                $result['top_factors'] = $this->extractRuleViolationFactors($ruleViolations);
             }
 
             return $result;
+        } catch (\Throwable $e) {
+            Log::error('Claim denial prediction failed', [
+                'claim_id' => $claim->claim_id,
+                'error' => $e->getMessage(),
+            ]);
 
-        } catch (\Exception $e) {
-            Log::error('Claim denial prediction failed: ' . $e->getMessage());
             return [
                 'claim_id' => $claim->claim_id,
                 'denial_risk' => null,
                 'top_factors' => [],
-                'error' => $e->getMessage()
+                'error' => $this->safeErrorMessage($e),
             ];
         }
     }
@@ -75,59 +86,11 @@ class ClaimDenialPredictionService
     }
 
     /**
-     * Create temporary JSON file with claim data
-     */
-    private function createTempDataFile(array $data): string
-    {
-        $filename = 'claim_' . $data['claim_id'] . '_' . time() . '.json';
-        $tempPath = storage_path('app/temp/' . $filename);
-
-        // Ensure temp directory exists
-        $tempDir = dirname($tempPath);
-        if (!is_dir($tempDir)) {
-            mkdir($tempDir, 0755, true);
-        }
-
-        file_put_contents($tempPath, json_encode($data));
-
-        return $tempPath;
-    }
-
-    /**
      * Call Python prediction script
      */
-    private function callPredictionScript(string $dataFile): array
+    private function callPredictionScript(array $claimData): array
     {
-        $pythonScript = base_path('python/predict_denial.py');
-        $command = "python \"{$pythonScript}\" \"{$dataFile}\" 2>&1";
-
-        Log::info('Executing Python prediction command: ' . $command);
-
-        $output = shell_exec($command);
-
-        if ($output === null) {
-            throw new \Exception('Python script execution failed');
-        }
-
-        Log::info('Python script output: ' . $output);
-
-        $result = json_decode($output, true);
-
-        if (json_last_error() !== JSON_ERROR_NONE) {
-            throw new \Exception('Failed to parse Python script output: ' . $output);
-        }
-
-        return $result;
-    }
-
-    /**
-     * Clean up temporary file
-     */
-    private function cleanupTempFile(string $filePath): void
-    {
-        if (file_exists($filePath)) {
-            unlink($filePath);
-        }
+        return $this->pythonRunner->runJsonScript('predict_denial.py', $claimData);
     }
 
     /**
@@ -136,37 +99,26 @@ class ClaimDenialPredictionService
     public function trainModel(): bool
     {
         try {
-            // Export normalized claims data
             $claims = Claim::with('patient')->get();
             $normalizedData = app(ClaimDataNormalizationService::class)->generateNormalizedData($claims);
+            $enrichedData = $this->enrichWithPatientData($normalizedData, $claims);
 
-            // Add patient demographics to normalized data
-            $enrichedData = $this->enrichWithPatientData($normalizedData);
+            $result = $this->pythonRunner->runJsonScript(
+                'train_denial_predictor.py',
+                ['claims' => $enrichedData],
+                (int) config('services.python.training_timeout', 300)
+            );
 
-            // Create temp file for training
-            $tempFile = $this->createTempDataFile($enrichedData);
-
-            // Call training script
-            $pythonScript = base_path('python/train_denial_predictor.py');
-            $command = "python \"{$pythonScript}\" \"{$tempFile}\" 2>&1";
-
-            Log::info('Executing Python training command: ' . $command);
-
-            $output = shell_exec($command);
-
-            // Clean up
-            $this->cleanupTempFile($tempFile);
-
-            if ($output === null) {
-                throw new \Exception('Training script execution failed');
-            }
-
-            Log::info('Training completed: ' . $output);
+            Log::info('Model training completed', [
+                'samples' => $result['samples'] ?? count($enrichedData),
+                'status' => $result['status'] ?? 'success',
+            ]);
 
             return true;
-
-        } catch (\Exception $e) {
-            Log::error('Model training failed: ' . $e->getMessage());
+        } catch (\Throwable $e) {
+            Log::error('Model training failed', [
+                'error' => $e->getMessage(),
+            ]);
             return false;
         }
     }
@@ -177,29 +129,22 @@ class ClaimDenialPredictionService
     public function predictDenial(array $data): array
     {
         try {
-            // Prepare data for prediction
             $claimData = $this->preparePredictionData($data);
+            $result = $this->callPredictionScript($claimData);
 
-            // Create temporary file for Python script
-            $tempFile = $this->createTempDataFile($claimData);
-
-            // Call Python prediction script
-            $result = $this->callPredictionScript($tempFile);
-
-            // Clean up temp file
-            $this->cleanupTempFile($tempFile);
-
-            // Format result for controller
             return [
-                'probability' => $result['denial_risk'] ?? 0.0,
-                'explanations' => $result['top_factors'] ?? []
+                'probability' => isset($result['denial_risk']) && is_numeric($result['denial_risk'])
+                    ? max(0.0, min(1.0, (float) $result['denial_risk']))
+                    : 0.0,
+                'explanations' => is_array($result['top_factors'] ?? null) ? $result['top_factors'] : [],
             ];
-
-        } catch (\Exception $e) {
-            Log::error('Claim denial prediction failed: ' . $e->getMessage());
+        } catch (\Throwable $e) {
+            Log::error('Claim denial prediction failed', [
+                'error' => $e->getMessage(),
+            ]);
             return [
                 'probability' => 0.0,
-                'explanations' => []
+                'explanations' => [],
             ];
         }
     }
@@ -227,14 +172,26 @@ class ClaimDenialPredictionService
     }
 
     /**
-     * Enrich normalized data with patient demographics
+     * Enrich normalized data with patient demographics without N+1 queries
      */
-    private function enrichWithPatientData(array $claimsData): array
+    private function enrichWithPatientData(array $claimsData, ?Collection $claims = null): array
     {
+        $patientMap = [];
+        if ($claims !== null) {
+            foreach ($claims as $claim) {
+                if ($claim->patient !== null) {
+                    $patientMap[$claim->patient_id] = $claim->patient;
+                }
+            }
+        }
+
         $enriched = [];
 
         foreach ($claimsData as $claim) {
-            $patient = User::find($claim['patient_id']);
+            $patient = $patientMap[$claim['patient_id'] ?? null] ?? null;
+            if ($patient === null && empty($patientMap) && !empty($claim['patient_id'])) {
+                $patient = User::find($claim['patient_id']);
+            }
 
             $enriched[] = array_merge($claim, [
                 'patient_age' => $patient ? $patient->age : null,
@@ -252,26 +209,33 @@ class ClaimDenialPredictionService
     public function predictAppealSuccess(Claim $claim, string $denialCategory): array
     {
         try {
-            // Prepare claim data with denial information
             $appealData = $this->prepareAppealData($claim, $denialCategory);
+            $result = $this->callAppealPredictionScript($appealData);
 
-            // Create temporary file for Python script
-            $tempFile = $this->createTempDataFile($appealData);
+            if (!isset($result['probability']) || !is_numeric($result['probability'])) {
+                throw new \RuntimeException('Appeal prediction response missing probability');
+            }
 
-            // Call appeal prediction script
-            $result = $this->callAppealPredictionScript($tempFile);
-
-            // Clean up temp file
-            $this->cleanupTempFile($tempFile);
+            $result['probability'] = max(0.0, min(1.0, (float) $result['probability']));
+            $result['confidence'] = isset($result['confidence']) && is_numeric($result['confidence'])
+                ? max(0.0, min(1.0, (float) $result['confidence']))
+                : 0.0;
+            $result['reason'] = isset($result['reason']) && is_string($result['reason'])
+                ? $result['reason']
+                : 'Appeal success estimate';
 
             return $result;
+        } catch (\Throwable $e) {
+            Log::error('Appeal success prediction failed', [
+                'claim_id' => $claim->claim_id,
+                'denial_category' => $denialCategory,
+                'error' => $e->getMessage(),
+            ]);
 
-        } catch (\Exception $e) {
-            Log::error('Appeal success prediction failed: ' . $e->getMessage());
             return [
-                'probability' => 0.5, // Default neutral probability
-                'reason' => 'Prediction failed: ' . $e->getMessage(),
-                'confidence' => 0.0
+                'probability' => 0.5,
+                'reason' => 'AI appeal prediction unavailable; using default estimate',
+                'confidence' => 0.0,
             ];
         }
     }
@@ -299,9 +263,9 @@ class ClaimDenialPredictionService
             'denial_category' => $denialCategory,
             'raw_denial_code' => $claim->raw_denial_code,
             'service_date' => $claim->service_date?->format('Y-m-d'),
-            'denial_date' => $claim->updated_at?->format('Y-m-d'), // Approximate denial date
-            'provider_name' => $claim->provider_name,
-            'facility_name' => $claim->facility_name,
+            'denial_date' => $claim->updated_at?->format('Y-m-d'),
+            'provider_name' => $claim->getAttribute('provider_name'),
+            'facility_name' => $claim->getAttribute('facility_name'),
         ];
     }
 
@@ -311,7 +275,7 @@ class ClaimDenialPredictionService
     private function evaluateRuleViolations(Claim $claim): array
     {
         try {
-            $rulesEngine = app(\App\Services\PayerRulesEngine::class);
+            $rulesEngine = app(PayerRulesEngine::class);
             $ruleResults = $rulesEngine->evaluateClaim($claim);
 
             $violations = [];
@@ -333,8 +297,11 @@ class ClaimDenialPredictionService
             }
 
             return $violations;
-        } catch (\Exception $e) {
-            Log::error('Error evaluating rule violations: ' . $e->getMessage());
+        } catch (\Throwable $e) {
+            Log::error('Error evaluating rule violations', [
+                'claim_id' => $claim->claim_id,
+                'error' => $e->getMessage(),
+            ]);
             return [];
         }
     }
@@ -369,27 +336,26 @@ class ClaimDenialPredictionService
     /**
      * Call Python appeal prediction script
      */
-    private function callAppealPredictionScript(string $dataFile): array
+    private function callAppealPredictionScript(array $appealData): array
     {
-        $pythonScript = base_path('python/predict_appeal_success.py');
-        $command = "python \"{$pythonScript}\" \"{$dataFile}\" 2>&1";
+        return $this->pythonRunner->runJsonScript('predict_appeal_success.py', $appealData);
+    }
 
-        Log::info('Executing Python appeal prediction command: ' . $command);
+    /**
+     * Convert internal failures into safe client-facing messages.
+     */
+    private function safeErrorMessage(\Throwable $e): string
+    {
+        $message = strtolower($e->getMessage());
 
-        $output = shell_exec($command);
-
-        if ($output === null) {
-            throw new \Exception('Appeal prediction script execution failed');
+        if (str_contains($message, 'not found') || str_contains($message, 'not available') || str_contains($message, 'no such file')) {
+            return 'Prediction model not available';
         }
 
-        Log::info('Appeal prediction script output: ' . $output);
-
-        $result = json_decode($output, true);
-
-        if (json_last_error() !== JSON_ERROR_NONE) {
-            throw new \Exception('Failed to parse appeal prediction script output: ' . $output);
+        if (str_contains($message, 'timed out') || str_contains($message, 'timeout')) {
+            return 'Prediction service timed out';
         }
 
-        return $result;
+        return 'Prediction service temporarily unavailable';
     }
 }

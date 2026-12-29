@@ -35,10 +35,13 @@ class PublicLandingPageController extends Controller
     {
         $domain = $request->getHost();
 
-        $landingPage = DoctorLandingPage::with(['doctor.user', 'doctor.specialty'])
-            ->byCustomDomain($domain)
-            ->published()
-            ->first();
+        $landingPage = $request->attributes->get('resolved_landing_page');
+        if (! $landingPage instanceof DoctorLandingPage) {
+            $landingPage = DoctorLandingPage::with(['doctor.user', 'doctor.specialty'])
+                ->byCustomDomain($domain)
+                ->published()
+                ->first();
+        }
 
         if (!$landingPage) {
             abort(404, 'Doctor landing page not found.');
@@ -64,11 +67,14 @@ class PublicLandingPageController extends Controller
 
         $username = $parts[0];
 
-        $landingPage = DoctorLandingPage::with(['doctor.user', 'doctor.specialty'])
-            ->byUsername($username)
-            ->where('subdomain_enabled', true)
-            ->published()
-            ->first();
+        $landingPage = $request->attributes->get('resolved_landing_page');
+        if (! $landingPage instanceof DoctorLandingPage) {
+            $landingPage = DoctorLandingPage::with(['doctor.user', 'doctor.specialty'])
+                ->byUsername($username)
+                ->where('subdomain_enabled', true)
+                ->published()
+                ->first();
+        }
 
         if (!$landingPage) {
             abort(404, 'Doctor landing page not found.');

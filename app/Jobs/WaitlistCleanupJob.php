@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
@@ -13,9 +14,14 @@ use App\Models\Waitlist;
 use App\Models\WaitlistEntry;
 use Carbon\Carbon;
 
-class WaitlistCleanupJob implements ShouldQueue
+class WaitlistCleanupJob implements ShouldQueue, ShouldBeUnique
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+
+    public int $tries = 3;
+    public array $backoff = [30, 120, 300];
+    public int $timeout = 180;
+    public bool $deleteWhenMissingModels = true;
 
     protected $cleanupType;
     protected $maxAge;
@@ -30,7 +36,11 @@ class WaitlistCleanupJob implements ShouldQueue
     {
         $this->cleanupType = $cleanupType;
         $this->maxAge = $maxAge;
-        $this->queue = 'waitlist-maintenance';
+    }
+
+    public function uniqueId(): string
+    {
+        return 'waitlist-cleanup-' . $this->cleanupType;
     }
 
     /**
@@ -210,13 +220,5 @@ class WaitlistCleanupJob implements ShouldQueue
             'error' => $exception->getMessage(),
             'trace' => $exception->getTraceAsString()
         ]);
-    }
-
-    /**
-     * Get the queue name for this job
-     */
-    public function queue(): string
-    {
-        return 'waitlist-maintenance';
     }
 }

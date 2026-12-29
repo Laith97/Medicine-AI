@@ -32,21 +32,21 @@
                     <p class="text-muted mb-0">{{ $invoice->stripe_invoice_id }}</p>
                 </div>
                 <div class="d-flex gap-2">
-                    <a href="{{ route('admin.invoices.index') }}" class="btn btn-outline-secondary">
+                    <a href="{{ \App\Support\SafeRoute::to('admin.invoices.index') }}" class="btn btn-outline-secondary">
                         <i class="fas fa-arrow-left"></i> Back to Invoices
                     </a>
-                    <a href="{{ route('admin.invoices.pdf', $invoice) }}" class="btn btn-outline-primary">
+                    <a href="{{ \App\Support\SafeRoute::to('admin.invoices.pdf', $invoice) }}" class="btn btn-outline-primary">
                         <i class="fas fa-download"></i> Download PDF
                     </a>
                     @if(!$invoice->isPaid() && $invoice->status !== 'void')
-                        <form method="POST" action="{{ route('admin.invoices.mark-paid', $invoice) }}" class="d-inline">
+                        <form method="POST" action="{{ \App\Support\SafeRoute::to('admin.invoices.mark-paid', $invoice) }}" class="d-inline">
                             @csrf
                             <button type="submit" class="btn btn-success" 
                                     onclick="return confirm('Mark this invoice as paid? This action cannot be undone.')">
                                 <i class="fas fa-check"></i> Mark as Paid
                             </button>
                         </form>
-                        <form method="POST" action="{{ route('admin.invoices.void', $invoice) }}" class="d-inline">
+                        <form method="POST" action="{{ \App\Support\SafeRoute::to('admin.invoices.void', $invoice) }}" class="d-inline">
                             @csrf
                             <button type="submit" class="btn btn-danger" 
                                     onclick="return confirm('Void this invoice? This action cannot be undone.')">
@@ -207,14 +207,14 @@
                         </div>
                         <div class="card-body">
                             @if(!$invoice->isPaid() && $invoice->status !== 'void')
-                                <form method="POST" action="{{ route('admin.invoices.mark-paid', $invoice) }}">
+                                <form method="POST" action="{{ \App\Support\SafeRoute::to('admin.invoices.mark-paid', $invoice) }}">
                                     @csrf
                                     <button type="submit" class="btn btn-success w-100 mb-2" 
                                             onclick="return confirm('Mark this invoice as paid? This action cannot be undone.')">
                                         <i class="fas fa-check"></i> Mark as Paid
                                     </button>
                                 </form>
-                                <form method="POST" action="{{ route('admin.invoices.void', $invoice) }}">
+                                <form method="POST" action="{{ \App\Support\SafeRoute::to('admin.invoices.void', $invoice) }}">
                                     @csrf
                                     <button type="submit" class="btn btn-danger w-100 mb-2" 
                                             onclick="return confirm('Void this invoice? This action cannot be undone.')">
@@ -222,7 +222,7 @@
                                     </button>
                                 </form>
                             @endif
-                            <a href="{{ route('admin.invoices.pdf', $invoice) }}" class="btn btn-outline-primary w-100 mb-2">
+                            <a href="{{ \App\Support\SafeRoute::to('admin.invoices.pdf', $invoice) }}" class="btn btn-outline-primary w-100 mb-2">
                                 <i class="fas fa-download"></i> Download PDF
                             </a>
                             @php

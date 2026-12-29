@@ -5,13 +5,15 @@ namespace App\Services\DataWarehouse;
 use Illuminate\Support\Facades\DB;
 use App\Models\Appointment;
 use App\Models\Doctor;
-use App\Models\Patient;
+use App\Models\User;
 use App\Models\Diagnosis;
 use App\Models\StripeInvoice;
 use Carbon\Carbon;
 
 class ETLService
 {
+    private const CHUNK_SIZE = 500;
+
     public function runFullLoad()
     {
         $this->loadDimensions();
@@ -105,14 +107,29 @@ class ETLService
         return 'Night';
     }
 
+    /**
+     * Upsert rows in chunks using a single query per chunk instead of per-row updateOrInsert.
+     */
+    private function upsertChunk(string $table, array $rows, array $uniqueBy): void
+    {
+        if (empty($rows)) {
+            return;
+        }
+
+        foreach (array_chunk($rows, self::CHUNK_SIZE) as $chunk) {
+            $updateColumns = array_values(array_diff(array_keys($chunk[0]), $uniqueBy));
+            DB::table($table)->upsert($chunk, $uniqueBy, $updateColumns);
+        }
+    }
+
     private function loadDoctorDimension()
     {
-        $doctors = Doctor::all();
+        $rows = [];
 
-        foreach ($doctors as $doctor) {
-            DB::table('doctor_dim')->updateOrInsert(
-                ['doctor_id' => $doctor->id],
-                [
+        Doctor::withCount('reviews')->chunkById(self::CHUNK_SIZE, function ($doctors) use (&$rows) {
+            foreach ($doctors as $doctor) {
+                $rows[] = [
+                    'doctor_id' => $doctor->id,
                     'doctor_key' => $doctor->id, // Simplified, should be surrogate key
                     'name' => $doctor->name,
                     'specialty' => $doctor->specialty,
@@ -122,50 +139,56 @@ class ETLService
                     'department_id' => $doctor->department_id,
                     'consultation_fee' => $doctor->consultation_fee,
                     'rating' => $doctor->rating,
-                    'total_reviews' => $doctor->reviews()->count(),
+                    'total_reviews' => $doctor->reviews_count ?? 0,
                     'availability_score' => 0.8, // Placeholder
                     'is_active' => $doctor->is_active ?? true,
-                    'effective_start_date' => $doctor->created_at->toDateString(),
+                    'effective_start_date' => optional($doctor->created_at)->toDateString() ?? now()->toDateString(),
                     'effective_end_date' => null,
                     'version' => 1,
                     'created_at' => now(),
-                ]
-            );
-        }
+                ];
+            }
+
+            $this->upsertChunk('doctor_dim', $rows, ['doctor_id']);
+            $rows = [];
+        });
     }
 
     private function loadPatientDimension()
     {
-        $patients = Patient::all();
+        $rows = [];
 
-        foreach ($patients as $patient) {
-            DB::table('patient_dim')->updateOrInsert(
-                ['patient_id' => $patient->id],
-                [
-                    'patient_key' => $patient->id,
-                    'patient_key_external' => $patient->patient_key,
-                    'date_of_birth' => $patient->date_of_birth,
-                    'gender' => $patient->gender,
-                    'ethnicity' => $patient->ethnicity,
-                    'primary_language' => $patient->primary_language,
-                    'insurance_provider' => $patient->insurance_provider,
-                    'insurance_plan_type' => $patient->insurance_plan_type,
-                    'risk_score' => $patient->risk_score,
-                    'chronic_conditions' => $patient->chronic_conditions,
-                    'allergies' => $patient->allergies,
-                    'primary_doctor_id' => $patient->primary_doctor_id,
-                    'hospital_id' => $patient->hospital_id,
-                    'first_visit_date' => $patient->first_visit_date,
-                    'last_visit_date' => $patient->last_visit_date,
-                    'total_visits' => $patient->total_visits,
+        User::where('role', 'patient')->chunkById(self::CHUNK_SIZE, function ($patients) use (&$rows) {
+            foreach ($patients as $patient) {
+                $rows[] = [
+                    'patient_id' => $patient->id,
+                    'patient_key' => $patient->patient_key ?? null,
+                    'patient_key_external' => $patient->patient_key_external ?? null,
+                    'date_of_birth' => $patient->date_of_birth ?? null,
+                    'gender' => $patient->gender ?? null,
+                    'ethnicity' => $patient->ethnicity ?? null,
+                    'primary_language' => $patient->primary_language ?? null,
+                    'insurance_provider' => $patient->insurance_provider ?? null,
+                    'insurance_plan_type' => $patient->insurance_plan_type ?? null,
+                    'risk_score' => $patient->risk_score ?? null,
+                    'chronic_conditions' => $patient->chronic_conditions ?? null,
+                    'allergies' => $patient->allergies ?? null,
+                    'primary_doctor_id' => $patient->primary_doctor_id ?? null,
+                    'hospital_id' => $patient->hospital_id ?? null,
+                    'first_visit_date' => $patient->first_visit_date ?? null,
+                    'last_visit_date' => $patient->last_visit_date ?? null,
+                    'total_visits' => $patient->total_visits ?? 0,
                     'is_active' => $patient->is_active ?? true,
-                    'effective_start_date' => $patient->created_at->toDateString(),
+                    'effective_start_date' => $patient->created_at?->toDateString() ?? now()->toDateString(),
                     'effective_end_date' => null,
                     'version' => 1,
                     'created_at' => now(),
-                ]
-            );
-        }
+                ];
+            }
+
+            $this->upsertChunk('patient_dim', $rows, ['patient_id']);
+            $rows = [];
+        });
     }
 
     private function loadServiceDimension()
@@ -183,16 +206,16 @@ class ETLService
 
     private function loadAppointmentsFact()
     {
-        $appointments = Appointment::with(['doctor', 'patient'])->get();
+        $rows = [];
 
-        foreach ($appointments as $appointment) {
-            $scheduledDate = Carbon::parse($appointment->scheduled_date);
-            $dateKey = (int)$scheduledDate->format('Ymd');
-            $timeKey = (int)Carbon::parse($appointment->scheduled_time)->format('Hi');
+        Appointment::chunkById(self::CHUNK_SIZE, function ($appointments) use (&$rows) {
+            foreach ($appointments as $appointment) {
+                $scheduledDate = Carbon::parse($appointment->scheduled_date);
+                $dateKey = (int)$scheduledDate->format('Ymd');
+                $timeKey = (int)Carbon::parse($appointment->scheduled_time)->format('Hi');
 
-            DB::table('appointments_fact')->updateOrInsert(
-                ['appointment_id' => $appointment->id],
-                [
+                $rows[] = [
+                    'appointment_id' => $appointment->id,
                     'date_key' => $dateKey,
                     'time_key' => $timeKey,
                     'patient_key' => $appointment->patient_id,
@@ -216,21 +239,28 @@ class ETLService
                     'insurance_covered_amount' => $appointment->insurance_covered_amount,
                     'patient_paid_amount' => $appointment->patient_paid_amount,
                     'created_at' => now(),
-                ]
-            );
-        }
+                ];
+            }
+
+            $this->upsertChunk('appointments_fact', $rows, ['appointment_id']);
+            $rows = [];
+        });
     }
 
     private function loadRevenueFact()
     {
-        $invoices = StripeInvoice::all();
+        $rows = [];
 
-        foreach ($invoices as $invoice) {
-            $dateKey = (int)Carbon::parse($invoice->created_at)->format('Ymd');
+        StripeInvoice::chunkById(self::CHUNK_SIZE, function ($invoices) use (&$rows) {
+            foreach ($invoices as $invoice) {
+                if (! $invoice->created_at) {
+                    continue;
+                }
 
-            DB::table('revenue_fact')->updateOrInsert(
-                ['transaction_id' => $invoice->id],
-                [
+                $dateKey = (int)Carbon::parse($invoice->created_at)->format('Ymd');
+
+                $rows[] = [
+                    'transaction_id' => $invoice->id,
                     'date_key' => $dateKey,
                     'patient_key' => $invoice->patient_id,
                     'doctor_key' => $invoice->doctor_id,
@@ -241,21 +271,28 @@ class ETLService
                     'status' => $invoice->status,
                     'processed_at' => $invoice->processed_at,
                     'created_at' => now(),
-                ]
-            );
-        }
+                ];
+            }
+
+            $this->upsertChunk('revenue_fact', $rows, ['transaction_id']);
+            $rows = [];
+        });
     }
 
     private function loadPatientSatisfactionFact()
     {
-        $diagnoses = Diagnosis::with(['patient', 'doctor'])->get();
+        $rows = [];
 
-        foreach ($diagnoses as $diagnosis) {
-            $dateKey = (int)Carbon::parse($diagnosis->created_at)->format('Ymd');
+        Diagnosis::chunkById(self::CHUNK_SIZE, function ($diagnoses) use (&$rows) {
+            foreach ($diagnoses as $diagnosis) {
+                if (! $diagnosis->created_at) {
+                    continue;
+                }
 
-            DB::table('patient_satisfaction_fact')->updateOrInsert(
-                ['diagnosis_id' => $diagnosis->id],
-                [
+                $dateKey = (int)Carbon::parse($diagnosis->created_at)->format('Ymd');
+
+                $rows[] = [
+                    'diagnosis_id' => $diagnosis->id,
                     'date_key' => $dateKey,
                     'patient_key' => $diagnosis->patient_id,
                     'doctor_key' => $diagnosis->doctor_id,
@@ -266,9 +303,12 @@ class ETLService
                     'treatment_cost' => $diagnosis->treatment_cost,
                     'notes' => $diagnosis->notes,
                     'created_at' => now(),
-                ]
-            );
-        }
+                ];
+            }
+
+            $this->upsertChunk('patient_satisfaction_fact', $rows, ['diagnosis_id']);
+            $rows = [];
+        });
     }
 
     private function validateAndCleanData()

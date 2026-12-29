@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\StripeInvoice;
 use App\Models\StripeWebhookEvent;
 use App\Services\StripeService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Stripe\Webhook;
 use Stripe\Exception\SignatureVerificationException;
@@ -257,6 +259,25 @@ class SubscriptionController extends Controller
             try {
                 // Retrieve the checkout session to get subscription details
                 $session = \Stripe\Checkout\Session::retrieve($sessionId);
+                $user = auth()->user();
+
+                if (!$user) {
+                    return redirect()->route('login');
+                }
+
+                // Verify the authenticated user owns this checkout session
+                $metaUserId = isset($session->metadata['user_id']) ? (int) $session->metadata['user_id'] : null;
+                $customerMatch = !empty($user->stripe_customer_id) && !empty($session->customer)
+                    && hash_equals((string) $user->stripe_customer_id, (string) $session->customer);
+                $userMatch = $metaUserId !== null && $metaUserId === (int) $user->id;
+
+                if (!$userMatch && !$customerMatch) {
+                    Log::warning('Stripe checkout session ownership mismatch', [
+                        'user_id' => $user->id,
+                        'session_id' => $sessionId,
+                    ]);
+                    return redirect()->route('dashboard')->with('error', 'Unable to verify checkout session ownership.');
+                }
                 
                 if ($session->subscription) {
                     // Get the subscription details
@@ -455,53 +476,94 @@ class SubscriptionController extends Controller
             return response('Invalid signature', 400);
         }
 
-        // Handle the event
+        // Ensure dedup event row exists before locking
+        $webhookEvent = StripeWebhookEvent::firstOrCreate(
+            ['event_id' => $event->id],
+            ['type' => $event->type]
+        );
+
         try {
-            $webhookEvent = StripeWebhookEvent::firstOrCreate(
-                ['event_id' => $event->id],
-                ['type' => $event->type]
-            );
-            if (! $webhookEvent->wasRecentlyCreated && $webhookEvent->processed_at) {
+            $alreadyProcessed = DB::transaction(function () use ($webhookEvent, $event) {
+                $locked = StripeWebhookEvent::whereKey($webhookEvent->id)
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($locked && $locked->processed_at) {
+                    return true;
+                }
+
+                switch ($event->type) {
+                    case 'checkout.session.completed':
+                        $session = $event->data->object;
+                        if (!empty($session->subscription)) {
+                            $subscription = \Stripe\Subscription::retrieve($session->subscription);
+                            $this->stripeService->handleSubscriptionCreated($subscription->toArray());
+                        }
+                        if (!empty($session->id)) {
+                            $invoice = StripeInvoice::where('stripe_session_id', $session->id)
+                                ->lockForUpdate()
+                                ->first();
+                            if ($invoice && $invoice->status !== 'paid') {
+                                $invoice->update([
+                                    'status' => 'paid',
+                                    'amount_paid' => $invoice->amount_due,
+                                    'paid_at' => now(),
+                                ]);
+                                if ($invoice->isMonthlyInvoice() && $invoice->user && $invoice->user->isRestricted() && !$invoice->user->hasUnpaidMonthlyInvoices()) {
+                                    app(\App\Services\MonthlyInvoiceService::class)->unrestrictUser($invoice->user);
+                                }
+                            }
+                        }
+                        break;
+
+                    case 'customer.subscription.created':
+                        $this->stripeService->handleSubscriptionCreated($event->data->object->toArray());
+                        break;
+
+                    case 'customer.subscription.updated':
+                        $this->stripeService->handleSubscriptionUpdated($event->data->object->toArray());
+                        break;
+
+                    case 'customer.subscription.deleted':
+                        $this->stripeService->handleSubscriptionDeleted($event->data->object->toArray());
+                        break;
+
+                    case 'invoice.payment_succeeded':
+                        $this->stripeService->handleInvoicePaymentSucceeded($event->data->object->toArray());
+                        break;
+
+                    case 'invoice.payment_failed':
+                        $this->stripeService->handleInvoicePaymentFailed($event->data->object->toArray());
+                        break;
+
+                    case 'invoice.created':
+                        $this->stripeService->handleInvoiceCreated($event->data->object->toArray());
+                        break;
+
+                    default:
+                        Log::info('Unhandled Stripe webhook event: ' . $event->type);
+                }
+
+                if ($locked) {
+                    $locked->update(['processed_at' => now()]);
+                }
+
+                return false;
+            });
+
+            if ($alreadyProcessed) {
                 return response('Already processed', 200);
             }
-        } catch (\Exception $e) {
-            Log::error('Webhook dedup check failed: ' . $e->getMessage(), ['event_id' => $event->id ?? 'unknown']);
-        }
 
-        // Handle the event
-        switch ($event->type) {
-            case 'customer.subscription.created':
-                $this->stripeService->handleSubscriptionCreated($event->data->object->toArray());
-                break;
-            
-            case 'customer.subscription.updated':
-                $this->stripeService->handleSubscriptionUpdated($event->data->object->toArray());
-                break;
-            
-            case 'customer.subscription.deleted':
-                $this->stripeService->handleSubscriptionDeleted($event->data->object->toArray());
-                break;
-            
-            case 'invoice.payment_succeeded':
-                $this->stripeService->handleInvoicePaymentSucceeded($event->data->object->toArray());
-                break;
-            
-            case 'invoice.payment_failed':
-                $this->stripeService->handleInvoicePaymentFailed($event->data->object->toArray());
-                break;
-            
-            case 'invoice.created':
-                $this->stripeService->handleInvoiceCreated($event->data->object->toArray());
-                break;
-            
-            default:
-                Log::info('Unhandled Stripe webhook event: ' . $event->type);
-        }
+            return response('Webhook handled', 200);
+        } catch (\Throwable $e) {
+            Log::error('Stripe webhook processing failed', [
+                'event_id' => $event->id ?? 'unknown',
+                'type' => $event->type ?? 'unknown',
+                'error' => $e->getMessage(),
+            ]);
 
-        if (isset($webhookEvent)) {
-            $webhookEvent->update(['processed_at' => now()]);
+            return response('Webhook processing error', 500);
         }
-
-        return response('Webhook handled', 200);
     }
 }

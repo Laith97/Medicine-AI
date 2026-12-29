@@ -32,6 +32,7 @@ class DailyService
                     'Content-Type' => 'application/json',
                 ])->post($this->baseUrl . '/rooms', [
                     'name' => $roomName,
+                    'privacy' => 'private',
                     'properties' => [
                         'exp' => time() + ($expiresInMinutes * 60),
                         'max_participants' => 2,
@@ -64,7 +65,7 @@ class DailyService
      */
     public function getRoom($roomName)
     {
-        $response = Http::withOptions([
+        $response = Http::timeout(30)->withOptions([
             // Force IPv4 to avoid hanging on IPv6 (AAAA) DNS lookups
             'curl' => [CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4],
         ])->withHeaders([
@@ -79,7 +80,7 @@ class DailyService
      */
     public function deleteRoom($roomName)
     {
-        $response = Http::withOptions([
+        $response = Http::timeout(30)->withOptions([
             // Force IPv4 to avoid hanging on IPv6 (AAAA) DNS lookups
             'curl' => [CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4],
         ])->withHeaders([

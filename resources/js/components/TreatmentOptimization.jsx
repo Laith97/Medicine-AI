@@ -1,20 +1,19 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
-import { 
-  Activity, 
-  CheckCircle, 
-  XCircle, 
-  AlertTriangle, 
-  TrendingUp, 
-  Shield, 
-  DollarSign, 
-  Clock, 
+import {
+  Activity,
+  CheckCircle,
+  XCircle,
+  AlertTriangle,
+  TrendingUp,
+  Shield,
+  DollarSign,
   ChevronRight,
   Info,
   RefreshCw
 } from 'lucide-react';
 
-const TreatmentOptimization = ({ patientId, appointmentId }) => {
+const TreatmentOptimization = ({ patientId, appointmentId, conditions = null, demographics = null }) => {
   const [recommendation, setRecommendation] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -25,16 +24,22 @@ const TreatmentOptimization = ({ patientId, appointmentId }) => {
   }, [patientId, appointmentId]);
 
   const fetchRecommendations = async () => {
+    if (!patientId || !appointmentId) {
+      setRecommendation(null);
+      setError('Please select a patient appointment to view or generate treatment optimization recommendations.');
+      setLoading(false);
+      return;
+    }
+
     setLoading(true);
     setError(null);
     try {
       const response = await axios.get(`/api/treatment-optimization/${patientId}/${appointmentId}`);
-      
+
       if (response.data && response.data.length > 0) {
-        setRecommendation(response.data[0]); // Get the latest recommendation
+        setRecommendation(response.data[0]);
       } else {
-        // If no recommendation exists, trigger a new one
-        await handleReanalyze();
+        setRecommendation(null);
       }
     } catch (err) {
       console.error('Error fetching recommendations:', err);
@@ -45,19 +50,31 @@ const TreatmentOptimization = ({ patientId, appointmentId }) => {
   };
 
   const handleReanalyze = async () => {
+    if (!patientId || !appointmentId) {
+      setError('Please select a patient appointment to generate treatment optimization recommendations.');
+      return;
+    }
+
     setLoading(true);
     setError(null);
     try {
-      const response = await axios.post('/api/treatment-optimization/generate', {
+      const payload = {
         patient_id: patientId,
         appointment_id: appointmentId,
-        conditions: ['Hypertension', 'Type 2 Diabetes'], // This should ideally come from props or another API
-        demographics: { age: 45, gender: 'Male', weight: 85, height: 180 } // Mock demographics for now
-      });
+      };
+      if (Array.isArray(conditions) && conditions.length > 0) {
+        payload.conditions = conditions;
+      }
+      if (demographics && typeof demographics === 'object') {
+        payload.demographics = demographics;
+      }
+
+      const response = await axios.post('/api/treatment-optimization/generate', payload);
       setRecommendation(response.data);
     } catch (err) {
       console.error('Error generating recommendations:', err);
-      setError('Failed to generate AI recommendations.');
+      const serverMessage = err?.response?.data?.message || err?.response?.data?.error;
+      setError(serverMessage || 'Failed to generate AI recommendations.');
     } finally {
       setLoading(false);
     }
@@ -69,7 +86,7 @@ const TreatmentOptimization = ({ patientId, appointmentId }) => {
     try {
       await axios.post(`/api/treatment-optimization/${recommendation.id}/validate`);
       alert('Treatment plan validated and implemented successfully.');
-      fetchRecommendations(); // Refresh data
+      fetchRecommendations();
     } catch (err) {
       console.error('Error validating recommendation:', err);
       alert('Failed to validate treatment plan.');
@@ -81,12 +98,12 @@ const TreatmentOptimization = ({ patientId, appointmentId }) => {
   const handleReject = async () => {
     if (!recommendation) return;
     if (!confirm('Are you sure you want to reject this treatment plan?')) return;
-    
+
     setActionLoading(true);
     try {
       await axios.post(`/api/treatment-optimization/${recommendation.id}/reject`);
       alert('Treatment plan rejected.');
-      fetchRecommendations(); // Refresh data
+      fetchRecommendations();
     } catch (err) {
       console.error('Error rejecting recommendation:', err);
       alert('Failed to reject treatment plan.');
@@ -102,7 +119,7 @@ const TreatmentOptimization = ({ patientId, appointmentId }) => {
       </div>
       <div>
         <p className="text-sm text-gray-400">{title}</p>
-        <p className="text-xl font-bold text-white">{(score * 100).toFixed(0)}%</p>
+        <p className="text-xl font-bold text-white">{((Number(score) || 0) * 100).toFixed(0)}%</p>
       </div>
     </div>
   );
@@ -118,12 +135,48 @@ const TreatmentOptimization = ({ patientId, appointmentId }) => {
 
   if (error) {
     return (
-      <div className="p-6 bg-red-900/20 border border-red-500/50 rounded-2xl flex items-center space-x-4 text-red-400">
-        <AlertTriangle className="w-8 h-8" />
-        <p>{error}</p>
+      <div className="p-6 bg-red-900/20 border border-red-500/50 rounded-2xl flex items-center justify-between gap-4 text-red-400">
+        <div className="flex items-center space-x-4">
+          <AlertTriangle className="w-8 h-8 flex-shrink-0" />
+          <p>{error}</p>
+        </div>
+        {patientId && appointmentId && (
+          <button
+            onClick={handleReanalyze}
+            className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg transition-colors text-sm font-medium flex-shrink-0"
+          >
+            Try Again
+          </button>
+        )}
       </div>
     );
   }
+
+  if (!recommendation) {
+    return (
+      <div className="flex flex-col items-center justify-center p-12 space-y-4 bg-slate-900 rounded-2xl border border-slate-800 text-center">
+        <Activity className="w-10 h-10 text-blue-400" />
+        <h3 className="text-lg font-semibold text-white">No treatment optimization generated yet</h3>
+        <p className="text-slate-400 text-sm max-w-md">
+          Generate recommendations using this patient&apos;s recorded diagnoses and demographics.
+        </p>
+        <button
+          onClick={handleReanalyze}
+          disabled={loading}
+          className="px-5 py-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-lg transition-colors text-sm font-medium disabled:opacity-50"
+        >
+          Generate Recommendations
+        </button>
+      </div>
+    );
+  }
+
+  const medications = Array.isArray(recommendation.recommended_medications)
+    ? recommendation.recommended_medications
+    : [];
+  const outcomePredictions = recommendation.outcome_predictions || {};
+  const riskAssessment = recommendation.risk_assessment || {};
+  const riskFactors = Array.isArray(riskAssessment.factors) ? riskAssessment.factors : [];
 
   return (
     <div className="bg-slate-900 rounded-2xl border border-slate-800 overflow-hidden shadow-2xl">
@@ -137,14 +190,14 @@ const TreatmentOptimization = ({ patientId, appointmentId }) => {
           <p className="text-slate-400 text-sm mt-1">Personalized recommendations based on clinical history and predictive models.</p>
         </div>
         <div className="flex space-x-2">
-          <button 
+          <button
             onClick={fetchRecommendations}
             className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-lg transition-colors text-sm font-medium flex items-center"
           >
             <RefreshCw className={`w-4 h-4 mr-2 ${loading ? 'animate-spin' : ''}`} />
             Refresh
           </button>
-          <button 
+          <button
             onClick={handleReanalyze}
             disabled={loading}
             className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg transition-colors text-sm font-medium disabled:opacity-50"
@@ -171,7 +224,7 @@ const TreatmentOptimization = ({ patientId, appointmentId }) => {
               Recommended Medications
             </h3>
             <div className="space-y-3">
-              {recommendation.recommended_medications.map((med, idx) => (
+              {medications.map((med, idx) => (
                 <div key={idx} className="p-4 bg-slate-800/50 border border-slate-700 rounded-xl hover:border-blue-500/50 transition-all group">
                   <div className="flex justify-between items-start">
                     <div>
@@ -203,14 +256,16 @@ const TreatmentOptimization = ({ patientId, appointmentId }) => {
               <div className="grid grid-cols-2 gap-4">
                 <div className="p-3 bg-slate-900 rounded-lg border border-slate-700">
                   <p className="text-xs text-slate-400">Success Rate</p>
-                  <p className="text-lg font-bold text-green-400">{recommendation.outcome_predictions.success_rate}</p>
+                  <p className="text-lg font-bold text-green-400">{outcomePredictions.success_rate ?? 'N/A'}</p>
                 </div>
                 <div className="p-3 bg-slate-900 rounded-lg border border-slate-700">
                   <p className="text-xs text-slate-400">Time to Effect</p>
-                  <p className="text-lg font-bold text-blue-400">{recommendation.outcome_predictions.time_to_effect}</p>
+                  <p className="text-lg font-bold text-blue-400">{outcomePredictions.time_to_effect ?? 'N/A'}</p>
                 </div>
               </div>
-              <p className="text-sm text-slate-300 italic">"{recommendation.outcome_predictions.primary_benefit}"</p>
+              {outcomePredictions.primary_benefit && (
+                <p className="text-sm text-slate-300 italic">&quot;{outcomePredictions.primary_benefit}&quot;</p>
+              )}
             </div>
 
             {/* Risk Assessment */}
@@ -221,28 +276,30 @@ const TreatmentOptimization = ({ patientId, appointmentId }) => {
                   Risk Assessment
                 </h3>
                 <span className="px-2 py-1 bg-green-500/20 text-green-400 text-xs font-bold rounded uppercase tracking-wider">
-                  {recommendation.risk_assessment.level} Risk
+                  {riskAssessment.level ?? 'Unknown'} Risk
                 </span>
               </div>
               <ul className="space-y-2">
-                {recommendation.risk_assessment.factors.map((factor, idx) => (
+                {riskFactors.map((factor, idx) => (
                   <li key={idx} className="text-sm text-slate-300 flex items-start">
                     <span className="w-1.5 h-1.5 rounded-full bg-orange-400 mt-1.5 mr-2 flex-shrink-0"></span>
                     {factor}
                   </li>
                 ))}
               </ul>
-              <div className="mt-4 p-3 bg-slate-900/50 rounded-lg border border-slate-700">
-                <p className="text-xs text-slate-400 uppercase font-bold tracking-widest mb-1">Mitigation Strategy</p>
-                <p className="text-sm text-slate-300">{recommendation.risk_assessment.mitigation}</p>
-              </div>
+              {riskAssessment.mitigation && (
+                <div className="mt-4 p-3 bg-slate-900/50 rounded-lg border border-slate-700">
+                  <p className="text-xs text-slate-400 uppercase font-bold tracking-widest mb-1">Mitigation Strategy</p>
+                  <p className="text-sm text-slate-300">{riskAssessment.mitigation}</p>
+                </div>
+              )}
             </div>
           </div>
         </div>
 
         {/* Action Bar */}
         <div className="pt-6 border-t border-slate-800 flex justify-end space-x-4">
-          <button 
+          <button
             onClick={handleReject}
             disabled={actionLoading || !recommendation}
             className="px-6 py-3 bg-slate-800 hover:bg-red-900/30 text-slate-300 hover:text-red-400 rounded-xl transition-all font-bold flex items-center disabled:opacity-50"
@@ -250,7 +307,7 @@ const TreatmentOptimization = ({ patientId, appointmentId }) => {
             <XCircle className="mr-2 w-5 h-5" />
             {actionLoading ? 'Processing...' : 'Reject All'}
           </button>
-          <button 
+          <button
             onClick={handleValidate}
             disabled={actionLoading || !recommendation}
             className="px-8 py-3 bg-blue-600 hover:bg-blue-500 text-white rounded-xl transition-all font-bold shadow-lg shadow-blue-600/20 flex items-center disabled:opacity-50"

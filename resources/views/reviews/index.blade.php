@@ -33,7 +33,7 @@
                                 <div class="card-body">
                                     <!-- Doctor Info -->
                                     <div class="d-flex align-items-center mb-3">
-                                        <img src="{{ $review->doctor->user->profile_photo_url ?? asset('images/default-doctor.png') }}"
+                                        <img src="{{ $review->doctor->user->profile_photo_url ?? asset('demos/medical/images/appointment/doctor1.png') }}"
                                              alt="Dr. {{ $review->doctor->user->name }}"
                                              class="rounded-circle me-3"
                                              style="width: 50px; height: 50px; object-fit: cover;">

@@ -96,16 +96,6 @@ class HighRiskClaimAlert extends Notification implements ShouldQueue, ShouldBroa
         ];
     }
 
-    /**
-     * Get the channels the notification should broadcast on.
-     *
-     * @return array
-     */
-    public function broadcastOn(): array
-    {
-        $notifiableId = $this->notifiable?->id ?? $this->claimData['user_id'] ?? 'default';
-        return [new PrivateChannel('App.User.' . $notifiableId)];
-    }
 
     /**
      * Get the broadcast event name.

@@ -20,11 +20,9 @@ use App\Http\Controllers\UserSettingsController;
 |
 */
 
-Route::middleware('auth')->get('/user', function (Request $request) {
-    return $request->user();
-});
+Route::middleware('auth:sanctum')->get('/user', [UserSettingsController::class, 'currentUser']);
 
-Route::middleware('auth')->post('/predictions', [App\Http\Controllers\Api\PredictionController::class, 'store']);
+Route::middleware('auth:sanctum')->post('/predictions', [App\Http\Controllers\Api\PredictionController::class, 'store']);
 
 /*
 |--------------------------------------------------------------------------
@@ -32,34 +30,36 @@ Route::middleware('auth')->post('/predictions', [App\Http\Controllers\Api\Predic
 |--------------------------------------------------------------------------
 */
 
-Route::middleware(['auth:web'])->group(function () {
+Route::middleware(['auth:sanctum'])->group(function () {
     // User settings
     Route::get('/user/settings', [UserSettingsController::class, 'getSettings']);
 
     // Get notifications
-    Route::get('/notifications', [NotificationController::class, 'index']);
-    Route::get('/notifications/unread', [NotificationController::class, 'unread']);
-    Route::get('/notifications/unread-count', [NotificationController::class, 'unreadCount']);
+    Route::get('/notifications', [NotificationController::class, 'index'])->name('api.notifications.index');
+    Route::get('/notifications/unread', [NotificationController::class, 'unread'])->name('api.notifications.unread');
+    Route::get('/notifications/unread-count', [NotificationController::class, 'unreadCount'])->name('api.notifications.unread-count');
 
     // Mark as read
-    Route::post('/notifications/{id}/read', [NotificationController::class, 'markAsRead']);
-    Route::post('/notifications/mark-all-read', [NotificationController::class, 'markAllAsRead']);
+    Route::post('/notifications/{id}/read', [NotificationController::class, 'markAsRead'])->name('api.notifications.read');
+    Route::post('/notifications/mark-all-read', [NotificationController::class, 'markAllAsRead'])->name('api.notifications.mark-all-read');
 
     // Delete notifications
-    Route::delete('/notifications/{id}', [NotificationController::class, 'destroy']);
+    Route::delete('/notifications/{id}', [NotificationController::class, 'destroy'])->name('api.notifications.destroy');
 
-    // Notification testing and diagnosis routes
-    Route::post('/test-notification', [NotificationTestController::class, 'sendTestNotification']);
-    Route::post('/test-appointment-notification', [NotificationTestController::class, 'sendTestAppointmentNotification']);
-    Route::post('/test/notification', [NotificationTestController::class, 'sendEnhancedTestNotification']);
-    Route::get('/notification-preferences', [NotificationTestController::class, 'getNotificationPreferences']);
-    Route::get('/queue-status', [NotificationTestController::class, 'getQueueStatus']);
-    Route::get('/pusher-config', [NotificationTestController::class, 'testPusherConfig']);
+    // Notification testing and diagnosis routes (local only)
+    if (app()->environment('local')) {
+        Route::post('/test-notification', [NotificationTestController::class, 'sendTestNotification']);
+        Route::post('/test-appointment-notification', [NotificationTestController::class, 'sendTestAppointmentNotification']);
+        Route::post('/test/notification', [NotificationTestController::class, 'sendEnhancedTestNotification']);
+        Route::get('/notification-preferences', [NotificationTestController::class, 'getNotificationPreferences']);
+        Route::get('/queue-status', [NotificationTestController::class, 'getQueueStatus']);
+        Route::get('/pusher-config', [NotificationTestController::class, 'testPusherConfig']);
 
-    // Direct notification testing (bypasses queue) - import controller
-    Route::post('/test/direct-notification', [\App\Http\Controllers\Api\DirectNotificationTestController::class, 'sendDirectTest']);
-    Route::post('/test/pusher-connection', [\App\Http\Controllers\Api\DirectNotificationTestController::class, 'testPusherConnection']);
-    Route::get('/test/system-status', [\App\Http\Controllers\Api\DirectNotificationTestController::class, 'getSystemStatus']);
+        // Direct notification testing (bypasses queue)
+        Route::post('/test/direct-notification', [\App\Http\Controllers\Api\DirectNotificationTestController::class, 'sendDirectTest']);
+        Route::post('/test/pusher-connection', [\App\Http\Controllers\Api\DirectNotificationTestController::class, 'testPusherConnection']);
+        Route::get('/test/system-status', [\App\Http\Controllers\Api\DirectNotificationTestController::class, 'getSystemStatus']);
+    }
 
     // Billing API
     Route::middleware('billing.rate:suggestions')->post('/billing/suggest_codes', [BillingController::class, 'suggestCodes']);
@@ -71,7 +71,7 @@ Route::middleware(['auth:web'])->group(function () {
     Route::middleware('billing.rate:prediction')->post('/ai/denial-prediction', [BillingController::class, 'getDenialPrediction']);
 
     // Payer rules checking
-    Route::post('/hospital-admin/claims/check-rules', [App\Http\Controllers\HospitalAdmin\ClaimController::class, 'checkRules']);
+    Route::middleware('role:admin,hospital_admin')->post('/hospital-admin/claims/check-rules', [App\Http\Controllers\HospitalAdmin\ClaimController::class, 'checkRules']);
 
     // Eligibility verification API routes
     Route::middleware(['eligibility.access:eligibility.check', 'eligibility.rate:check'])->post('/eligibility/check', [EligibilityController::class, 'check']);
@@ -87,9 +87,11 @@ Route::middleware(['auth:web'])->group(function () {
     Route::middleware('eligibility.access:eligibility.manage')->delete('/patient-insurance/{insurance}', [App\Http\Controllers\Api\PatientInsuranceController::class, 'destroy']);
 
     // Patient cases and visit history API routes
-    Route::get('/doctor/patient-management/patient-visits/{patientKey}', [\App\Http\Controllers\OpenAIController::class, 'getPatientVisits']);
-    Route::get('/doctor/patient-management/visit-history/{id}', [\App\Http\Controllers\OpenAIController::class, 'getVisitDetails']);
-    Route::get('/doctor/patient-management/patient-diagnoses/{patientId}', [\App\Http\Controllers\OpenAIController::class, 'getPatientDiagnoses']);
+    Route::middleware('role:doctor')->group(function () {
+        Route::get('/doctor/patient-management/patient-visits/{patientKey}', [\App\Http\Controllers\OpenAIController::class, 'getPatientVisits']);
+        Route::get('/doctor/patient-management/visit-history/{id}', [\App\Http\Controllers\OpenAIController::class, 'getVisitDetails']);
+        Route::get('/doctor/patient-management/patient-diagnoses/{patientId}', [\App\Http\Controllers\OpenAIController::class, 'getPatientDiagnoses']);
+    });
 
     /*
     |--------------------------------------------------------------------------
@@ -113,22 +115,9 @@ Route::middleware(['auth:web'])->group(function () {
         Route::post('/kiosks/{kiosk}/software/status', [\App\Http\Controllers\Api\KioskController::class, 'reportUpdateStatus']);
     });
 
-    // Kiosk session routes (accessible by kiosks)
-    Route::post('/kiosk-sessions/start/{kiosk}', [\App\Http\Controllers\Api\KioskController::class, 'startSession']);
-    Route::post('/kiosk-sessions/{session}/end', [\App\Http\Controllers\Api\KioskController::class, 'endSession']);
-
-    // Check-in routes (accessible by kiosks)
-    Route::get('/appointments/search', [\App\Http\Controllers\Api\KioskCheckinController::class, 'searchAppointments']);
-    Route::get('/appointments/{appointment}/details', [\App\Http\Controllers\Api\KioskCheckinController::class, 'getAppointment']);
-    Route::post('/appointments/{appointment}/checkin', [\App\Http\Controllers\Api\KioskCheckinController::class, 'checkin']);
-    Route::get('/kiosk-sessions/{session}/checkins', [\App\Http\Controllers\Api\KioskCheckinController::class, 'getSessionCheckins']);
-
-    // Payment routes (accessible by kiosks)
-    Route::post('/appointments/{appointment}/payments/create-intent', [\App\Http\Controllers\Api\KioskPaymentController::class, 'createPaymentIntent']);
-    Route::post('/payments/{payment}/confirm', [\App\Http\Controllers\Api\KioskPaymentController::class, 'confirmPayment']);
-    Route::get('/payments/{payment}/status', [\App\Http\Controllers\Api\KioskPaymentController::class, 'getPaymentStatus']);
-    Route::post('/payments/{payment}/refund', [\App\Http\Controllers\Api\KioskPaymentController::class, 'refundPayment']);
-    Route::get('/kiosk-sessions/{session}/payments', [\App\Http\Controllers\Api\KioskPaymentController::class, 'getSessionPayments']);
+    // Kiosk refund route (admin/hospital_admin only)
+    Route::middleware('role:admin,hospital_admin')
+        ->post('/payments/{payment}/refund', [\App\Http\Controllers\Api\KioskPaymentController::class, 'refundPayment']);
     /*
     |--------------------------------------------------------------------------
     | HEP (Home Exercise Program) API Routes
@@ -283,20 +272,23 @@ Route::middleware(['auth:web'])->group(function () {
         |--------------------------------------------------------------------------
         */
 
-        // Compliance audit trail and export
-        Route::post('/compliance/export-audit-trail', [App\Http\Controllers\Api\ComplianceIntegrationController::class, 'exportAuditTrail']);
-        Route::post('/compliance/audit-report', [App\Http\Controllers\Api\ComplianceIntegrationController::class, 'generateAuditReport']);
-        Route::get('/compliance/analytics', [App\Http\Controllers\Api\ComplianceIntegrationController::class, 'getComplianceAnalytics']);
+        // Compliance audit trail, SOAP & webhook management (admin / hospital_admin only)
+        Route::middleware('role:admin,hospital_admin')->group(function () {
+            // Compliance audit trail and export
+            Route::post('/compliance/export-audit-trail', [App\Http\Controllers\Api\ComplianceIntegrationController::class, 'exportAuditTrail']);
+            Route::post('/compliance/audit-report', [App\Http\Controllers\Api\ComplianceIntegrationController::class, 'generateAuditReport']);
+            Route::get('/compliance/analytics', [App\Http\Controllers\Api\ComplianceIntegrationController::class, 'getComplianceAnalytics']);
 
-        // SOAP integration
-        Route::post('/compliance/soap/send', [App\Http\Controllers\Api\ComplianceIntegrationController::class, 'sendSOAPData']);
-        Route::post('/compliance/soap/register-client', [App\Http\Controllers\Api\ComplianceIntegrationController::class, 'registerSOAPClient']);
-        Route::get('/compliance/soap/clients', [App\Http\Controllers\Api\ComplianceIntegrationController::class, 'getSOAPClients']);
+            // SOAP integration
+            Route::post('/compliance/soap/send', [App\Http\Controllers\Api\ComplianceIntegrationController::class, 'sendSOAPData']);
+            Route::post('/compliance/soap/register-client', [App\Http\Controllers\Api\ComplianceIntegrationController::class, 'registerSOAPClient']);
+            Route::get('/compliance/soap/clients', [App\Http\Controllers\Api\ComplianceIntegrationController::class, 'getSOAPClients']);
 
-        // Webhook management
-        Route::post('/compliance/webhooks/register', [App\Http\Controllers\Api\ComplianceIntegrationController::class, 'registerWebhook']);
-        Route::post('/compliance/webhooks/test', [App\Http\Controllers\Api\ComplianceIntegrationController::class, 'testWebhook']);
-        Route::get('/compliance/webhooks', [App\Http\Controllers\Api\ComplianceIntegrationController::class, 'getWebhooks']);
+            // Webhook management
+            Route::post('/compliance/webhooks/register', [App\Http\Controllers\Api\ComplianceIntegrationController::class, 'registerWebhook']);
+            Route::post('/compliance/webhooks/test', [App\Http\Controllers\Api\ComplianceIntegrationController::class, 'testWebhook']);
+            Route::get('/compliance/webhooks', [App\Http\Controllers\Api\ComplianceIntegrationController::class, 'getWebhooks']);
+        });
         });
 
     // FHIR R4 minimal facade (read-only interoperability)
@@ -358,6 +350,25 @@ Route::middleware(['auth:web'])->group(function () {
         Route::put('/hospital/{hospital}/sms-settings', [SmsSettingsController::class, 'updateHospitalSettings']);
     });
 
+});
+
+// Kiosk device-token or clinical-user authenticated API routes
+Route::middleware(['kiosk.auth'])->group(function () {
+    // Kiosk session routes
+    Route::post('/kiosk-sessions/start/{kiosk}', [\App\Http\Controllers\Api\KioskController::class, 'startSession']);
+    Route::post('/kiosk-sessions/{session}/end', [\App\Http\Controllers\Api\KioskController::class, 'endSession']);
+
+    // Check-in routes
+    Route::get('/appointments/search', [\App\Http\Controllers\Api\KioskCheckinController::class, 'searchAppointments']);
+    Route::get('/appointments/{appointment}/details', [\App\Http\Controllers\Api\KioskCheckinController::class, 'getAppointment']);
+    Route::post('/appointments/{appointment}/checkin', [\App\Http\Controllers\Api\KioskCheckinController::class, 'checkin']);
+    Route::get('/kiosk-sessions/{session}/checkins', [\App\Http\Controllers\Api\KioskCheckinController::class, 'getSessionCheckins']);
+
+    // Payment routes (refund remains admin/hospital_admin only under auth:sanctum)
+    Route::post('/appointments/{appointment}/payments/create-intent', [\App\Http\Controllers\Api\KioskPaymentController::class, 'createPaymentIntent']);
+    Route::post('/payments/{payment}/confirm', [\App\Http\Controllers\Api\KioskPaymentController::class, 'confirmPayment']);
+    Route::get('/payments/{payment}/status', [\App\Http\Controllers\Api\KioskPaymentController::class, 'getPaymentStatus']);
+    Route::get('/kiosk-sessions/{session}/payments', [\App\Http\Controllers\Api\KioskPaymentController::class, 'getSessionPayments']);
 });
 
 // Public routes (for guest access with token verification)

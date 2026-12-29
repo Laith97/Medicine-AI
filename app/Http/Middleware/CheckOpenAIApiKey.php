@@ -16,7 +16,7 @@ class CheckOpenAIApiKey
      */
     public function handle(Request $request, Closure $next): Response
     {
-        $apiKey = env('OPENAI_API_KEY');
+        $apiKey = config('services.openai.key') ?? config('openai.api_key');
         
         // If no API key is set, redirect with error
         if (empty($apiKey)) {

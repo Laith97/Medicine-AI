@@ -11,8 +11,8 @@ class PatientStatusDisplay {
             appointmentId: options.appointmentId,
             userId: options.userId,
             userRole: options.userRole || 'patient',
-            pusherKey: options.pusherKey || window.PUSHER_KEY,
-            cluster: options.cluster || window.PUSHER_CLUSTER,
+            pusherKey: options.pusherKey || window.PUSHER_KEY || document.querySelector('meta[name="pusher-key"]')?.getAttribute('content'),
+            cluster: options.cluster || window.PUSHER_CLUSTER || document.querySelector('meta[name="pusher-cluster"]')?.getAttribute('content') || 'mt1',
             debugMode: options.debugMode || false,
             ...options
         };

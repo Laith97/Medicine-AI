@@ -31,9 +31,9 @@ class AIDocumentationController extends Controller
 
         try {
             $transcription = VoiceTranscription::findOrFail($request->transcription_id);
-            
-            // Authorization: Ensure the transcription belongs to the authenticated doctor
-            if ($transcription->doctor_id !== \Auth::id()) {
+
+            // Authorization: voice_transcriptions.doctor_id references users.id
+            if ((int) $transcription->doctor_id !== (int) $this->effectiveDoctorUserId()) {
                 return response()->json([
                     'success' => false,
                     'message' => 'Unauthorized: This transcription does not belong to you'
@@ -43,9 +43,10 @@ class AIDocumentationController extends Controller
             $appointment = null;
             if ($request->appointment_id) {
                 $appointment = Appointment::findOrFail($request->appointment_id);
-                
-                // Authorization: Ensure the appointment belongs to the authenticated doctor
-                if ($appointment->doctor_id !== \Auth::id()) {
+
+                // Authorization: appointments.doctor_id references doctors.id
+                $effectiveDoctorId = $this->effectiveDoctorId();
+                if (!$effectiveDoctorId || (int) $appointment->doctor_id !== (int) $effectiveDoctorId) {
                     return response()->json([
                         'success' => false,
                         'message' => 'Unauthorized: This appointment does not belong to you'
@@ -54,7 +55,7 @@ class AIDocumentationController extends Controller
             }
 
             $documentation = $this->aiDocService->generateClinicalDocumentation(
-                $transcription, 
+                $transcription,
                 $appointment
             );
 
@@ -68,7 +69,6 @@ class AIDocumentationController extends Controller
             \Illuminate\Support\Facades\Log::error('AIDocumentationController Error: ' . $e->getMessage());
             return response()->json([
                 'success' => false,
-                'error' => $e->getMessage(),
                 'message' => 'Failed to generate clinical documentation'
             ], 500);
         }
@@ -80,9 +80,10 @@ class AIDocumentationController extends Controller
     public function getDocumentation(int $appointmentId): JsonResponse
     {
         $appointment = Appointment::findOrFail($appointmentId);
-        
-        // Authorization: Ensure the appointment belongs to the authenticated doctor
-        if ($appointment->doctor_id !== \Auth::id()) {
+
+        // Authorization: appointments.doctor_id references doctors.id
+        $effectiveDoctorId = $this->effectiveDoctorId();
+        if (!$effectiveDoctorId || (int) $appointment->doctor_id !== (int) $effectiveDoctorId) {
             return response()->json([
                 'success' => false,
                 'message' => 'Unauthorized access to this appointment documentation'
@@ -119,10 +120,9 @@ class AIDocumentationController extends Controller
 
         try {
             $documentation = ClinicalDocumentationIntelligence::findOrFail($docId);
-            
-            // Authorization: Ensure the documentation belongs to the authenticated doctor
-            $transcription = VoiceTranscription::find($documentation->generated_from_transcription_id);
-            if ($transcription && $transcription->doctor_id !== \Auth::id()) {
+
+            // Fail-closed authorization
+            if (!$this->canAccessDocumentation($documentation)) {
                 return response()->json([
                     'success' => false,
                     'message' => 'Unauthorized: You cannot validate this documentation'
@@ -132,18 +132,17 @@ class AIDocumentationController extends Controller
             // Apply modifications if any
             if ($request->has('modifications')) {
                 foreach ($request->modifications as $section => $content) {
-                    // Check if the section is one of the documentation fields
                     $allowedFields = [
-                        'chief_complaint', 
-                        'history_of_present_illness', 
-                        'review_of_systems', 
-                        'physical_exam_findings', 
-                        'assessment', 
-                        'plan', 
+                        'chief_complaint',
+                        'history_of_present_illness',
+                        'review_of_systems',
+                        'physical_exam_findings',
+                        'assessment',
+                        'plan',
                         'medications_review'
                     ];
-                    
-                    if (in_array($section, $allowedFields)) {
+
+                    if (in_array($section, $allowedFields, true)) {
                         $documentation->$section = $content;
                     }
                 }
@@ -162,7 +161,6 @@ class AIDocumentationController extends Controller
         } catch (\Exception $e) {
             return response()->json([
                 'success' => false,
-                'error' => $e->getMessage(),
                 'message' => 'Failed to validate documentation'
             ], 500);
         }
@@ -180,10 +178,9 @@ class AIDocumentationController extends Controller
         try {
             $code = \App\Models\SuggestedCode::findOrFail($codeId);
             $documentation = $code->clinicalDocumentation;
-            
-            // Authorization
-            $transcription = VoiceTranscription::find($documentation->generated_from_transcription_id);
-            if ($transcription && $transcription->doctor_id !== \Auth::id()) {
+
+            // Fail-closed authorization
+            if (!$documentation || !$this->canAccessDocumentation($documentation)) {
                 return response()->json([
                     'success' => false,
                     'message' => 'Unauthorized'
@@ -213,10 +210,12 @@ class AIDocumentationController extends Controller
      */
     public function getPendingValidation(): JsonResponse
     {
-        // Only show pending docs for the authenticated doctor
+        $effectiveDoctorUserId = $this->effectiveDoctorUserId();
+
+        // Only show pending docs for the authenticated effective doctor
         $pendingDocs = ClinicalDocumentationIntelligence::where('validated_by_doctor', false)
-            ->whereHas('transcription', function($query) {
-                $query->where('doctor_id', \Auth::id());
+            ->whereHas('transcription', function($query) use ($effectiveDoctorUserId) {
+                $query->where('doctor_id', $effectiveDoctorUserId);
             })
             ->with(['patient', 'appointment'])
             ->orderBy('created_at', 'desc')
@@ -233,25 +232,56 @@ class AIDocumentationController extends Controller
      */
     public function export(int $docId)
     {
+        $documentation = ClinicalDocumentationIntelligence::with(['patient', 'appointment', 'suggestedCodes'])
+            ->findOrFail($docId);
+
+        // Fail-closed authorization OUTSIDE try/catch so 403 is never swallowed
+        if (!$this->canAccessDocumentation($documentation)) {
+            abort(403, 'Unauthorized access to this documentation');
+        }
+
         try {
-            $documentation = ClinicalDocumentationIntelligence::with(['patient', 'appointment', 'suggestedCodes'])
-                ->findOrFail($docId);
-
-            // Authorization
-            $transcription = VoiceTranscription::find($documentation->generated_from_transcription_id);
-            if ($transcription && $transcription->doctor_id !== \Auth::id()) {
-                abort(403, 'Unauthorized access to this documentation');
-            }
-
             $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('ai.documentation-pdf', compact('documentation'));
-            
+
             $filename = 'Clinical_Documentation_' . $documentation->patient->name . '_' . now()->format('YmdHis') . '.pdf';
-            
+
             return $pdf->download($filename);
 
         } catch (\Exception $e) {
             \Illuminate\Support\Facades\Log::error('AIDocumentationController Export Error: ' . $e->getMessage());
-            return back()->with('error', 'Failed to export documentation: ' . $e->getMessage());
+            return back()->with('error', 'Failed to export documentation.');
         }
+    }
+
+    private function effectiveDoctorId(): ?int
+    {
+        return \Auth::user()?->getEffectiveDoctor()?->id;
+    }
+
+    private function effectiveDoctorUserId(): ?int
+    {
+        return \Auth::user()?->getEffectiveDoctorUser()?->id ?? \Auth::id();
+    }
+
+    private function canAccessDocumentation(ClinicalDocumentationIntelligence $documentation): bool
+    {
+        $effectiveDoctorUserId = $this->effectiveDoctorUserId();
+        $effectiveDoctorId = $this->effectiveDoctorId();
+
+        $transcription = $documentation->generated_from_transcription_id
+            ? VoiceTranscription::find($documentation->generated_from_transcription_id)
+            : null;
+        if ($transcription && $effectiveDoctorUserId !== null && (int) $transcription->doctor_id === (int) $effectiveDoctorUserId) {
+            return true;
+        }
+
+        $appointment = $documentation->appointment_id
+            ? Appointment::find($documentation->appointment_id)
+            : null;
+        if ($appointment && $effectiveDoctorId !== null && (int) $appointment->doctor_id === (int) $effectiveDoctorId) {
+            return true;
+        }
+
+        return false;
     }
 }

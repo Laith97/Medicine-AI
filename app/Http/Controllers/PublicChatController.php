@@ -31,6 +31,7 @@ class PublicChatController extends Controller
         $session = ChatSession::findOrCreateForVisitor($doctor->id, $visitorData);
 
         // Create welcome message if this is a new session
+        $welcomeMessage = null;
         if ($session->messages()->count() === 0) {
             $welcomeMessage = $this->chatService->generateWelcomeMessage($doctor);
             ChatMessage::createBotMessage($session->id, $welcomeMessage);
@@ -39,7 +40,7 @@ class PublicChatController extends Controller
         return response()->json([
             'success' => true,
             'session_id' => $session->session_id,
-            'welcome_message' => $this->chatService->generateWelcomeMessage($doctor)
+            'welcome_message' => $welcomeMessage ?? $this->chatService->generateWelcomeMessage($doctor)
         ]);
     }
 
@@ -79,18 +80,17 @@ class PublicChatController extends Controller
         // Update session activity
         $session->updateActivity();
 
-        // Detect language and generate bot response
-        $language = $this->chatService->detectLanguage($request->message);
-        $botResponse = $this->chatService->generateBotResponse($request->message, $doctor, $language);
-
-        // Only create bot response if AI is enabled
+        // Only call AI chat service when AI chat is explicitly enabled for this doctor
+        $botResponse = null;
         if ($doctor->ai_chat_enabled) {
+            $language = $this->chatService->detectLanguage($request->message);
+            $botResponse = $this->chatService->generateBotResponse($request->message, $doctor, $language);
             ChatMessage::createBotMessage($session->id, $botResponse);
         }
 
         return response()->json([
             'success' => true,
-            'bot_response' => $doctor->ai_chat_enabled ? $botResponse : null,
+            'bot_response' => $botResponse,
             'formatted_time' => now()->format('g:i A')
         ]);
     }
@@ -110,8 +110,10 @@ class PublicChatController extends Controller
                              ->firstOrFail();
 
         $messages = $session->messages()
-                           ->orderBy('created_at')
+                           ->orderBy('created_at', 'desc')
+                           ->limit(500)
                            ->get()
+                           ->reverse()
                            ->map(function ($message) {
                                return [
                                    'message' => $message->message,
@@ -149,7 +151,7 @@ class PublicChatController extends Controller
             $query->where('id', '>', $request->last_message_id);
         }
 
-        $newMessages = $query->get()->map(function ($message) {
+        $newMessages = $query->limit(100)->get()->map(function ($message) {
             return [
                 'id' => $message->id,
                 'message' => $message->message,

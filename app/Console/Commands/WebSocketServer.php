@@ -15,6 +15,15 @@ class WebSocketServer extends Command
 
     public function handle()
     {
+        if (
+            !class_exists(\Ratchet\Server\IoServer::class) ||
+            !class_exists(\Ratchet\Http\HttpServer::class) ||
+            !class_exists(\Ratchet\WebSocket\WsServer::class)
+        ) {
+            $this->error('cboden/ratchet is not installed. Please install it or use Laravel Reverb (php artisan reverb:start) instead.');
+            return self::FAILURE;
+        }
+
         $port = $this->option('port');
         
         $this->info("Starting Medical Audio WebSocket server on port {$port}...");

@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\User;
 use App\Models\StripeInvoice;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 class ExcessCostBillingService
@@ -36,24 +37,25 @@ class ExcessCostBillingService
             return; // No excess cost
         }
 
-        // Check if we already billed for this month
-        $currentMonth = now()->format('Y-m');
-        $existingInvoice = StripeInvoice::where('user_id', $user->id)
-            ->where('description', 'LIKE', "%Excess AI Usage Cost - {$currentMonth}%")
-            ->first();
+        // Deduplicate deterministically by stripe_invoice_id under a row lock
+        $invoiceKey = 'excess_' . $user->id . '_' . now()->format('Ym');
+        DB::transaction(function () use ($user, $excessCost, $invoiceKey) {
+            $exists = StripeInvoice::where('stripe_invoice_id', $invoiceKey)
+                ->lockForUpdate()
+                ->exists();
 
-        if ($existingInvoice) {
-            return; // Already billed for this month
-        }
+            if ($exists) {
+                return; // Already billed for this month
+            }
 
-        // Create invoice for excess cost
-        $this->createExcessCostInvoice($user, $excessCost);
+            $this->createExcessCostInvoice($user, $excessCost, $invoiceKey);
+        });
     }
 
     /**
      * Create an invoice for excess cost
      */
-    private function createExcessCostInvoice(User $user, float $excessCost): void
+    private function createExcessCostInvoice(User $user, float $excessCost, string $invoiceKey): void
     {
         try {
             $currentMonth = now()->format('F Y');
@@ -65,27 +67,31 @@ class ExcessCostBillingService
                       " | Limit: $" . number_format($costLimit, 2) . 
                       " | Excess: $" . number_format($excessCost, 2);
 
-            // Create invoice record
+            // Create invoice record (store dollars to match decimal:2 schema and MonthlyInvoiceService)
             StripeInvoice::create([
                 'user_id' => $user->id,
-                'stripe_invoice_id' => 'excess_' . $user->id . '_' . now()->format('Ym'),
-                'amount_due' => $excessCost * 100, // Convert to cents
+                'stripe_invoice_id' => $invoiceKey,
+                'invoice_type' => 'excess_cost',
+                'invoice_month' => now()->month,
+                'invoice_year' => now()->year,
+                'amount_due' => round($excessCost, 2),
                 'amount_paid' => 0,
                 'currency' => 'usd',
                 'status' => 'open',
                 'description' => $description,
                 'invoice_pdf' => null,
-                'hosted_invoice_url' => null,
+                'invoice_url' => null,
+                'auto_generated' => true,
                 'created_at' => now(),
                 'due_date' => now()->addDays(30),
-                'metadata' => json_encode([
+                'metadata' => [
                     'type' => 'excess_cost',
                     'month' => now()->format('Y-m'),
                     'monthly_usage' => $monthlyCost,
                     'cost_limit' => $costLimit,
-                    'excess_amount' => $excessCost,
-                    'details' => $details
-                ])
+                    'excess_amount' => round($excessCost, 2),
+                    'details' => $details,
+                ],
             ]);
 
             Log::info("Excess cost invoice created for user {$user->id}: $" . number_format($excessCost, 2));

@@ -62,8 +62,11 @@ class ContactController extends Controller
                 'submitted_at' => now(),
             ]);
 
-            // Send email to specified recipients using EmailService for better reliability
-            $recipients = ['malikqattom@gmail.com', 'laythfares99@gmail.com'];
+            // Send email to configured recipients only (never hardcode personal addresses)
+            $recipients = array_values(array_filter((array) config('mail.contact_recipients', [])));
+            if (empty($recipients)) {
+                $recipients = array_values(array_filter([config('mail.from.address')]));
+            }
             $emailService = new EmailService();
              
             foreach ($recipients as $recipient) {

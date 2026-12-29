@@ -71,30 +71,24 @@ class StripeInvoice extends Model
                 return isset($value[0]) && is_string($value[0]) ? $value[0] : null;
             }
             
-            // Handle serialized array case
-            if (is_string($value) && (strpos($value, 'a:') === 0 || strpos($value, '[') === 0)) {
-                try {
-                    $unserialized = unserialize($value);
-                    if (is_array($unserialized)) {
-                        return isset($unserialized[0]) && is_string($unserialized[0]) ? $unserialized[0] : null;
-                    }
-                } catch (Exception $e) {
-                    // If unserialize fails, try json_decode
-                    try {
-                        $decoded = json_decode($value, true);
-                        if (is_array($decoded)) {
-                            return isset($decoded[0]) && is_string($decoded[0]) ? $decoded[0] : null;
-                        }
-                    } catch (Exception $e) {
-                        // If both fail, return the original value if it's a string
-                        return is_string($value) ? $value : null;
-                    }
+            // Handle JSON or legacy PHP-serialized array safely (no object instantiation)
+            if (is_string($value) && str_starts_with($value, '[')) {
+                $decoded = json_decode($value, true);
+                if (is_array($decoded)) {
+                    return isset($decoded[0]) && is_string($decoded[0]) ? $decoded[0] : null;
+                }
+            }
+
+            if (is_string($value) && str_starts_with($value, 'a:')) {
+                $unserialized = @unserialize($value, ['allowed_classes' => false]);
+                if (is_array($unserialized)) {
+                    return isset($unserialized[0]) && is_string($unserialized[0]) ? $unserialized[0] : null;
                 }
             }
             
             // Return as string if it's already a string
             return is_string($value) ? $value : null;
-        } catch (Exception $e) {
+        } catch (\Throwable $e) {
             \Log::error('Error in getInvoiceUrlAttribute', [
                 'invoice_id' => $this->id,
                 'value_type' => gettype($value),
@@ -121,30 +115,24 @@ class StripeInvoice extends Model
                 return isset($value[0]) && is_string($value[0]) ? $value[0] : null;
             }
             
-            // Handle serialized array case
-            if (is_string($value) && (strpos($value, 'a:') === 0 || strpos($value, '[') === 0)) {
-                try {
-                    $unserialized = unserialize($value);
-                    if (is_array($unserialized)) {
-                        return isset($unserialized[0]) && is_string($unserialized[0]) ? $unserialized[0] : null;
-                    }
-                } catch (Exception $e) {
-                    // If unserialize fails, try json_decode
-                    try {
-                        $decoded = json_decode($value, true);
-                        if (is_array($decoded)) {
-                            return isset($decoded[0]) && is_string($decoded[0]) ? $decoded[0] : null;
-                        }
-                    } catch (Exception $e) {
-                        // If both fail, return the original value if it's a string
-                        return is_string($value) ? $value : null;
-                    }
+            // Handle JSON or legacy PHP-serialized array safely (no object instantiation)
+            if (is_string($value) && str_starts_with($value, '[')) {
+                $decoded = json_decode($value, true);
+                if (is_array($decoded)) {
+                    return isset($decoded[0]) && is_string($decoded[0]) ? $decoded[0] : null;
+                }
+            }
+
+            if (is_string($value) && str_starts_with($value, 'a:')) {
+                $unserialized = @unserialize($value, ['allowed_classes' => false]);
+                if (is_array($unserialized)) {
+                    return isset($unserialized[0]) && is_string($unserialized[0]) ? $unserialized[0] : null;
                 }
             }
             
             // Return as string if it's already a string
             return is_string($value) ? $value : null;
-        } catch (Exception $e) {
+        } catch (\Throwable $e) {
             \Log::error('Error in getInvoicePdfAttribute', [
                 'invoice_id' => $this->id,
                 'value_type' => gettype($value),

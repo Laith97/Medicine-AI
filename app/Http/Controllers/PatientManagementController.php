@@ -85,29 +85,32 @@ class PatientManagementController extends Controller
     public function show($id)
     {
         $patient = User::where('role', 'patient')->findOrFail($id);
-        $doctor = Auth::user()->doctor;
-        
-        // Get patient's history with this doctor - limit 50 for speed, View Full Details should be instant
-        $appointments = Appointment::where('patient_id', $patient->id)
-            ->where('doctor_id', $doctor->id)
-            ->latest()
-            ->limit(50)
-            ->get();
-        
+        $doctor = Auth::user()->getEffectiveDoctor();
+        $doctorUserId = Auth::user()->getEffectiveDoctorUser()?->id ?? Auth::id();
+
+        // Get patient's history with this doctor
+        $appointments = $doctor
+            ? Appointment::where('patient_id', $patient->id)
+                ->where('doctor_id', $doctor->id)
+                ->latest()
+                ->limit(50)
+                ->get()
+            : collect();
+
         $diagnoses = Diagnosis::where('patient_id', $patient->id)
-            ->where('doctor_id', Auth::id())
+            ->where('doctor_id', $doctorUserId)
             ->latest()
             ->limit(50)
             ->get();
-        
+
         // Check access
-        $hasAccess = $patient->primary_doctor_id == Auth::id() || $appointments->isNotEmpty();
+        $hasAccess = (int) $patient->primary_doctor_id === (int) $doctorUserId || $appointments->isNotEmpty();
         if (!$hasAccess) {
             abort(403, 'Unauthorized access to patient.');
         }
 
-        AuditLog::log('patient_chart_viewed', Auth::id(), $patient->id, Auth::id(), []);
-        
+        AuditLog::log('patient_chart_viewed', Auth::id(), $patient->id, $doctorUserId, []);
+
         return view('doctor.patients.show', compact('patient', 'appointments', 'diagnoses'));
     }
     
@@ -126,20 +129,33 @@ class PatientManagementController extends Controller
             'gender' => 'required|in:male,female,other',
         ]);
 
+        $doctorUserId = Auth::user()->getEffectiveDoctorUser()?->id ?? Auth::id();
+
         $patient = User::create([
             'name' => $validated['name'],
             'email' => $validated['email'],
             'phone' => $validated['phone'] ?? null,
-            'password' => Hash::make('patient123'),
+            'password' => Hash::make(\Illuminate\Support\Str::random(24)),
             'role' => 'patient',
             'gender' => $validated['gender'],
             'date_of_birth' => now()->subYears((int) $validated['age'])->toDateString(),
-            'primary_doctor_id' => Auth::id(),
-            'email_verified_at' => now(),
+            'primary_doctor_id' => $doctorUserId,
+            'requires_password_reset' => true,
         ]);
 
+        try {
+            \Illuminate\Support\Facades\Password::broker()->sendResetLink([
+                'email' => $patient->email,
+            ]);
+        } catch (\Exception $e) {
+            \Illuminate\Support\Facades\Log::warning('Failed to send patient password setup link', [
+                'patient_id' => $patient->id,
+                'error' => $e->getMessage(),
+            ]);
+        }
+
         return redirect()->route('doctor.patients.show', $patient->id)
-            ->with('success', 'Patient created successfully! Default password is "patient123".');
+            ->with('success', 'Patient created successfully! A password setup link has been sent to their email.');
     }
     
     public function edit($id)
@@ -184,9 +200,10 @@ class PatientManagementController extends Controller
 
     private function authorizePatientAccess(User $patient): void
     {
-        $doctorId = Auth::id();
-        $hasAccess = $patient->primary_doctor_id == $doctorId
-            || Appointment::where('patient_id', $patient->id)->where('doctor_id', Auth::user()->doctor->id ?? $doctorId)->exists();
+        $doctorUserId = Auth::user()->getEffectiveDoctorUser()?->id ?? Auth::id();
+        $doctor = Auth::user()->getEffectiveDoctor();
+        $hasAccess = (int) $patient->primary_doctor_id === (int) $doctorUserId
+            || ($doctor && Appointment::where('patient_id', $patient->id)->where('doctor_id', $doctor->id)->exists());
         if (!$hasAccess) {
             abort(403, 'Unauthorized access to patient.');
         }

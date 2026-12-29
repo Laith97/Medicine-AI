@@ -115,10 +115,15 @@ class KioskController extends Controller
                     'end_time' => now(),
                 ]);
 
+            $sessionData = is_array($request->session_data) ? $request->session_data : [];
+            if ($kioskDoctorId = $request->attributes->get('kiosk_doctor_id')) {
+                $sessionData['doctor_id'] = (int) $kioskDoctorId;
+            }
+
             $session = KioskSession::create([
                 'kiosk_id' => $kiosk->id,
                 'status' => 'active',
-                'session_data' => $request->session_data,
+                'session_data' => $sessionData,
             ]);
 
             // Log session start
@@ -162,6 +167,15 @@ class KioskController extends Controller
                 'message' => 'Validation failed',
                 'errors' => $validator->errors(),
             ], 422);
+        }
+
+        $kioskDoctorId = $request->attributes->get('kiosk_doctor_id');
+        $sessionDoctorId = $session->session_data['doctor_id'] ?? null;
+        if ($kioskDoctorId && $sessionDoctorId !== null && (int) $sessionDoctorId !== (int) $kioskDoctorId) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized kiosk session.',
+            ], 403);
         }
 
         try {
@@ -301,7 +315,7 @@ class KioskController extends Controller
                 'command' => $request->command,
                 'parameters' => $request->parameters ?? [],
                 'issued_at' => now(),
-                'issued_by' => auth('api')->id(),
+                'issued_by' => auth()->id(),
             ];
 
             // For now, store in configuration as pending_commands
@@ -317,7 +331,7 @@ class KioskController extends Controller
                 'kiosk_id' => $kiosk->id,
                 'command' => $request->command,
                 'parameters' => $request->parameters,
-                'issued_by' => auth('api')->id(),
+                'issued_by' => auth()->id(),
             ]);
 
             return response()->json([

@@ -272,10 +272,10 @@ $(document).ready(function() {
         visitsChart = new Chart(visitsCtx, {
             type: 'line',
             data: {
-                labels: {!! json_encode($dailyVisits->pluck('date')) !!},
+                labels: @json($dailyVisits->pluck('date')),
                 datasets: [{
                     label: 'Visits',
-                    data: {!! json_encode($dailyVisits->pluck('visits')) !!},
+                    data: @json($dailyVisits->pluck('visits')),
                     borderColor: '#007bff',
                     backgroundColor: 'rgba(0, 123, 255, 0.08)',
                     tension: 0.4,
@@ -285,7 +285,7 @@ $(document).ready(function() {
                     pointHoverRadius: 4
                 }, {
                     label: 'Unique Visitors',
-                    data: {!! json_encode($dailyVisits->pluck('unique_visitors')) !!},
+                    data: @json($dailyVisits->pluck('unique_visitors')),
                     borderColor: '#28a745',
                     backgroundColor: 'rgba(40, 167, 69, 0.08)',
                     tension: 0.4,
@@ -312,9 +312,9 @@ $(document).ready(function() {
         deviceChart = new Chart(deviceCtx, {
             type: 'doughnut',
             data: {
-                labels: {!! json_encode($deviceStats->pluck('device_type')) !!},
+                labels: @json($deviceStats->pluck('device_type')),
                 datasets: [{
-                    data: {!! json_encode($deviceStats->pluck('visits')) !!},
+                    data: @json($deviceStats->pluck('visits')),
                     backgroundColor: ['#007bff', '#28a745', '#ffc107', '#dc3545', '#6f42c1'],
                     borderWidth: 0,
                     hoverOffset: 6

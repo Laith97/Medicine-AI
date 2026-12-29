@@ -1,113 +1,210 @@
-import sys
+#!/usr/bin/env python3
+"""
+Medical Coding Suggester (ICD-10 NER + CPT Classification)
+
+Input: JSON via --stdin ({"clinical_text": "..."} or raw text), positional text,
+       or --file <path>.
+Output: Single JSON object with suggested_icd10 and suggested_cpt lists.
+"""
+
+import argparse
 import json
 import os
-from transformers import AutoTokenizer, AutoModelForTokenClassification, AutoModelForSequenceClassification, pipeline
-import torch
+import sys
+from functools import lru_cache
+from pathlib import Path
 
-# Model paths
-ICD10_NER_MODEL_PATH = os.getenv('ICD10_NER_MODEL_PATH', './models/icd10_ner')
-CPT_CLASSIFIER_MODEL_PATH = os.getenv('CPT_CLASSIFIER_MODEL_PATH', './models/cpt_classifier')
+SCRIPT_DIR = Path(__file__).resolve().parent
+PROJECT_ROOT = SCRIPT_DIR.parent
 
-# Code mapping files
-ICD10_CODES_FILE = os.getenv('ICD10_CODES_FILE', 'icd10_codes.json')
-CPT_CODES_FILE = os.getenv('CPT_CODES_FILE', 'cpt_codes.json')
 
-# Processing limits
-MAX_TEXT_LENGTH = int(os.getenv('MAX_TEXT_LENGTH', '10000'))
+def get_model_paths():
+    model_base = Path(
+        os.getenv("DENIAL_MODEL_DIR", str(PROJECT_ROOT / "models"))
+    ).resolve()
+    icd10_model = Path(
+        os.getenv("ICD10_NER_MODEL_PATH", str(model_base / "icd10_ner"))
+    ).resolve()
+    cpt_model = Path(
+        os.getenv("CPT_CLASSIFIER_MODEL_PATH", str(model_base / "cpt_classifier"))
+    ).resolve()
+    icd10_codes = Path(
+        os.getenv("ICD10_CODES_FILE", str(SCRIPT_DIR / "icd10_codes.json"))
+    ).resolve()
+    cpt_codes = Path(
+        os.getenv("CPT_CODES_FILE", str(SCRIPT_DIR / "cpt_codes.json"))
+    ).resolve()
+    max_text = int(os.getenv("MAX_TEXT_LENGTH", "10000"))
+    return icd10_model, cpt_model, icd10_codes, cpt_codes, max_text
 
-# Load models and mappings with error handling
-try:
-    # Load ICD-10 NER model
-    icd10_tokenizer = AutoTokenizer.from_pretrained(ICD10_NER_MODEL_PATH)
-    icd10_model = AutoModelForTokenClassification.from_pretrained(ICD10_NER_MODEL_PATH)
-    icd10_ner = pipeline('token-classification', model=icd10_model, tokenizer=icd10_tokenizer, aggregation_strategy="simple")
-except Exception as e:
-    print(json.dumps({"error": f"Failed to load ICD-10 NER model: {str(e)}"}))
-    sys.exit(1)
 
-try:
-    # Load CPT classifier
-    cpt_tokenizer = AutoTokenizer.from_pretrained(CPT_CLASSIFIER_MODEL_PATH)
-    cpt_model = AutoModelForSequenceClassification.from_pretrained(CPT_CLASSIFIER_MODEL_PATH)
-    cpt_classifier = pipeline('text-classification', model=cpt_model, tokenizer=cpt_tokenizer)
-except Exception as e:
-    print(json.dumps({"error": f"Failed to load CPT classifier model: {str(e)}"}))
-    sys.exit(1)
+@lru_cache(maxsize=1)
+def load_resources():
+    icd10_model_path, cpt_model_path, icd10_file, cpt_file, _ = get_model_paths()
 
-# Load code mappings with error handling
-try:
-    with open(ICD10_CODES_FILE, 'r') as f:
+    missing = []
+    if not icd10_model_path.is_dir():
+        missing.append(f"ICD-10 model directory ({icd10_model_path.name})")
+    if not cpt_model_path.is_dir():
+        missing.append(f"CPT model directory ({cpt_model_path.name})")
+    if not icd10_file.is_file():
+        missing.append(f"ICD-10 codes mapping ({icd10_file.name})")
+    if not cpt_file.is_file():
+        missing.append(f"CPT codes mapping ({cpt_file.name})")
+
+    if missing:
+        raise RuntimeError(
+            "Code suggestion ML resources are not installed: " + ", ".join(missing)
+        )
+
+    try:
+        from transformers import (
+            AutoModelForSequenceClassification,
+            AutoModelForTokenClassification,
+            AutoTokenizer,
+            pipeline,
+        )
+    except ImportError as exc:
+        raise RuntimeError(
+            f"Required Python ML dependency is not installed: {exc.name}"
+        ) from exc
+
+    with open(icd10_file, "r", encoding="utf-8") as f:
         icd10_map = json.load(f)
-except Exception as e:
-    print(json.dumps({"error": f"Failed to load ICD-10 codes mapping: {str(e)}"}))
-    sys.exit(1)
-
-try:
-    with open(CPT_CODES_FILE, 'r') as f:
+    with open(cpt_file, "r", encoding="utf-8") as f:
         cpt_map = json.load(f)
-except Exception as e:
-    print(json.dumps({"error": f"Failed to load CPT codes mapping: {str(e)}"}))
-    sys.exit(1)
 
-def suggest_codes(clinical_text):
+    icd10_tokenizer = AutoTokenizer.from_pretrained(str(icd10_model_path))
+    icd10_model = AutoModelForTokenClassification.from_pretrained(
+        str(icd10_model_path)
+    )
+    icd10_ner = pipeline(
+        "token-classification",
+        model=icd10_model,
+        tokenizer=icd10_tokenizer,
+        aggregation_strategy="simple",
+    )
+
+    cpt_tokenizer = AutoTokenizer.from_pretrained(str(cpt_model_path))
+    cpt_model = AutoModelForSequenceClassification.from_pretrained(
+        str(cpt_model_path)
+    )
+    cpt_classifier = pipeline(
+        "text-classification", model=cpt_model, tokenizer=cpt_tokenizer
+    )
+
+    return icd10_ner, icd10_map, cpt_classifier, cpt_map
+
+
+def suggest_codes(clinical_text: str) -> dict:
+    icd10_ner, icd10_map, cpt_classifier, cpt_map = load_resources()
+    warnings = []
+
+    suggested_icd10 = []
     try:
-        # ICD-10 prediction
         icd10_entities = icd10_ner(clinical_text)
-        suggested_icd10 = []
+        seen_icd = set()
         for entity in icd10_entities:
-            if 'word' in entity and entity['word']:
-                code = entity['word'].strip()
-                if code in icd10_map:
-                    suggested_icd10.append({
-                        'code': code,
-                        'description': icd10_map.get(code, 'Unknown description')
-                    })
-    except Exception as e:
-        print(json.dumps({"error": f"ICD-10 prediction failed: {str(e)}"}))
-        suggested_icd10 = []
+            word = entity.get("word")
+            if not word:
+                continue
+            code = str(word).strip()
+            if code and code in icd10_map and code not in seen_icd:
+                seen_icd.add(code)
+                suggested_icd10.append(
+                    {
+                        "code": code,
+                        "description": icd10_map.get(code, "Unknown description"),
+                    }
+                )
+    except Exception as exc:
+        warnings.append(f"ICD-10 prediction failed: {exc}")
 
+    suggested_cpt = []
     try:
-        # CPT prediction
         cpt_result = cpt_classifier(clinical_text)
-        suggested_cpt = []
         if cpt_result and len(cpt_result) > 0:
-            cpt_label = cpt_result[0].get('label', '').strip()
+            cpt_label = str(cpt_result[0].get("label", "")).strip()
             if cpt_label and cpt_label in cpt_map:
-                suggested_cpt.append({
-                    'code': cpt_label,
-                    'description': cpt_map.get(cpt_label, 'Unknown description')
-                })
-    except Exception as e:
-        print(json.dumps({"error": f"CPT prediction failed: {str(e)}"}))
-        suggested_cpt = []
+                suggested_cpt.append(
+                    {
+                        "code": cpt_label,
+                        "description": cpt_map.get(cpt_label, "Unknown description"),
+                    }
+                )
+    except Exception as exc:
+        warnings.append(f"CPT prediction failed: {exc}")
 
-    return {
-        'suggested_icd10': suggested_icd10,
-        'suggested_cpt': suggested_cpt
+    if len(warnings) == 2:
+        raise RuntimeError("; ".join(warnings))
+
+    result = {
+        "suggested_icd10": suggested_icd10,
+        "suggested_cpt": suggested_cpt,
     }
+    if warnings:
+        result["warnings"] = warnings
+    return result
 
-if __name__ == "__main__":
-    if len(sys.argv) < 2:
-        print(json.dumps({"error": "No clinical text provided"}))
-        sys.exit(1)
 
-    clinical_text = sys.argv[1]
+def _sanitize_text(text: str) -> str:
+    cleaned = text.replace("\0", "").replace("\r", " ").replace("\n", " ")
+    return " ".join(cleaned.split())
 
-    # Validate input
-    if not clinical_text or not clinical_text.strip():
-        print(json.dumps({"error": "Clinical text cannot be empty"}))
-        sys.exit(1)
 
-    if len(clinical_text) > MAX_TEXT_LENGTH:
-        print(json.dumps({"error": f"Clinical text too long (max {MAX_TEXT_LENGTH} characters)"}))
-        sys.exit(1)
+def read_clinical_text(args) -> str:
+    if args.text:
+        return args.text
+    if args.file:
+        with open(args.file, "r", encoding="utf-8") as f:
+            raw = f.read()
+    elif args.stdin or not sys.stdin.isatty():
+        raw = sys.stdin.read()
+    else:
+        raise ValueError("No clinical text provided")
 
-    # Sanitize input
-    clinical_text = clinical_text.replace('\0', '').replace('\r', '').replace('\n', '')
+    stripped = raw.strip()
+    if not stripped:
+        raise ValueError("No clinical text provided")
+
+    if stripped.startswith("{") and stripped.endswith("}"):
+        try:
+            parsed = json.loads(stripped)
+            if isinstance(parsed, dict) and "clinical_text" in parsed:
+                return str(parsed.get("clinical_text") or "")
+        except json.JSONDecodeError:
+            pass
+
+    return raw
+
+
+def parse_args(argv=None):
+    parser = argparse.ArgumentParser(description="Suggest ICD-10 and CPT codes")
+    parser.add_argument("text", nargs="?", help="Clinical text argument")
+    parser.add_argument("--stdin", action="store_true", help="Read JSON/text from stdin")
+    parser.add_argument("--file", default=None, help="Read clinical text from file")
+    return parser.parse_args(argv)
+
+
+def main(argv=None):
+    args = parse_args(argv)
+    _, _, _, _, max_text_length = get_model_paths()
 
     try:
+        clinical_text = _sanitize_text(read_clinical_text(args))
+        if not clinical_text:
+            raise ValueError("Clinical text cannot be empty")
+        if len(clinical_text) > max_text_length:
+            raise ValueError(
+                f"Clinical text too long (max {max_text_length} characters)"
+            )
+
         result = suggest_codes(clinical_text)
         print(json.dumps(result))
-    except Exception as e:
-        print(json.dumps({"error": f"Processing failed: {str(e)}"}))
+    except Exception as exc:
+        print(json.dumps({"error": str(exc)}))
         sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

@@ -117,7 +117,7 @@ document.addEventListener('DOMContentLoaded', function() {
                             <h1 class="h2 mb-2 text-white">Create Subscription Plan</h1>
                             <p class="mb-0 opacity-75">Add a new subscription plan</p>
                         </div>
-                        <a href="{{ route('admin.subscription-plans.index') }}" class="btn btn-light">
+                        <a href="{{ \App\Support\SafeRoute::to('admin.subscription-plans.index') }}" class="btn btn-light">
                             <i class="bi bi-arrow-left me-2"></i>Back to Plans
                         </a>
                     </div>
@@ -125,7 +125,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
                 <!-- Form -->
                 <div class="form-card">
-                    <form method="POST" action="{{ route('admin.subscription-plans.store') }}">
+                    <form method="POST" action="{{ \App\Support\SafeRoute::to('admin.subscription-plans.store') }}">
                         @csrf
 
                         <!-- Basic Information -->
@@ -246,7 +246,7 @@ document.addEventListener('DOMContentLoaded', function() {
                             <button type="submit" class="btn btn-primary">
                                 <i class="bi bi-check-circle me-2"></i>Create Plan
                             </button>
-                            <a href="{{ route('admin.subscription-plans.index') }}" class="btn btn-secondary">
+                            <a href="{{ \App\Support\SafeRoute::to('admin.subscription-plans.index') }}" class="btn btn-secondary">
                                 <i class="bi bi-x-circle me-2"></i>Cancel
                             </a>
                         </div>

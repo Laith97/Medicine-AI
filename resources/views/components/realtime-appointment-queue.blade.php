@@ -156,10 +156,12 @@
 </div>
 
 @push('styles')
-    @vite(['public/css/realtime-appointments.css'])
+    <link rel="stylesheet" href="{{ asset('css/realtime-appointments.css') }}">
 @endpush
 
 @push('scripts')
+    <script src="{{ asset('js/realtime-appointment-client.js') }}"></script>
+    <script src="{{ asset('js/realtime-appointment-queue.js') }}"></script>
     <script>
         document.addEventListener('DOMContentLoaded', function() {
             // Initialize the real-time appointment queue
@@ -171,8 +173,9 @@
                 userId: {{ auth()->id() }},
                 userRole: '{{ auth()->user()->role }}',
                 doctorId: {{ auth()->user()->doctor?->id ?? 'null' }},
-                appointmentApi: '{{ route("api.appointments.index") }}',
-                statusUpdateApi: '{{ route("api.appointments.status") }}',
+                appointmentApi: '{{ route("appointments.index") }}',
+                statusUpdateApi: '{{ route("doctor.appointments.status", ["appointment" => "__APPOINTMENT_ID__"]) }}',
+                statusMethod: 'POST',
                 csrfToken: '{{ csrf_token() }}'
             });
 

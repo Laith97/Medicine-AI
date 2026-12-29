@@ -94,7 +94,7 @@
         <!-- Bulk Actions -->
         <div class="bulk-actions">
             <h5 class="mb-3">Bulk Update Pricing</h5>
-            <form action="{{ route('admin.user-pricing.bulk-update') }}" method="POST" id="bulkUpdateForm">
+            <form action="{{ \App\Support\SafeRoute::to('admin.user-pricing.bulk-update') }}" method="POST" id="bulkUpdateForm">
                 @csrf
                 <div class="row">
                     <div class="col-md-3">
@@ -188,7 +188,7 @@
                             @endif
 
                             <div class="d-grid">
-                                <a href="{{ route('admin.user-pricing.edit', $user) }}" class="btn btn-outline-primary btn-sm">
+                                <a href="{{ \App\Support\SafeRoute::to('admin.user-pricing.edit', $user) }}" class="btn btn-outline-primary btn-sm">
                                     <i class="bi bi-pencil me-1"></i>Edit Pricing
                                 </a>
                             </div>

@@ -13,10 +13,10 @@ class EnsureUserRole
      *
      * @param  \Closure(\Illuminate\Http\Request): (\Symfony\Component\HttpFoundation\Response)  $next
      */
-    public function handle(Request $request, Closure $next, string $role): Response
+    public function handle(Request $request, Closure $next, string ...$roles): Response
     {
         if (!auth()->check()) {
-            if ($request->wantsJson() || $request->ajax()) {
+            if ($request->wantsJson() || $request->ajax() || $request->expectsJson()) {
                 return response()->json([
                     'success' => false,
                     'message' => 'Authentication required.',
@@ -26,6 +26,17 @@ class EnsureUserRole
             return redirect()->route('login');
         }
 
+        $allowedRoles = [];
+        foreach ($roles as $role) {
+            foreach (explode(',', $role) as $token) {
+                $token = trim($token);
+                if ($token !== '') {
+                    $allowedRoles[] = $token;
+                }
+            }
+        }
+        $allowedRoles = array_values(array_unique($allowedRoles));
+
         $user = auth()->user();
 
         // Handle sub-users - they inherit their parent's role for access purposes
@@ -34,15 +45,16 @@ class EnsureUserRole
             $effectiveRole = $user->parentUser->role;
         }
 
-        if ($effectiveRole !== $role) {
-            if ($request->wantsJson() || $request->ajax()) {
+        if (!in_array($effectiveRole, $allowedRoles, true)) {
+            $requiredLabel = implode(', ', $allowedRoles);
+            if ($request->wantsJson() || $request->ajax() || $request->expectsJson()) {
                 return response()->json([
                     'success' => false,
-                    'message' => "Access denied. {$role} role required.",
+                    'message' => "Access denied. Required role: {$requiredLabel}.",
                     'error' => 'Insufficient permissions'
                 ], 403);
             }
-            abort(403, "Access denied. {$role} role required.");
+            abort(403, "Access denied. Required role: {$requiredLabel}.");
         }
 
         return $next($request);

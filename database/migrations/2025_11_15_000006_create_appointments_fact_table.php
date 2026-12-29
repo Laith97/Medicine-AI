@@ -61,7 +61,9 @@ return new class extends Migration
                     DB::statement('ALTER TABLE appointments_fact PARTITION BY RANGE (YEAR(scheduled_date)) (
                         PARTITION p2024 VALUES LESS THAN (2025),
                         PARTITION p2025 VALUES LESS THAN (2026),
-                        PARTITION p2026 VALUES LESS THAN (2027)
+                        PARTITION p2026 VALUES LESS THAN (2027),
+                        PARTITION p2027 VALUES LESS THAN (2028),
+                        PARTITION p_future VALUES LESS THAN MAXVALUE
                     )');
                 } catch (\Exception $e) {
                     // If partitioning fails, continue without it

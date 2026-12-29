@@ -104,7 +104,7 @@
                     <div class="action-content">
                         <h4>🩺 Ready for Walk-ins</h4>
                         <p>Start AI consultation for any patient</p>
-                        <a href="{{ route('ai.ambient-listening') }}" class="btn btn-primary">
+                        <a href="{{ route('ai.ambient-listening.index') }}" class="btn btn-primary">
                             <i class="fas fa-microphone me-2"></i>Start Consultation
                         </a>
                     </div>
@@ -140,10 +140,10 @@
                         <h4>✅ All Caught Up!</h4>
                         <p>Review completed cases or start new consultations</p>
                         <div class="d-flex gap-2">
-                            <a href="{{ route('doctor.cases-overview') }}" class="btn btn-success">
+                            <a href="{{ route('doctor.cases.overview') }}" class="btn btn-success">
                                 <i class="fas fa-folder-open me-2"></i>Review Cases
                             </a>
-                            <a href="{{ route('ai.ambient-listening') }}" class="btn btn-outline-success">
+                            <a href="{{ route('ai.ambient-listening.index') }}" class="btn btn-outline-success">
                                 <i class="fas fa-microphone me-2"></i>New Consultation
                             </a>
                         </div>

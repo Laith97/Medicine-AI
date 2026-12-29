@@ -192,12 +192,25 @@ class SubUserController extends Controller
     public function toggleStatus(User $subUser)
     {
         $this->authorizeSubUser($subUser);
-        
-        // We can use a custom field for this or just delete/restore
-        // For now, we'll implement a simple active/inactive toggle
-        
+
+        $subUser->is_active = !($subUser->is_active ?? true);
+        $subUser->save();
+
         return redirect()->route('sub-users.index')
             ->with('success', 'Sub-user status updated successfully.');
+    }
+
+    /**
+     * Show sub-user success page
+     */
+    public function success()
+    {
+        $user = auth()->user();
+        if (!$user || !$user->isSubUser()) {
+            return redirect()->route('dashboard');
+        }
+
+        return view('sub-user-success');
     }
 
     /**

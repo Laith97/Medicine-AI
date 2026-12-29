@@ -83,8 +83,8 @@ create_backup() {
 
     # Backup database
     log "Backing up database..."
-    mysqldump --single-transaction --routines --triggers \
-        -h"$DB_HOST" -u"$DB_USER" -p"$DB_PASSWORD" "$DB_DATABASE" \
+    MYSQL_PWD="$DB_PASSWORD" mysqldump --single-transaction --routines --triggers \
+        -h"$DB_HOST" -u"$DB_USER" "$DB_DATABASE" \
         > "$BACKUP_DIR/database.sql" 2>/dev/null || error "Database backup failed"
 
     # Backup configuration files
@@ -220,7 +220,7 @@ zero_downtime_deploy() {
     # Get current PHP-FPM process ID for graceful restart
     if pgrep php-fpm >/dev/null 2>&1; then
         log "Gracefully restarting PHP-FPM..."
-        sudo systemctl reload php8.1-fpm || sudo systemctl reload php-fpm
+        sudo systemctl reload php8.2-fpm || sudo systemctl reload php-fpm
     fi
 
     # Restart queue workers with zero downtime
@@ -273,7 +273,7 @@ rollback() {
 
         # Restore database
         if [[ -f "$BACKUP_DIR/database.sql" ]]; then
-            mysql -h"$DB_HOST" -u"$DB_USER" -p"$DB_PASSWORD" "$DB_DATABASE" < "$BACKUP_DIR/database.sql"
+            MYSQL_PWD="$DB_PASSWORD" mysql -h"$DB_HOST" -u"$DB_USER" "$DB_DATABASE" < "$BACKUP_DIR/database.sql"
         fi
 
         # Restore configuration files

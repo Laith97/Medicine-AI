@@ -11,13 +11,13 @@
                 <p class="text-muted">Payer ID: <code>{{ $payer->payer_id }}</code></p>
             </div>
             <div class="btn-group">
-                <a href="{{ route('admin.payers.edit', $payer) }}" class="btn btn-outline-primary">
+                <a href="{{ \App\Support\SafeRoute::to('admin.payers.edit', $payer) }}" class="btn btn-outline-primary">
                     <i class="fas fa-edit me-2"></i>Edit Payer
                 </a>
-                <a href="{{ route('admin.payers.rules.index', $payer) }}" class="btn btn-outline-info">
+                <a href="{{ \App\Support\SafeRoute::to('admin.payers.rules.index', $payer) }}" class="btn btn-outline-info">
                     <i class="fas fa-cogs me-2"></i>Manage Rules
                 </a>
-                <a href="{{ route('admin.payers.index') }}" class="btn btn-outline-secondary">
+                <a href="{{ \App\Support\SafeRoute::to('admin.payers.index') }}" class="btn btn-outline-secondary">
                     <i class="fas fa-arrow-left me-2"></i>Back to Payers
                 </a>
             </div>
@@ -111,7 +111,7 @@
                 <div class="card">
                     <div class="card-header d-flex justify-content-between align-items-center">
                         <h5 class="mb-0">Rules Summary</h5>
-                        <a href="{{ route('admin.payers.rules.index', $payer) }}" class="btn btn-sm btn-outline-primary">
+                        <a href="{{ \App\Support\SafeRoute::to('admin.payers.rules.index', $payer) }}" class="btn btn-sm btn-outline-primary">
                             <i class="fas fa-cogs me-1"></i>Manage Rules
                         </a>
                     </div>
@@ -176,13 +176,13 @@
                     </div>
                     <div class="card-body">
                         <div class="d-grid gap-2">
-                            <a href="{{ route('admin.payers.edit', $payer) }}" class="btn btn-outline-primary">
+                            <a href="{{ \App\Support\SafeRoute::to('admin.payers.edit', $payer) }}" class="btn btn-outline-primary">
                                 <i class="fas fa-edit me-2"></i>Edit Payer
                             </a>
-                            <a href="{{ route('admin.payers.rules.create', $payer) }}" class="btn btn-outline-success">
+                            <a href="{{ \App\Support\SafeRoute::to('admin.payers.rules.create', $payer) }}" class="btn btn-outline-success">
                                 <i class="fas fa-plus me-2"></i>Add Rule
                             </a>
-                            <a href="{{ route('admin.payers.rules.export', $payer) }}" class="btn btn-outline-info">
+                            <a href="{{ \App\Support\SafeRoute::to('admin.payers.rules.export', $payer) }}" class="btn btn-outline-info">
                                 <i class="fas fa-download me-2"></i>Export Rules
                             </a>
                             <button type="button" class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#deleteModal">
@@ -233,7 +233,7 @@
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                <form action="{{ route('admin.payers.destroy', $payer) }}" method="POST" class="d-inline">
+                <form action="{{ \App\Support\SafeRoute::to('admin.payers.destroy', $payer) }}" method="POST" class="d-inline">
                     @csrf
                     @method('DELETE')
                     <button type="submit" class="btn btn-danger">Delete Payer</button>

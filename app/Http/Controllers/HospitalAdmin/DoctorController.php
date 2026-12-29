@@ -22,11 +22,6 @@ class DoctorController extends Controller
         $this->middleware(function ($request, $next) {
             $user = Auth::user();
 
-            // Allow access if admin is impersonating
-            if (session()->has('impersonating_admin_id')) {
-                return $next($request);
-            }
-
             // Allow super admin direct access
             if ($user->role === 'admin') {
                 return $next($request);

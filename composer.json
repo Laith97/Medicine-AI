@@ -8,7 +8,7 @@
     "require": {
         "php": "^8.2",
         "barryvdh/laravel-dompdf": "^3.1",
-        "firebase/php-jwt": "^6.11",
+        "firebase/php-jwt": "^7.0",
         "google/apiclient": "^2.18",
         "google/cloud-speech": "^2.2",
         "guzzlehttp/psr7": "^2.8",
@@ -19,7 +19,7 @@
         "laravel/tinker": "^2.10.1",
         "laravel/ui": "^4.6",
         "livewire/livewire": "^3.6",
-        "openai-php/laravel": "^0.11.0",
+        "openai-php/laravel": "^0.22.0",
         "pusher/pusher-php-server": "^7.2",
         "ratchet/pawl": "^0.4.3",
         "ratchet/rfc6455": "^0.4.0",
@@ -49,7 +49,10 @@
     "autoload-dev": {
         "psr-4": {
             "Tests\\": "tests/"
-        }
+        },
+        "exclude-from-classmap": [
+            "tests/Feature/RealWorldFDATestDemo.php"
+        ]
     },
     "scripts": {
         "post-autoload-dump": [

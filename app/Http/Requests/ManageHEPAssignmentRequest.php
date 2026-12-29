@@ -11,8 +11,8 @@ class ManageHEPAssignmentRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        // Only doctors can manage HEP assignments
-        return $this->user() && $this->user()->hasRole('doctor');
+        $user = $this->user();
+        return $user && ($user->isDoctor() || ($user->isSubUser() && $user->parentUser?->isDoctor()));
     }
 
     /**
@@ -64,15 +64,23 @@ class ManageHEPAssignmentRequest extends FormRequest
     public function withValidator($validator): void
     {
         $validator->after(function ($validator) {
-            $program = \App\Models\HepProgram::find($this->hep_program_id);
+            $user = $this->user();
+            $effectiveDoctorUserId = $user?->getEffectiveDoctorUser()?->id ?? $user?->id;
+            $effectiveDoctor = $user?->getEffectiveDoctor();
+
+            $program = \App\Models\HepProgram::with('doctor')->find($this->hep_program_id);
             $patient = \App\Models\User::find($this->patient_id);
 
-            if ($program && $program->doctor->user_id !== $this->user()->id) {
+            if ($program && (int) $program->doctor?->user_id !== (int) $effectiveDoctorUserId) {
                 $validator->errors()->add('hep_program_id', 'You can only assign your own HEP programs.');
             }
 
-            if ($patient && $patient->assigned_doctor_id !== $this->user()->id) {
-                $validator->errors()->add('patient_id', 'You can only assign programs to your own patients.');
+            if ($patient) {
+                $hasPatientAccess = ((int) $patient->primary_doctor_id === (int) $effectiveDoctorUserId)
+                    || ($effectiveDoctor && \App\Models\Appointment::where('patient_id', $patient->id)->where('doctor_id', $effectiveDoctor->id)->exists());
+                if (!$hasPatientAccess) {
+                    $validator->errors()->add('patient_id', 'You can only assign programs to your own patients.');
+                }
             }
 
             // Check if patient already has an active assignment for this program

@@ -23,17 +23,12 @@ class HospitalAdminMiddleware
 
 
 
-        // Check if admin is impersonating - allow access if so
-        if (session()->has('impersonating_admin_id')) {
-            return $next($request);
-        }
-
         // Allow super admin to access hospital admin areas directly
         if ($user->role === 'admin') {
             return $next($request);
         }
 
-        // Regular hospital admin checks
+        // Regular hospital admin checks (required even during impersonation)
         if (!$user->isHospitalAdmin()) {
             abort(403, 'Access denied. Hospital admin role required.');
         }

@@ -122,7 +122,7 @@
                                         </span>
                                     </td>
                                     <td>
-                                        <a href="{{ route('alerts.show', $alert) }}" class="text-decoration-none">
+                                        <a href="{{ \App\Support\SafeRoute::to('alerts.show', $alert) }}" class="text-decoration-none">
                                             {{ Str::limit($alert->title, 50) }}
                                         </a>
                                     </td>
@@ -136,7 +136,7 @@
                                     <td>{{ $alert->created_at->diffForHumans() }}</td>
                                     <td>
                                         <div class="btn-group" role="group">
-                                            <a href="{{ route('alerts.show', $alert) }}" class="btn btn-sm btn-outline-primary">
+                                            <a href="{{ \App\Support\SafeRoute::to('alerts.show', $alert) }}" class="btn btn-sm btn-outline-primary">
                                                 <i class="fas fa-eye"></i>
                                             </a>
                                             @if($alert->canBeAcknowledged())

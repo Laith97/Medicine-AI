@@ -1,4 +1,4 @@
-# Kiosk Setup Script for Medicine-AI System (Windows)
+﻿# Kiosk Setup Script for Medicine-AI System (Windows)
 # This script sets up a Windows kiosk device with the necessary software and configuration
 
 param(
@@ -347,7 +347,21 @@ Set-MpPreference -DisableRealtimeMonitoring $true
 
 # Create kiosk user account (optional)
 Write-Log "Creating kiosk user account..."
-$password = ConvertTo-SecureString "Kiosk@123!" -AsPlainText -Force
+$kioskPlainPassword = $env:KIOSK_LOCAL_PASSWORD
+if ([string]::IsNullOrWhiteSpace($kioskPlainPassword)) {
+    $password = Read-Host -Prompt "Enter password for local Windows 'kiosk' user" -AsSecureString
+    if ($password.Length -eq 0) {
+        throw "KIOSK_LOCAL_PASSWORD is required (set env var or enter interactively)."
+    }
+    $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($password)
+    try {
+        $kioskPlainPassword = [Runtime.InteropServices.Marshal]::PtrToStringAuto($bstr)
+    } finally {
+        [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
+    }
+} else {
+    $password = ConvertTo-SecureString $kioskPlainPassword -AsPlainText -Force
+}
 if (-not (Get-LocalUser -Name "kiosk" -ErrorAction SilentlyContinue)) {
     New-LocalUser -Name "kiosk" -Password $password -FullName "Kiosk User" -Description "Medicine AI Kiosk User"
     Add-LocalGroupMember -Group "Users" -Member "kiosk"
@@ -359,7 +373,8 @@ Write-Log "Configuring auto-login..."
 $regPath = "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon"
 Set-ItemProperty -Path $regPath -Name "AutoAdminLogon" -Value "1" -Type String
 Set-ItemProperty -Path $regPath -Name "DefaultUserName" -Value "kiosk" -Type String
-Set-ItemProperty -Path $regPath -Name "DefaultPassword" -Value "Kiosk@123!" -Type String
+Set-ItemProperty -Path $regPath -Name "DefaultPassword" -Value $kioskPlainPassword -Type String
+$kioskPlainPassword = $null
 Write-Success "Auto-login configured"
 
 # Create desktop shortcut

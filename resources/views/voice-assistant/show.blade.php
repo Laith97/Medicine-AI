@@ -189,11 +189,11 @@
                     $level2 = $parts[1] ?? null;
                 @endphp
                 <div class="p-3" style="max-height:640px;overflow-y:auto;background:#fff;border:1px solid #f1f5f9;border-radius:10px">
-                    <div class="ai-analysis-content">{!! \Illuminate\Support\Str::markdown($level1) !!}</div>
+                    <div class="ai-analysis-content">{!! \Illuminate\Support\Str::markdown($level1, ['html_input' => 'strip', 'allow_unsafe_links' => false]) !!}</div>
                     @if($level2)
                         <details class="mt-3" open>
                             <summary style="cursor:pointer;font-weight:800;color:#1e293b;font-size:0.92rem;list-style:none;display:flex;align-items:center;gap:0.5rem"><i class="fas fa-chevron-down" style="font-size:0.7rem;transition:transform .2s"></i> 🔵 LEVEL 2: Detailed Clinical Analysis</summary>
-                            <div class="ai-analysis-content mt-3" style="border-top:1px solid #e2e8f0;padding-top:1rem">{!! \Illuminate\Support\Str::markdown($level2) !!}</div>
+                            <div class="ai-analysis-content mt-3" style="border-top:1px solid #e2e8f0;padding-top:1rem">{!! \Illuminate\Support\Str::markdown($level2, ['html_input' => 'strip', 'allow_unsafe_links' => false]) !!}</div>
                         </details>
                     @endif
                 </div>

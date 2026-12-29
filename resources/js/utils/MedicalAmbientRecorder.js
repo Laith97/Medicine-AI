@@ -3,8 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 export class MedicalAmbientRecorder {
     constructor(config = {}) {
         this.instanceId = Math.random().toString(36).substr(2, 9);
-        console.log('🎬 Creating MedicalAmbientRecorder instance:', this.instanceId);
-        
+
         this.audioContext = null;
         this.mediaStream = null;
         this.websocket = null;
@@ -15,6 +14,7 @@ export class MedicalAmbientRecorder {
         this.reconnectAttempts = 0;
         this.maxReconnectAttempts = 5;
         this.reconnectDelay = 1000;
+        this.reconnectTimer = null;
         this.isDestroyed = false;
         this.localMediaRecorder = null;
         this.recordedChunks = [];
@@ -34,6 +34,7 @@ export class MedicalAmbientRecorder {
         this.assemblySocket = null;
         this.visitId = null;
         this.authToken = null;
+        this.language = 'en';
     }
 
     /**
@@ -76,6 +77,7 @@ export class MedicalAmbientRecorder {
     async startRecording(visitId, authToken, language = 'en', assemblyConfig = null) {
         if (this.isDestroyed) throw new Error('Recorder has been destroyed');
 
+        // Reset destroy flag so an existing instance can be reused after cleanup
         if (!this.isValidVisitId(visitId)) {
             throw new Error('Invalid visitId provided');
         }
@@ -101,42 +103,27 @@ export class MedicalAmbientRecorder {
                 }
             });
 
-            console.log('✅ Microphone access granted, mediaStream:', this.mediaStream);
-
             // 2. Setup direct AssemblyAI connection ONLY if config is provided (English only)
             if (assemblyConfig) {
-                console.log('🔗 Connecting to AssemblyAI...', assemblyConfig);
                 try {
                     await this.setupAssemblyAIConnection(assemblyConfig);
-                    console.log('✅ AssemblyAI streaming initialized');
                 } catch (assemblyError) {
-                    console.error('❌ AssemblyAI connection failed:', assemblyError);
+                    console.warn('AssemblyAI streaming connection failed; using local recording with post-session processing');
                 }
-            } else {
-                console.log('ℹ️ No AssemblyAI config provided - using local recording with post-session processing');
             }
 
             // 2b. Setup local recording for high-quality fallback
-            console.log('🎥 Setting up local recording...');
             this.setupLocalRecording();
-            console.log('✅ Local recording setup complete, localMediaRecorder:', this.localMediaRecorder);
 
             // 3. Skip WebSocket for all languages - use post-processing for speaker diarization
             if (false) { // Disabled: Always use post-processing for better speaker diarization
                 try {
-                    console.log('🔗 Connecting to local WebSocket...');
                     await this.connectWebSocket();
-                    console.log('✅ Local WebSocket connected');
                 } catch (wsError) {
-                    console.warn('⚠️ Local WebSocket connection failed:', wsError.message);
                     if (!this.sendToAssemblyAI) {
-                        console.error('❌ No active transcription service available');
                         throw wsError;
                     }
-                    console.log('ℹ️ Proceeding with AssemblyAI streaming only');
                 }
-            } else {
-                console.log('ℹ️ Arabic session: Recording locally, will use GPT-4o for high-quality transcription after recording stops');
             }
 
             // 4. Create audio processing pipeline
@@ -159,7 +146,6 @@ export class MedicalAmbientRecorder {
                 const originalOnStop = this.localMediaRecorder.onstop;
                 this.localMediaRecorder.onstop = () => {
                     if (originalOnStop) originalOnStop();
-                    console.log('⏹️ Local MediaRecorder stopped, audio blob ready');
                     resolve();
                 };
                 this.localMediaRecorder.stop();
@@ -167,14 +153,27 @@ export class MedicalAmbientRecorder {
                 resolve();
             }
             this.isRecording = false;
-            // DON'T call cleanup here - it will destroy the MediaRecorder
             this.handleStatusChange('stopped');
         });
     }
 
     destroy() {
         this.isDestroyed = true;
-        this.stopRecording();
+        if (this.reconnectTimer) {
+            clearTimeout(this.reconnectTimer);
+            this.reconnectTimer = null;
+        }
+
+        const finish = () => this.cleanup();
+        try {
+            if (this.isRecording) {
+                this.stopRecording().then(finish).catch(finish);
+            } else {
+                finish();
+            }
+        } catch (error) {
+            finish();
+        }
     }
 
     async createAudioProcessingPipeline() {
@@ -197,11 +196,6 @@ export class MedicalAmbientRecorder {
                     const audioData = e.inputBuffer.getChannelData(0);
                     const pcmData = this.convertFloat32ToInt16(audioData);
 
-                    // Throttled logging to verify audio flow (every ~100 chunks)
-                    if (this.chunkSequence % 100 === 0) {
-                        console.log(`🎙️ Audio flow check: Chunks sent: ${this.chunkSequence}, Size: ${pcmData.length}, AssemblyAI State: ${this.assemblySocket ? this.assemblySocket.readyState : 'null'}`);
-                    }
-
                     // Send to AssemblyAI if configured
                     if (this.sendToAssemblyAI && this.assemblySocket && this.assemblySocket.readyState === WebSocket.OPEN) {
                         try {
@@ -212,7 +206,7 @@ export class MedicalAmbientRecorder {
                             }
                             this.assemblySocket.send(audioBuffer);
                         } catch (sendError) {
-                            console.error('❌ Error sending to AssemblyAI:', sendError);
+                            console.error('Error sending audio chunk to transcription service');
                         }
                     }
 
@@ -228,7 +222,7 @@ export class MedicalAmbientRecorder {
 
                     this.chunkSequence++;
                 } catch (error) {
-                    console.error('❌ Audio processing logic error:', error);
+                    console.error('Audio processing logic error');
                 }
             };
 
@@ -250,49 +244,70 @@ export class MedicalAmbientRecorder {
 
     async connectWebSocket() {
         const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-        const wsPort = window.location.protocol === 'https:' ? '6002' : '6001';
-
-        // URL encode the parameters to prevent injection
-        const encodedToken = encodeURIComponent(this.authToken);
         const encodedVisitId = encodeURIComponent(this.visitId);
         const encodedLanguage = encodeURIComponent(this.language || 'en');
-        const wsUrl = `${protocol}//${window.location.hostname}:${wsPort}/ws/medical-audio?token=${encodedToken}&visit_id=${encodedVisitId}&language=${encodedLanguage}`;
+        // Keep authentication token out of URL query strings; send in initial frame
+        const wsUrl = this.config.wsUrl || `${protocol}//${window.location.host}/ws/medical-audio?visit_id=${encodedVisitId}&language=${encodedLanguage}`;
 
         return new Promise((resolve, reject) => {
+            let settled = false;
+            let timeout = null;
+
             try {
                 this.websocket = new WebSocket(wsUrl);
                 this.configureWebSocketHandlers();
 
-                const timeout = setTimeout(() => {
-                    reject(new Error('WebSocket connection timeout'));
-                }, 5000); // Reduced timeout to fail faster
+                timeout = setTimeout(() => {
+                    if (!settled) {
+                        settled = true;
+                        reject(new Error('WebSocket connection timeout'));
+                    }
+                }, 5000);
 
-                this.websocket.onopen = () => {
-                    clearTimeout(timeout);
-                    this.handleStatusChange('connected');
-                    resolve();
-                };
+                this.websocket.addEventListener('open', () => {
+                    if (timeout) clearTimeout(timeout);
+                    if (!settled) {
+                        settled = true;
+                        try {
+                            this.websocket.send(JSON.stringify({
+                                type: 'auth',
+                                token: this.authToken,
+                                visit_id: this.visitId,
+                                language: this.language || 'en'
+                            }));
+                        } catch (sendError) {
+                            // Server will reject unauthenticated connection if auth frame fails
+                        }
+                        this.handleStatusChange('connected');
+                        resolve();
+                    }
+                }, { once: true });
 
-                this.websocket.onerror = (error) => {
-                    clearTimeout(timeout);
-                    // Don't immediately reject, allow fallback to browser recording
-                    reject(new Error('WebSocket connection failed - falling back to browser recording'));
-                };
+                this.websocket.addEventListener('error', () => {
+                    if (timeout) clearTimeout(timeout);
+                    if (!settled) {
+                        settled = true;
+                        reject(new Error('WebSocket connection failed - falling back to browser recording'));
+                    }
+                }, { once: true });
 
-                this.websocket.onclose = (event) => {
-                    if (!event.wasClean) {
-                        clearTimeout(timeout);
+                this.websocket.addEventListener('close', () => {
+                    if (timeout) clearTimeout(timeout);
+                    if (!settled) {
+                        settled = true;
                         reject(new Error('WebSocket connection closed unexpectedly'));
                     }
-                };
+                }, { once: true });
             } catch (error) {
-                clearTimeout(timeout);
+                if (timeout) clearTimeout(timeout);
                 reject(new Error('Failed to create WebSocket connection: ' + error.message));
             }
         });
     }
 
     configureWebSocketHandlers() {
+        if (!this.websocket) return;
+
         this.websocket.onmessage = (event) => {
             try {
                 const data = JSON.parse(event.data);
@@ -305,13 +320,12 @@ export class MedicalAmbientRecorder {
                 if (this.onTranscriptUpdate) {
                     // Ensure confidence is included in the data
                     if (data.type === 'transcript_update' && data.confidence === undefined) {
-                        // Default confidence based on speaker identification or other factors
-                        data.confidence = 0.8; // Default to 80% confidence
+                        data.confidence = 0.8;
                     }
                     this.onTranscriptUpdate(data);
                 }
             } catch (e) {
-                console.error('Error parsing WebSocket message:', e);
+                console.error('Error parsing WebSocket message');
             }
         };
 
@@ -322,8 +336,8 @@ export class MedicalAmbientRecorder {
             }
         };
 
-        this.websocket.onerror = (error) => {
-            this.handleError('WebSocket error', error);
+        this.websocket.onerror = () => {
+            this.handleError('WebSocket error', new Error('WebSocket connection error'));
         };
     }
 
@@ -334,7 +348,6 @@ export class MedicalAmbientRecorder {
     }
 
     handleError(message, error) {
-        console.error(message, error);
         const enhancedMessage = this.getEnhancedErrorMessage(message, error);
         if (this.onError) {
             this.onError(enhancedMessage, error);
@@ -387,13 +400,24 @@ export class MedicalAmbientRecorder {
         this.reconnectAttempts++;
         this.handleStatusChange('reconnecting');
 
-        setTimeout(async () => {
+        if (this.reconnectTimer) {
+            clearTimeout(this.reconnectTimer);
+        }
+
+        this.reconnectTimer = setTimeout(async () => {
+            this.reconnectTimer = null;
+            if (this.isDestroyed || !this.isRecording) {
+                return;
+            }
+
             try {
                 await this.connectWebSocket();
                 this.reconnectAttempts = 0;
                 this.handleStatusChange('reconnected');
             } catch (error) {
-                this.attemptReconnect();
+                if (!this.isDestroyed && this.isRecording) {
+                    this.attemptReconnect();
+                }
             }
         }, this.reconnectDelay * this.reconnectAttempts);
     }
@@ -405,7 +429,7 @@ export class MedicalAmbientRecorder {
 
                 const timeout = setTimeout(() => {
                     reject(new Error('AssemblyAI WebSocket connection timeout'));
-                }, 10000); // 10 second timeout
+                }, 10000);
 
                 this.assemblySocket.onopen = () => {
                     clearTimeout(timeout);
@@ -419,12 +443,8 @@ export class MedicalAmbientRecorder {
                         const data = JSON.parse(event.data);
                         const messageType = data.type || data.message_type;
 
-                        // Debug log all message types from v3 
-                        console.log(`🔍 AssemblyAI Message Received (${messageType}):`, data);
-
                         // 1. Handle v3 "Begin" or v2 "SessionBegins"
                         if (messageType === 'Begin' || messageType === 'SessionBegins') {
-                            console.log('🎯 AssemblyAI Session Began:', data.id || data.session_id);
                             return;
                         }
 
@@ -433,20 +453,13 @@ export class MedicalAmbientRecorder {
                         const isV2Transcript = messageType === 'PartialTranscript' || messageType === 'FinalTranscript';
 
                         if (isV3Turn || isV2Transcript) {
-                            // Extract transcript text (v3 uses 'transcript', v2 uses 'text')
                             const transcriptText = isV3Turn ? data.transcript : data.text;
-
-                            // Determine if final (v3 uses 'end_of_turn', v2 uses 'FinalTranscript' type)
                             const isFinal = isV3Turn ? data.end_of_turn : (messageType === 'FinalTranscript');
 
-                            // Skip real-time transcript for Arabic as v3 doesn't support it (shows phonetic Latin garbage)
+                            // Skip real-time transcript for Arabic as v3 doesn't support it
                             if (this.language && this.language.startsWith('ar')) {
                                 return;
                             }
-
-                            console.log(`📝 ${isFinal ? '✅ FINAL' : '⏳ Partial'}: ${transcriptText}`);
-
-
 
                             if (this.onTranscriptUpdate && transcriptText) {
                                 const updateData = {
@@ -455,11 +468,11 @@ export class MedicalAmbientRecorder {
                                         id: isV3Turn ? `turn-${data.turn_order}` : (data.transcript_id || uuidv4()),
                                         transcript: transcriptText,
                                         is_final: isFinal,
-                                        speaker_tag: data.speaker || 1, // Default to speaker 1 (Doctor)
+                                        speaker_tag: data.speaker || 1,
                                         confidence: data.confidence || data.end_of_turn_confidence || 0.8,
                                         start_time: Date.now(),
                                         medical_entities: data.medical_entities || [],
-                                        language_code: data.language_code || 'en', // v3 provides detected language
+                                        language_code: data.language_code || 'en',
                                         turn_order: isV3Turn ? data.turn_order : null,
                                         is_formatted: isV3Turn ? data.turn_is_formatted : false
                                     }
@@ -468,23 +481,22 @@ export class MedicalAmbientRecorder {
                             }
                         }
                     } catch (error) {
-                        console.error('❌ Error parsing AssemblyAI message:', error, event.data);
+                        console.error('Error parsing transcription message');
                     }
                 };
 
                 this.assemblySocket.onclose = (event) => {
-                    console.warn(`🔌 AssemblyAI WebSocket Closed: Code ${event.code}, Reason: ${event.reason || 'None provided'}`);
                     this.sendToAssemblyAI = false;
                     if (this.isRecording && !this.isDestroyed) {
                         this.handleStatusChange('assemblyai_disconnected');
                     }
                 };
 
-                this.assemblySocket.onerror = (error) => {
+                this.assemblySocket.onerror = () => {
                     clearTimeout(timeout);
                     this.sendToAssemblyAI = false;
-                    this.handleError('AssemblyAI WebSocket error', error);
-                    reject(error);
+                    this.handleError('AssemblyAI WebSocket error', new Error('Streaming transcription connection error'));
+                    reject(new Error('AssemblyAI WebSocket error'));
                 };
             } catch (error) {
                 reject(error);
@@ -496,7 +508,6 @@ export class MedicalAmbientRecorder {
         try {
             // Prevent re-initialization if already recording
             if (this.localMediaRecorder && this.localMediaRecorder.state === 'recording') {
-                console.log('⚠️ Local recording already active, skipping setup');
                 return;
             }
 
@@ -516,27 +527,22 @@ export class MedicalAmbientRecorder {
             this.localMediaRecorder.ondataavailable = (event) => {
                 if (event.data && event.data.size > 0) {
                     this.recordedChunks.push(event.data);
-                    console.log(`💾 Chunk recorded: ${event.data.size} bytes, Total chunks: ${this.recordedChunks.length}`);
                 }
             };
 
             this.localMediaRecorder.onstop = () => {
                 this.audioBlob = new Blob(this.recordedChunks, {
-                    type: this.localMediaRecorder.mimeType || 'audio/webm'
+                    type: this.localMediaRecorder?.mimeType || 'audio/webm'
                 });
-                console.log('💾 Local audio recording captured:', this.audioBlob.size, 'bytes');
 
-                if (window && !window.audioBlob) {
-                    window.audioBlob = this.audioBlob;
-                } else if (window) {
+                if (window) {
                     window.audioBlob = this.audioBlob;
                 }
             };
 
             this.localMediaRecorder.start(1000);
-            console.log('🎙️ Local recording started with mimeType:', this.localMediaRecorder.mimeType);
         } catch (error) {
-            console.warn('⚠️ Failed to setup local recording:', error);
+            console.warn('Failed to setup local recording');
         }
     }
 
@@ -546,21 +552,11 @@ export class MedicalAmbientRecorder {
 
     async stopRecordingAsync() {
         return new Promise((resolve) => {
-            console.log('🛑 stopRecordingAsync called on instance:', this.instanceId);
-            console.log('   this.localMediaRecorder:', this.localMediaRecorder);
-            console.log('   MediaRecorder state:', this.localMediaRecorder?.state);
-            console.log('   recordedChunks length:', this.recordedChunks?.length);
-            console.log('   recordedChunks:', this.recordedChunks);
-            
             if (this.localMediaRecorder && this.localMediaRecorder.state !== 'inactive') {
                 this.localMediaRecorder.onstop = () => {
-                    console.log('🎬 MediaRecorder onstop fired, creating blob from', this.recordedChunks.length, 'chunks');
-                    
                     this.audioBlob = new Blob(this.recordedChunks, {
                         type: this.localMediaRecorder.mimeType || 'audio/webm'
                     });
-                    
-                    console.log('💾 Audio blob created:', this.audioBlob.size, 'bytes');
 
                     if (window) {
                         window.audioBlob = this.audioBlob;
@@ -570,18 +566,11 @@ export class MedicalAmbientRecorder {
                     this.handleStatusChange('stopped');
                     resolve(this.audioBlob);
                 };
-                
-                console.log('⏹️ Calling MediaRecorder.stop()');
                 this.localMediaRecorder.stop();
             } else {
-                console.log('⚠️ MediaRecorder already inactive or not initialized');
-                console.log('   Trying to use window.audioBlob or create from chunks...');
-                
                 // Try to create blob from existing chunks
                 if (this.recordedChunks && this.recordedChunks.length > 0) {
-                    console.log('💾 Creating blob from', this.recordedChunks.length, 'existing chunks');
                     this.audioBlob = new Blob(this.recordedChunks, { type: 'audio/webm' });
-                    console.log('💾 Blob created:', this.audioBlob.size, 'bytes');
                     if (window) {
                         window.audioBlob = this.audioBlob;
                     }
@@ -598,8 +587,11 @@ export class MedicalAmbientRecorder {
     }
 
     cleanup() {
-        console.log('🧹 Cleanup called, localMediaRecorder state:', this.localMediaRecorder?.state);
-        
+        if (this.reconnectTimer) {
+            clearTimeout(this.reconnectTimer);
+            this.reconnectTimer = null;
+        }
+
         // Stop media stream tracks
         if (this.mediaStream) {
             this.mediaStream.getTracks().forEach(track => track.stop());
@@ -608,38 +600,47 @@ export class MedicalAmbientRecorder {
 
         // Disconnect audio processing
         if (this.processor) {
-            this.processor.disconnect();
+            try { this.processor.disconnect(); } catch (e) { /* ignore */ }
+            this.processor.onaudioprocess = null;
             this.processor = null;
         }
 
         if (this.source) {
-            this.source.disconnect();
+            try { this.source.disconnect(); } catch (e) { /* ignore */ }
             this.source = null;
         }
 
         if (this.audioContext && this.audioContext.state !== 'closed') {
-            this.audioContext.close();
+            this.audioContext.close().catch(() => {});
             this.audioContext = null;
         }
 
         // Close websockets
         if (this.websocket) {
-            this.websocket.close();
+            try {
+                this.websocket.onclose = null;
+                this.websocket.onerror = null;
+                this.websocket.close();
+            } catch (e) { /* ignore */ }
             this.websocket = null;
         }
 
         if (this.assemblySocket) {
-            this.assemblySocket.close();
+            try {
+                this.assemblySocket.onclose = null;
+                this.assemblySocket.onerror = null;
+                this.assemblySocket.close();
+            } catch (e) { /* ignore */ }
             this.assemblySocket = null;
         }
 
-        // CRITICAL: Don't nullify localMediaRecorder - just stop it if needed
-        if (this.localMediaRecorder && this.localMediaRecorder.state === 'recording') {
-            console.log('⏹️ Stopping MediaRecorder in cleanup');
-            this.localMediaRecorder.stop();
+        // Stop MediaRecorder if active without discarding blob state
+        if (this.localMediaRecorder && this.localMediaRecorder.state !== 'inactive') {
+            try { this.localMediaRecorder.stop(); } catch (e) { /* ignore */ }
         }
-        // Don't set to null: this.localMediaRecorder = null;
 
         this.sendToAssemblyAI = false;
+        this.isRecording = false;
+        this.chunkSequence = 0;
     }
 }

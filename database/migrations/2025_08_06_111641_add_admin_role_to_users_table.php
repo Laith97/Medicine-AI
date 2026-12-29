@@ -1,7 +1,7 @@
 <?php
 
 use Illuminate\Database\Migrations\Migration;
-use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -11,17 +11,12 @@ return new class extends Migration
      */
     public function up(): void
     {
-        if (\Illuminate\Support\Facades\DB::getDriverName() === 'sqlite') {
+        if (DB::getDriverName() === 'sqlite' || !Schema::hasTable('users')) {
             return;
         }
-        // Update role enum to include admin
-        Schema::table('users', function (Blueprint $table) {
-            $table->dropColumn('role');
-        });
 
-        Schema::table('users', function (Blueprint $table) {
-            $table->enum('role', ['admin', 'patient', 'doctor', 'hospital_admin'])->default('patient')->after('password');
-        });
+        // Modify role enum in-place so existing roles are preserved and sub_user is retained
+        DB::statement("ALTER TABLE users MODIFY COLUMN role ENUM('admin', 'patient', 'doctor', 'hospital_admin', 'sub_user') DEFAULT 'patient'");
     }
 
     /**
@@ -29,15 +24,10 @@ return new class extends Migration
      */
     public function down(): void
     {
-        if (\Illuminate\Support\Facades\DB::getDriverName() === 'sqlite') {
+        if (DB::getDriverName() === 'sqlite' || !Schema::hasTable('users')) {
             return;
         }
-        Schema::table('users', function (Blueprint $table) {
-            $table->dropColumn('role');
-        });
 
-        Schema::table('users', function (Blueprint $table) {
-            $table->enum('role', ['patient', 'doctor', 'hospital_admin'])->default('patient')->after('password');
-        });
+        DB::statement("ALTER TABLE users MODIFY COLUMN role ENUM('patient', 'doctor', 'hospital_admin', 'sub_user') DEFAULT 'patient'");
     }
 };

@@ -92,15 +92,6 @@ class TaskReminderNotification extends Notification implements ShouldQueue, Shou
         ];
     }
 
-    /**
-     * Get the channels the notification should broadcast on.
-     *
-     * @return array
-     */
-    public function broadcastOn(): array
-    {
-        return [new PrivateChannel('App.User.' . ($this->notifiable?->id ?? 'default'))];
-    }
 
     /**
      * Get the broadcast event name.

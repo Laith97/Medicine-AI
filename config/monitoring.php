@@ -13,6 +13,8 @@ return [
 
     'enabled' => env('MONITORING_ENABLED', true),
 
+    'metrics_token' => env('MONITORING_METRICS_TOKEN'),
+
     /*
     |--------------------------------------------------------------------------
     | Health Check Configuration
@@ -39,7 +41,9 @@ return [
     */
 
     'metrics' => [
-        'enabled' => env('METRICS_ENABLED', true),
+        'enabled' => env('METRICS_ENABLED', false),
+        'sample_rate' => (float) env('METRICS_SAMPLE_RATE', 0.1), // fraction of requests sampled when enabled (0.0 - 1.0)
+        'log_slow_requests' => env('METRICS_LOG_SLOW_REQUESTS', true),
         'collection_interval' => env('METRICS_INTERVAL', 60), // seconds
         'retention_days' => env('METRICS_RETENTION_DAYS', 30),
         'histogram_buckets' => [

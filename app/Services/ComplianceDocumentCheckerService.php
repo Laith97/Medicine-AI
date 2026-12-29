@@ -5,7 +5,6 @@ namespace App\Services;
 use App\Models\Document;
 use App\Models\DocumentTemplate;
 use App\Models\User;
-use App\Models\Patient;
 use App\Services\ComplianceMonitoringService;
 use App\Services\AuditLoggingService;
 use Illuminate\Support\Facades\Log;

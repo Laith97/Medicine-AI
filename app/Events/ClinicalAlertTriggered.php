@@ -3,7 +3,6 @@
 namespace App\Events;
 
 use App\Models\ClinicalAlert;
-use Illuminate\Broadcasting\Channel;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
@@ -43,5 +42,23 @@ class ClinicalAlertTriggered implements ShouldBroadcast
     public function broadcastAs(): string
     {
         return 'clinical.alert.triggered';
+    }
+
+    /**
+     * Minimal, PHI-safe broadcast payload (never serialize full Patient model).
+     */
+    public function broadcastWith(): array
+    {
+        return [
+            'id' => $this->alert->id,
+            'patient_id' => $this->alert->patient_id,
+            'severity' => $this->alert->severity ?? null,
+            'status' => $this->alert->status ?? null,
+            'rule_id' => $this->alert->rule_id ?? null,
+            'decision_rule_id' => $this->alert->decision_rule_id ?? null,
+            'title' => $this->alert->title ?? ($this->alert->rule?->name ?? 'Clinical Alert'),
+            'message' => $this->alert->message ?? null,
+            'triggered_at' => $this->alert->triggered_at?->toISOString() ?? $this->alert->created_at?->toISOString() ?? now()->toISOString(),
+        ];
     }
 }

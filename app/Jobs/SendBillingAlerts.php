@@ -17,6 +17,20 @@ class SendBillingAlerts implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
+    public int $tries = 3;
+    public array $backoff = [30, 120, 300];
+    public int $timeout = 180;
+    public bool $deleteWhenMissingModels = true;
+
+    public function failed(\Throwable $exception): void
+    {
+        Log::error('SendBillingAlerts failed', [
+            'high_risk_count' => count($this->highRiskClaims),
+            'underpayment_count' => count($this->underpaymentAlerts),
+            'error' => $exception->getMessage(),
+        ]);
+    }
+
     /**
      * The high risk claims that need alerts.
      */

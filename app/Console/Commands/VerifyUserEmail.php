@@ -12,45 +12,44 @@ class VerifyUserEmail extends Command
      *
      * @var string
      */
-    protected $signature = 'user:verify-email {email? : The email address of the user to verify} {--all : Verify all unverified users}';
+    protected $signature = 'user:verify-email {email : The email address of the user to verify} {--force : Skip interactive confirmation}';
 
     /**
      * The console command description.
      *
      * @var string
      */
-    protected $description = 'Verify user email addresses';
+    protected $description = 'Verify a single user email address (requires explicit user and confirmation)';
 
     /**
      * Execute the console command.
      */
-    public function handle()
+    public function handle(): int
     {
-        if ($this->option('all')) {
-            $count = User::whereNull('email_verified_at')->update(['email_verified_at' => now()]);
-            $this->info("✅ Verified {$count} users successfully!");
-            return;
-        }
-
-        $email = $this->argument('email');
-        
-        if (!$email) {
-            $email = $this->ask('Enter the email address to verify');
-        }
+        $email = (string) $this->argument('email');
 
         $user = User::where('email', $email)->first();
 
         if (!$user) {
-            $this->error("❌ User with email '{$email}' not found.");
-            return;
+            $this->error("User with email '{$email}' not found.");
+            return self::FAILURE;
         }
 
         if ($user->email_verified_at) {
-            $this->info("ℹ️  User '{$email}' is already verified (verified at: {$user->email_verified_at->format('Y-m-d H:i:s')})");
-            return;
+            $this->info("User '{$email}' is already verified (verified at: {$user->email_verified_at->format('Y-m-d H:i:s')})");
+            return self::SUCCESS;
+        }
+
+        if (! $this->option('force')) {
+            if (! $this->confirm("Verify email address for '{$email}' (user #{$user->id})?", false)) {
+                $this->warn('Aborted. No changes made.');
+                return self::FAILURE;
+            }
         }
 
         $user->update(['email_verified_at' => now()]);
-        $this->info("✅ User '{$email}' has been verified successfully!");
+        $this->info("User '{$email}' has been verified successfully!");
+
+        return self::SUCCESS;
     }
 }

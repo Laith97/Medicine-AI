@@ -9,7 +9,7 @@
         <meta name="pusher-cluster" content="{{ config('broadcasting.connections.pusher.options.cluster', 'ap2') }}">
         <!-- Notification meta tags -->
         <meta name="user-id" content="{{ Auth::id() ?? 0 }}">
-        <meta name="notification-sound-enabled" content="{{ config('app.env') === 'local' ? 'true' : 'true' }}">
+        <meta name="notification-sound-enabled" content="{{ config('app.notifications.sound_enabled', true) ? 'true' : 'false' }}">
         <meta name="notification-toast-enabled" content="{{ config('app.env') === 'local' ? 'true' : 'true' }}">
 
         <title>{{ config('app.name', 'Laravel') }}</title>
@@ -22,6 +22,7 @@
         <!-- Favicon - MedCura new logo -->
         <link rel="icon" type="image/png" href="{{ asset('demos/medical/images/logo-medical.png') }}">
         <link rel="icon" type="image/x-icon" href="{{ asset('favicon.ico') }}">
+        @viteReactRefresh
         @vite(['resources/css/app.css', 'resources/js/app.js'])
     </head>
     <body class="font-sans text-gray-900 antialiased">

@@ -11,8 +11,8 @@ class GenerateHEPRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        // Only doctors can generate HEP programs
-        return $this->user() && $this->user()->hasRole('doctor');
+        $user = $this->user();
+        return $user && ($user->isDoctor() || ($user->isSubUser() && $user->parentUser?->isDoctor()));
     }
 
     /**
@@ -77,16 +77,24 @@ class GenerateHEPRequest extends FormRequest
     public function withValidator($validator): void
     {
         $validator->after(function ($validator) {
-            // Check if the diagnosis belongs to the authenticated doctor
+            $user = $this->user();
+            $effectiveDoctorUserId = $user?->getEffectiveDoctorUser()?->id ?? $user?->id;
+            $effectiveDoctor = $user?->getEffectiveDoctor();
+
+            // Check if the diagnosis belongs to the authenticated effective doctor
             $diagnosis = \App\Models\Diagnosis::find($this->diagnosis_id);
-            if ($diagnosis && $diagnosis->doctor_id !== $this->user()->id) {
+            if ($diagnosis && (int) $diagnosis->doctor_id !== (int) $effectiveDoctorUserId) {
                 $validator->errors()->add('diagnosis_id', 'You can only generate HEP programs for your own diagnoses.');
             }
 
-            // Check if the patient belongs to the authenticated doctor
+            // Check if the patient belongs to the authenticated effective doctor
             $patient = \App\Models\User::find($this->patient_id);
-            if ($patient && $patient->assigned_doctor_id !== $this->user()->id) {
-                $validator->errors()->add('patient_id', 'You can only generate HEP programs for your assigned patients.');
+            if ($patient) {
+                $hasPatientAccess = ((int) $patient->primary_doctor_id === (int) $effectiveDoctorUserId)
+                    || ($effectiveDoctor && \App\Models\Appointment::where('patient_id', $patient->id)->where('doctor_id', $effectiveDoctor->id)->exists());
+                if (!$hasPatientAccess) {
+                    $validator->errors()->add('patient_id', 'You can only generate HEP programs for your assigned patients.');
+                }
             }
         });
     }

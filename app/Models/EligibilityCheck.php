@@ -42,7 +42,6 @@ class EligibilityCheck extends Model
     protected $casts = [
         'check_date' => 'datetime',
         'expires_at' => 'datetime',
-        'response_data' => 'array',
     ];
 
     protected $hidden = [

@@ -4,13 +4,9 @@ namespace App\Notifications;
 
 use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Messages\MailMessage;
-use Illuminate\Notifications\Messages\BroadcastMessage;
 use Illuminate\Notifications\Notification;
-use Illuminate\Broadcasting\PrivateChannel;
-use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
-use Illuminate\Support\Facades\Lang;
 
-class ResetPasswordNotification extends Notification implements ShouldBroadcast
+class ResetPasswordNotification extends Notification
 {
     use Queueable;
 
@@ -39,22 +35,7 @@ class ResetPasswordNotification extends Notification implements ShouldBroadcast
      */
     public function via($notifiable)
     {
-        return ['database'];
-    }
-
-    /**
-     * Get the broadcast representation of the notification.
-     */
-    public function toBroadcast(object $notifiable): BroadcastMessage
-    {
-        return new BroadcastMessage([
-            'id' => $this->id,
-            'type' => 'password_reset',
-            'title' => 'Password Reset',
-            'message' => 'You have requested a password reset.',
-            'link' => url(route('password.reset', ['token' => $this->token, 'email' => $notifiable->email], false)),
-            'created_at' => now()->toISOString(),
-        ]);
+        return ['mail'];
     }
 
     /**
@@ -66,7 +47,7 @@ class ResetPasswordNotification extends Notification implements ShouldBroadcast
     public function toMail($notifiable)
     {
         $email = $notifiable->email;
-        
+
         $url = url(route('password.reset', [
             'token' => $this->token,
             'email' => $email,
@@ -87,27 +68,8 @@ class ResetPasswordNotification extends Notification implements ShouldBroadcast
     public function toArray($notifiable)
     {
         return [
-            //
+            'type' => 'password_reset',
+            'message' => 'Password reset requested.',
         ];
-    }
-
-    /**
-     * Get the channels the notification should broadcast on.
-     *
-     * @return array
-     */
-    public function broadcastOn(): array
-    {
-        return [new PrivateChannel('App.User.' . ($this->notifiable?->id ?? 'default'))];
-    }
-
-    /**
-     * Get the broadcast event name.
-     *
-     * @return string
-     */
-    public function broadcastAs(): string
-    {
-        return 'password-reset';
     }
 }

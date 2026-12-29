@@ -52,14 +52,13 @@ class KioskSessionIsolation
      */
     protected function isolateKioskSession(): void
     {
-        // Set a specific session domain for kiosk
-        config(['session.domain' => 'kiosk.' . config('session.domain')]);
-
-        // Ensure kiosk session data is separate
+        // Keep session data isolated from regular user sessions without corrupting session.domain
         if (!session()->has('kiosk_isolated') || !session('kiosk_isolated')) {
-            // Clear any non-kiosk session data
+            // Preserve only kiosk-scoped session keys
             $kioskData = [
                 'kiosk_session_id' => session('kiosk_session_id'),
+                'kiosk_doctor_id' => session('kiosk_doctor_id'),
+                'kiosk_config_id' => session('kiosk_config_id'),
                 'kiosk_isolated' => true,
                 'voice_enabled' => session('voice_enabled', false),
                 'high_contrast' => session('high_contrast', false),

@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
@@ -13,18 +14,28 @@ use App\Models\Waitlist;
 use App\Models\WaitlistEntry;
 use Carbon\Carbon;
 
-class WaitlistMonitoringJob implements ShouldQueue
+class WaitlistMonitoringJob implements ShouldQueue, ShouldBeUnique
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+
+    public int $tries = 3;
+    public array $backoff = [30, 120, 300];
+    public int $timeout = 180;
+    public bool $deleteWhenMissingModels = true;
 
     protected $doctorId;
 
     /**
      * Create a new job instance.
      */
-    public function __construct(int $doctorId = null)
+    public function __construct(?int $doctorId = null)
     {
         $this->doctorId = $doctorId;
+    }
+
+    public function uniqueId(): string
+    {
+        return 'waitlist-monitoring-' . ($this->doctorId ?? 'all');
     }
 
     /**

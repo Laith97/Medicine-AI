@@ -289,7 +289,7 @@
                     </span>
                 </div>
                 <div class="clinical-card__body clinical-table-container">
-                    <div id="clinical-dashboard-root" data-patient-id="{{ $patientId }}">
+                    <div id="clinical-dashboard-root" data-patient-id="{{ $patientId }}" data-appointment-id="{{ $appointmentId ?? '' }}">
                         <div class="clinical-placeholder clinical-placeholder--patient">
                             <div class="clinical-placeholder-icon"><i class="fas fa-heartbeat"></i></div>
                             <div class="spinner-border text-primary mb-2" role="status" style="width:1.5rem;height:1.5rem; border-width:0.18em;"></div>

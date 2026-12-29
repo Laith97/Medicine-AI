@@ -85,19 +85,34 @@ class HEPController extends Controller
         $user = $request->user();
         $query = HepProgram::with(['patient', 'diagnosis', 'hepExercises.exercise']);
 
-        if ($user->hasRole('doctor')) {
-            $query->where('doctor_id', $user->id);
-        } elseif ($user->hasRole('patient')) {
+        if ($user->isAdmin()) {
+            if ($request->filled('patient_id')) {
+                $query->where('patient_id', $request->patient_id);
+            }
+        } elseif ($user->isHospitalAdmin() && $user->hospital_id) {
+            $query->whereHas('doctor.user', fn ($q) => $q->where('hospital_id', $user->hospital_id));
+            if ($request->filled('patient_id')) {
+                $query->where('patient_id', $request->patient_id);
+            }
+        } elseif ($user->isDoctor() || ($user->isSubUser() && $user->parentUser?->isDoctor())) {
+            $effectiveDoctor = $user->getEffectiveDoctor();
+            if (!$effectiveDoctor) {
+                return response()->json(['error' => 'Doctor profile required'], 403);
+            }
+            $query->where('doctor_id', $effectiveDoctor->id);
+            if ($request->filled('patient_id')) {
+                $query->where('patient_id', $request->patient_id);
+            }
+        } elseif ($user->isPatient()) {
+            // Strictly scope to authenticated patient; ignore any spoofed patient_id filter
             $query->where('patient_id', $user->id);
+        } else {
+            return response()->json(['error' => 'Unauthorized'], 403);
         }
 
         // Apply filters
-        if ($request->has('status')) {
+        if ($request->filled('status')) {
             $query->where('status', $request->status);
-        }
-
-        if ($request->has('patient_id')) {
-            $query->where('patient_id', $request->patient_id);
         }
 
         $programs = $query->orderBy('created_at', 'desc')
@@ -250,18 +265,31 @@ class HEPController extends Controller
         $user = $request->user();
         $query = HepAssignment::with(['hepProgram', 'patient', 'assignedBy']);
 
-        if ($user->hasRole('doctor')) {
-            $query->where('assigned_by', $user->id);
-        } elseif ($user->hasRole('patient')) {
+        if ($user->isAdmin()) {
+            // Unrestricted for system admin
+        } elseif ($user->isHospitalAdmin() && $user->hospital_id) {
+            $query->whereHas('hepProgram.doctor.user', fn ($q) => $q->where('hospital_id', $user->hospital_id));
+        } elseif ($user->isDoctor() || ($user->isSubUser() && $user->parentUser?->isDoctor())) {
+            $effectiveDoctorUserId = $user->getEffectiveDoctorUser()?->id ?? $user->id;
+            $effectiveDoctor = $user->getEffectiveDoctor();
+            $query->where(function ($q) use ($effectiveDoctorUserId, $effectiveDoctor) {
+                $q->where('assigned_by', $effectiveDoctorUserId);
+                if ($effectiveDoctor) {
+                    $q->orWhereHas('hepProgram', fn ($pq) => $pq->where('doctor_id', $effectiveDoctor->id));
+                }
+            });
+        } elseif ($user->isPatient()) {
             $query->where('patient_id', $user->id);
+        } else {
+            return response()->json(['error' => 'Unauthorized'], 403);
         }
 
         // Apply filters
-        if ($request->has('status')) {
+        if ($request->filled('status')) {
             $query->where('completion_status', $request->status);
         }
 
-        if ($request->has('program_id')) {
+        if ($request->filled('program_id')) {
             $query->where('hep_program_id', $request->program_id);
         }
 
@@ -357,9 +385,12 @@ class HEPController extends Controller
             $query->where('difficulty_level', $request->difficulty_level);
         }
 
-        if ($request->has('search')) {
-            $query->where('name', 'like', '%' . $request->search . '%')
-                  ->orWhere('description', 'like', '%' . $request->search . '%');
+        if ($request->filled('search')) {
+            $search = $request->search;
+            $query->where(function ($q) use ($search) {
+                $q->where('name', 'like', '%' . $search . '%')
+                  ->orWhere('description', 'like', '%' . $search . '%');
+            });
         }
 
         $exercises = $query->orderBy('name')->paginate(20);

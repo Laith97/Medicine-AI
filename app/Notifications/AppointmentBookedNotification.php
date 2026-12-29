@@ -25,11 +25,7 @@ class AppointmentBookedNotification extends Notification implements ShouldBroadc
     {
         $this->appointment = $appointment;
 
-        // Use realtime queue for instant processing
-        $this->onQueue('realtime');
 
-        // Ensure notification is broadcast immediately
-        $this->delay(0);
     }
 
     /**
@@ -192,20 +188,6 @@ class AppointmentBookedNotification extends Notification implements ShouldBroadc
         return new BroadcastMessage($compressedPayload);
     }
 
-    /**
-     * Get the channels the event should broadcast on.
-     *
-     * @return array
-     */
-    public function broadcastOn(): array
-    {
-        $userId = $this->notifiable?->id
-            ?? $this->appointment->doctor?->user_id
-            ?? $this->appointment->patient_id
-            ?? 'default';
-
-        return [new PrivateChannel('App.User.' . $userId)];
-    }
 
     /**
      * Get the broadcast event name.

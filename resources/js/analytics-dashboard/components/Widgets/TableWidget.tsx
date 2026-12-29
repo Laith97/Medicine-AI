@@ -8,7 +8,23 @@ interface TableWidgetProps {
 }
 
 const TableWidget: React.FC<TableWidgetProps> = ({ widget, isEditMode, onUpdate }) => {
-  const { title } = widget;
+  const { title, data } = widget;
+  const { labels = [], datasets = [], rows } = data || {};
+
+  const columns: string[] = labels.length > 0
+    ? labels.map((label: string) => String(label))
+    : datasets.length > 0
+      ? datasets.map((ds: any, idx: number) => ds.label || `Series ${idx + 1}`)
+      : ['Column 1', 'Column 2', 'Column 3'];
+
+  const tableRows: Array<Array<string | number>> = labels.length > 0
+    ? labels.map((label: string, rowIdx: number) => [
+        label,
+        ...datasets.map((ds: any) => ds.data?.[rowIdx] ?? '-'),
+      ])
+    : Array.isArray(rows) && rows.length > 0
+      ? rows
+      : [columns.map(() => 'No data available')];
 
   if (isEditMode) {
     return (
@@ -35,23 +51,23 @@ const TableWidget: React.FC<TableWidgetProps> = ({ widget, isEditMode, onUpdate 
         <table className="min-w-full divide-y divide-gray-200">
           <thead className="bg-gray-50">
             <tr>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                Column 1
-              </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                Column 2
-              </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                Column 3
-              </th>
+              {columns.map((column, idx) => (
+                <th key={idx} className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                  {column}
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody className="bg-white divide-y divide-gray-200">
-            <tr>
-              <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">Data 1</td>
-              <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">Data 2</td>
-              <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">Data 3</td>
-            </tr>
+            {tableRows.map((row, rowIdx) => (
+              <tr key={rowIdx}>
+                {columns.map((_, colIdx) => (
+                  <td key={colIdx} className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                    {String(row[colIdx] ?? '-')}
+                  </td>
+                ))}
+              </tr>
+            ))}
           </tbody>
         </table>
       </div>

@@ -327,7 +327,7 @@ function notificationDropdown() {
             try {
                 const csrfToken = document.querySelector('meta[name="csrf-token"]').content;
                 // Use web route instead of API route (web uses session auth, not Sanctum)
-                const markReadUrl = '/notifications/' + notificationId + '/mark-read?_token=' + encodeURIComponent(csrfToken);
+                const markReadUrl = '/notifications/' + encodeURIComponent(notificationId) + '/mark-read';
                 console.log('🔔 Fetch URL:', markReadUrl);
                 const response = await fetch(markReadUrl, {
                     method: 'POST',
@@ -335,6 +335,7 @@ function notificationDropdown() {
                     headers: {
                         'Content-Type': 'application/json',
                         'Accept': 'application/json',
+                        'X-CSRF-TOKEN': csrfToken,
                         'X-Requested-With': 'XMLHttpRequest'
                     }
                 });

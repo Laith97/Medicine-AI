@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Appointment;
+use App\Models\DoctorKioskConfig;
 use App\Models\Kiosk;
 use App\Models\KioskSession;
 use App\Services\AuditLoggingService;
@@ -10,7 +11,6 @@ use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\View\View;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 
@@ -21,76 +21,29 @@ class KioskController extends Controller
      */
     public function welcome(Request $request): View
     {
-        // Validate the token and doctor parameters if provided
         $token = $request->query('token');
         $doctorId = $request->query('doctor');
 
-        if ($token && $doctorId) {
-            // Verify the token is valid for this doctor
-            $kioskConfig = \DB::table('doctor_kiosk_configs')
-                ->where('kiosk_token', $token)
-                ->where('doctor_id', $doctorId)
+        if ($token) {
+            $kioskConfig = DoctorKioskConfig::where('kiosk_token', (string) $token)
+                ->where('is_active', true)
                 ->first();
 
             if (!$kioskConfig) {
-                // Check if the doctor exists using DB query to avoid model issues
-                $doctorExists = \DB::table('doctors')->where('id', $doctorId)->exists();
-                if (!$doctorExists) {
-                    // Check if this might be a user ID instead of doctor ID
-                    $userAsDoctor = \DB::table('users')->where('id', $doctorId)->where('role', 'doctor')->first();
-                    if ($userAsDoctor) {
-                        // Find the actual doctor profile for this user
-                        $actualDoctor = \DB::table('doctors')->where('user_id', $doctorId)->first();
-                        if ($actualDoctor) {
-                            // Redirect to the correct URL with the actual doctor ID
-                            $correctUrl = url('/kiosk') . '?token=' . $token . '&doctor=' . $actualDoctor->id;
-                            return redirect($correctUrl);
-                        }
-                    }
-
-                    abort(403, 'Invalid doctor ID.');
-                }
-
-                // For now, allow access with a warning that the kiosk isn't fully configured
-                session(['kiosk_doctor_id' => $doctorId, 'kiosk_token' => $token]);
-                session()->flash('warning', 'This kiosk is not fully configured. Please contact your administrator.');
-            } else {
-                // Store doctor context in session for this kiosk session
-                session(['kiosk_doctor_id' => $doctorId]);
+                abort(403, 'Invalid or inactive kiosk access token.');
             }
-        } elseif ($token) {
-            // Token provided without doctor ID - try to find by token only
-            $kioskConfig = \DB::table('doctor_kiosk_configs')
-                ->where('kiosk_token', $token)
-                ->first();
 
-            if ($kioskConfig) {
-                session(['kiosk_doctor_id' => $kioskConfig->doctor_id]);
-            } else {
-                abort(403, 'Invalid kiosk access token.');
+            if ($doctorId !== null && (int) $doctorId !== (int) $kioskConfig->doctor_id) {
+                abort(403, 'Invalid kiosk configuration.');
             }
-        } elseif ($doctorId) {
-            // Doctor ID provided without token - check if doctor exists
-            $doctorExists = \DB::table('doctors')->where('id', $doctorId)->exists();
-            if (!$doctorExists) {
-                // Check if this might be a user ID instead of doctor ID
-                $userAsDoctor = \DB::table('users')->where('id', $doctorId)->where('role', 'doctor')->first();
-                if ($userAsDoctor) {
-                    // Find the actual doctor profile for this user
-                    $actualDoctor = \DB::table('doctors')->where('user_id', $doctorId)->first();
-                    if ($actualDoctor) {
-                        // Redirect to the correct URL with the actual doctor ID
-                        $correctUrl = url('/kiosk') . '?doctor=' . $actualDoctor->id;
-                        if ($token) {
-                            $correctUrl .= '&token=' . $token;
-                        }
-                        return redirect($correctUrl);
-                    }
-                }
 
-                abort(403, 'Invalid doctor ID.');
-            }
-            session(['kiosk_doctor_id' => $doctorId]);
+            session([
+                'kiosk_doctor_id' => (int) $kioskConfig->doctor_id,
+                'kiosk_config_id' => (int) $kioskConfig->id,
+            ]);
+        } else {
+            // Require an already-verified active kiosk session (no ?doctor= bypass)
+            $this->requireAuthorizedKioskDoctorId();
         }
 
         // Start a kiosk session if not already started
@@ -104,6 +57,7 @@ class KioskController extends Controller
      */
     public function checkinStart(Request $request): View
     {
+        $this->requireAuthorizedKioskDoctorId();
         $this->ensureKioskSession($request);
 
         return view('kiosk.checkin.start');
@@ -114,6 +68,7 @@ class KioskController extends Controller
      */
     public function checkinSearch(Request $request): View
     {
+        $this->requireAuthorizedKioskDoctorId();
         $this->ensureKioskSession($request);
 
         return view('kiosk.checkin.search');
@@ -124,6 +79,7 @@ class KioskController extends Controller
      */
     public function checkinSearchSubmit(Request $request): RedirectResponse|View
     {
+        $kioskDoctorId = $this->requireAuthorizedKioskDoctorId();
         $this->ensureKioskSession($request);
 
         $validator = Validator::make($request->all(), [
@@ -136,12 +92,12 @@ class KioskController extends Controller
         }
 
         try {
-            // Search for appointments directly instead of using API call
-            $query = \App\Models\Appointment::with(['doctor', 'patient'])
+            // Strictly scope search to this kiosk's authorized doctor
+            $query = Appointment::with(['doctor.user', 'patient'])
+                ->where('doctor_id', $kioskDoctorId)
                 ->where('status', 'confirmed')
                 ->whereDate('appointment_date', '>=', today());
 
-            // Apply the appropriate search filter based on search_type
             switch ($request->search_type) {
                 case 'name':
                     $query->where(function ($q) use ($request) {
@@ -159,17 +115,16 @@ class KioskController extends Controller
                           });
                     });
                     break;
-                case 'appointment_number':
-                    $query->where('id', $request->search_value);
-                    break;
-                default:
-                    // For other search types, default to searching by name
+                case 'email':
                     $query->where(function ($q) use ($request) {
-                        $q->where('guest_name', 'LIKE', '%' . $request->search_value . '%')
+                        $q->where('guest_email', 'LIKE', '%' . $request->search_value . '%')
                           ->orWhereHas('patient', function ($patientQuery) use ($request) {
-                              $patientQuery->where('name', 'LIKE', '%' . $request->search_value . '%');
+                              $patientQuery->where('email', 'LIKE', '%' . $request->search_value . '%');
                           });
                     });
+                    break;
+                case 'appointment_number':
+                    $query->where('id', $request->search_value);
                     break;
             }
 
@@ -218,6 +173,8 @@ class KioskController extends Controller
      */
     public function checkinVerify(Request $request, Appointment $appointment): View
     {
+        $kioskDoctorId = $this->requireAuthorizedKioskDoctorId();
+        $this->assertAppointmentBelongsToKiosk($appointment, $kioskDoctorId);
         $this->ensureKioskSession($request);
 
         // Load appointment with related data
@@ -231,6 +188,8 @@ class KioskController extends Controller
      */
     public function checkinConfirm(Request $request, Appointment $appointment): RedirectResponse
     {
+        $kioskDoctorId = $this->requireAuthorizedKioskDoctorId();
+        $this->assertAppointmentBelongsToKiosk($appointment, $kioskDoctorId);
         $this->ensureKioskSession($request);
 
         $validator = Validator::make($request->all(), [
@@ -289,6 +248,8 @@ class KioskController extends Controller
      */
     public function checkinSuccess(Request $request, Appointment $appointment): View
     {
+        $kioskDoctorId = $this->requireAuthorizedKioskDoctorId();
+        $this->assertAppointmentBelongsToKiosk($appointment, $kioskDoctorId);
         $this->ensureKioskSession($request);
 
         $appointment->load(['doctor.user', 'patient']);
@@ -301,6 +262,8 @@ class KioskController extends Controller
      */
     public function paymentAmount(Request $request, Appointment $appointment): View
     {
+        $kioskDoctorId = $this->requireAuthorizedKioskDoctorId();
+        $this->assertAppointmentBelongsToKiosk($appointment, $kioskDoctorId);
         $this->ensureKioskSession($request);
 
         $appointment->load(['doctor.user']);
@@ -313,6 +276,8 @@ class KioskController extends Controller
      */
     public function paymentCard(Request $request, Appointment $appointment): View
     {
+        $kioskDoctorId = $this->requireAuthorizedKioskDoctorId();
+        $this->assertAppointmentBelongsToKiosk($appointment, $kioskDoctorId);
         $this->ensureKioskSession($request);
 
         $appointment->load(['doctor.user']);
@@ -325,29 +290,33 @@ class KioskController extends Controller
      */
     public function paymentProcess(Request $request, Appointment $appointment): RedirectResponse
     {
+        $kioskDoctorId = $this->requireAuthorizedKioskDoctorId();
+        $this->assertAppointmentBelongsToKiosk($appointment, $kioskDoctorId);
         $this->ensureKioskSession($request);
 
         try {
-            // Determine the payment amount (could be appointment fee, consultation fee, or other charges)
-            $amount = $appointment->fee ?? $appointment->doctor->consultation_fee ?? 0;
-
-            // Ensure amount is in cents for Stripe
-            $amountInCents = (int)($amount * 100);
+            $amount = $appointment->fee ?? $appointment->doctor?->consultation_fee ?? 0;
+            $amountInCents = (int) round(((float) $amount) * 100);
 
             if ($amountInCents <= 0) {
-                // If no payment is required, redirect to success
                 return redirect()->route('kiosk.payment.receipt', $appointment);
             }
 
-            // For now, simulate payment processing directly instead of API call
-            // In a real implementation, this would create a payment intent with Stripe
             $sessionId = session('kiosk_session_id');
             if (!$sessionId) {
                 return back()->with('error', 'No active kiosk session found. Please start again.');
             }
 
-            // For now, just redirect to receipt since we're simulating the payment process
-            return redirect()->route('kiosk.payment.receipt', $appointment);
+            // Require a verified succeeded KioskPayment record before showing the receipt
+            $hasSucceededPayment = $appointment->kioskPayments()
+                ->where('status', 'succeeded')
+                ->exists();
+
+            if ($hasSucceededPayment) {
+                return redirect()->route('kiosk.payment.receipt', $appointment);
+            }
+
+            return back()->with('error', 'Payment must be completed via card checkout before viewing the receipt.');
         } catch (\Exception $e) {
             Log::error('Kiosk payment processing exception', [
                 'error' => $e->getMessage(),
@@ -363,6 +332,8 @@ class KioskController extends Controller
      */
     public function paymentReceipt(Request $request, Appointment $appointment): View
     {
+        $kioskDoctorId = $this->requireAuthorizedKioskDoctorId();
+        $this->assertAppointmentBelongsToKiosk($appointment, $kioskDoctorId);
         $this->ensureKioskSession($request);
 
         $appointment->load(['doctor.user', 'kioskPayments']);
@@ -371,12 +342,14 @@ class KioskController extends Controller
     }
 
     /**
-     * Start a kiosk session
+     * Start a kiosk session directly (no self-HTTP loopback)
      */
     public function startSession(Request $request): JsonResponse
     {
+        $kioskDoctorId = $this->requireAuthorizedKioskDoctorId();
+
         $validator = Validator::make($request->all(), [
-            'kiosk_id' => 'required|exists:kiosks,id',
+            'kiosk_id' => 'nullable|exists:kiosks,id',
         ]);
 
         if ($validator->fails()) {
@@ -392,39 +365,37 @@ class KioskController extends Controller
         }
 
         try {
-            // Call the API to start session
-            $response = Http::timeout(30)->post(url('/api/kiosk-sessions/start/'.$request->kiosk_id));
-
-            if ($response->successful()) {
-                $data = $response->json();
-
-                if ($data['success']) {
-                    $sessionId = $data['data']['session']['session_id'];
-                    session(['kiosk_session_id' => $sessionId]);
-
-                    // Log successful session start
-                    AuditLoggingService::logKioskSessionStarted($request->kiosk_id, $sessionId, [
-                        'ip_address' => $request->ip(),
-                        'user_agent' => $request->userAgent(),
-                    ]);
-
-                    return response()->json([
-                        'success' => true,
-                        'session_id' => $sessionId,
-                    ]);
-                }
+            $kioskId = $request->kiosk_id;
+            if ($kioskId) {
+                KioskSession::where('kiosk_id', $kioskId)
+                    ->where('status', 'active')
+                    ->update(['status' => 'abandoned', 'end_time' => now()]);
             }
 
-            // Log failed session start
-            AuditLoggingService::logKioskSecurityEvent('session_start_failed', null, [
-                'kiosk_id' => $request->kiosk_id,
-                'response_status' => $response->status(),
+            $sessionId = 'kiosk_' . bin2hex(random_bytes(16)) . '_' . time();
+            KioskSession::create([
+                'session_id' => $sessionId,
+                'kiosk_id' => $kioskId,
+                'start_time' => now(),
+                'status' => 'active',
+                'session_data' => [
+                    'doctor_id' => $kioskDoctorId,
+                    'ip_address' => $request->ip(),
+                    'user_agent' => $request->userAgent(),
+                ],
+            ]);
+
+            session(['kiosk_session_id' => $sessionId]);
+
+            AuditLoggingService::logKioskSessionStarted($kioskId, $sessionId, [
+                'ip_address' => $request->ip(),
+                'user_agent' => $request->userAgent(),
             ]);
 
             return response()->json([
-                'success' => false,
-                'message' => 'Failed to start kiosk session',
-            ], 500);
+                'success' => true,
+                'session_id' => $sessionId,
+            ]);
         } catch (\Exception $e) {
             Log::error('Kiosk session start exception', [
                 'error' => $e->getMessage(),
@@ -444,10 +415,11 @@ class KioskController extends Controller
     }
 
     /**
-     * End a kiosk session
+     * End a kiosk session directly (no self-HTTP loopback)
      */
     public function endSession(Request $request): JsonResponse
     {
+        $kioskDoctorId = $this->requireAuthorizedKioskDoctorId();
         $sessionId = session('kiosk_session_id');
 
         if (!$sessionId) {
@@ -463,37 +435,37 @@ class KioskController extends Controller
         }
 
         try {
-            // Call the API to end session
-            $response = Http::timeout(30)->post(url('/api/kiosk-sessions/'.$sessionId.'/end'));
+            $kioskSession = KioskSession::where('session_id', $sessionId)->first();
+            $sessionDoctorId = $kioskSession?->session_data['doctor_id'] ?? null;
 
-            // Clear session regardless of API response
-            session()->forget('kiosk_session_id');
-
-            // Log session end
-            AuditLoggingService::logKioskSessionEnded(null, $sessionId, [
-                'ip_address' => $request->ip(),
-                'user_agent' => $request->userAgent(),
-                'api_response_success' => $response->successful(),
-            ]);
-
-            if ($response->successful()) {
-                return response()->json([
-                    'success' => true,
-                    'message' => 'Session ended successfully',
-                ]);
-            } else {
+            if ($kioskSession && $sessionDoctorId !== null && (int) $sessionDoctorId !== $kioskDoctorId) {
                 return response()->json([
                     'success' => false,
-                    'message' => 'Session cleanup completed with warnings',
-                ], 200);
+                    'message' => 'Unauthorized kiosk session.',
+                ], 403);
             }
+
+            if ($kioskSession && $kioskSession->status === 'active') {
+                $kioskSession->end('completed');
+            }
+
+            session()->forget('kiosk_session_id');
+
+            AuditLoggingService::logKioskSessionEnded($kioskSession?->kiosk_id, $sessionId, [
+                'ip_address' => $request->ip(),
+                'user_agent' => $request->userAgent(),
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Session ended successfully',
+            ]);
         } catch (\Exception $e) {
             Log::error('Kiosk session end exception', [
                 'error' => $e->getMessage(),
                 'session_id' => $sessionId,
             ]);
 
-            // Still clear session even if API call fails
             session()->forget('kiosk_session_id');
 
             AuditLoggingService::logKioskSecurityEvent('session_end_exception', $sessionId, [
@@ -539,6 +511,41 @@ class KioskController extends Controller
             'success' => true,
             'message' => 'Preferences updated successfully',
         ]);
+    }
+
+    /**
+     * Require an active, verified kiosk configuration bound to a doctor in session.
+     */
+    private function requireAuthorizedKioskDoctorId(): int
+    {
+        $configId = session('kiosk_config_id');
+        $doctorId = session('kiosk_doctor_id');
+
+        if (!$configId || !$doctorId) {
+            abort(403, 'Valid kiosk access token required.');
+        }
+
+        $activeConfig = DoctorKioskConfig::whereKey($configId)
+            ->where('doctor_id', (int) $doctorId)
+            ->where('is_active', true)
+            ->exists();
+
+        if (!$activeConfig) {
+            session()->forget(['kiosk_config_id', 'kiosk_doctor_id', 'kiosk_session_id']);
+            abort(403, 'Kiosk configuration is inactive or invalid.');
+        }
+
+        return (int) $doctorId;
+    }
+
+    /**
+     * Ensure an appointment belongs to the authorized kiosk doctor.
+     */
+    private function assertAppointmentBelongsToKiosk(Appointment $appointment, int $kioskDoctorId): void
+    {
+        if ((int) $appointment->doctor_id !== $kioskDoctorId) {
+            abort(403, 'Appointment does not belong to this kiosk.');
+        }
     }
 
     /**

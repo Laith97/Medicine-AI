@@ -1,3 +1,4 @@
+import React, { useState, useEffect } from 'react';
 import ClinicalMonitoringService from './ClinicalMonitoringService';
 import TreatmentOptimization from './TreatmentOptimization';
 import { Activity, Zap, Brain, TrendingUp, AlertTriangle, CheckCircle } from 'lucide-react';
@@ -93,6 +94,15 @@ const ClinicalDashboard = ({ patientId, appointmentId }) => {
             }
         };
     }, [patientId]);
+
+    const handleAcknowledge = async (alertId) => {
+        try {
+            await ClinicalMonitoringService.acknowledgeAlert(alertId);
+            setAlerts(prev => prev.filter(alert => alert.id !== alertId));
+        } catch (error) {
+            console.error('Failed to acknowledge alert');
+        }
+    };
 
     return (
         <div className="space-y-6">
@@ -245,7 +255,7 @@ const ClinicalDashboard = ({ patientId, appointmentId }) => {
                                                 </div>
                                             </div>
                                             <button 
-                                                onClick={() => ClinicalMonitoringService.acknowledgeAlert(alert.id)}
+                                                onClick={() => handleAcknowledge(alert.id)}
                                                 className="px-4 py-1.5 bg-white border border-gray-200 rounded-lg text-sm font-semibold text-gray-700 hover:bg-gray-50 hover:border-gray-300 transition shadow-sm"
                                             >
                                                 Acknowledge

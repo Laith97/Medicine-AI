@@ -128,17 +128,6 @@ class HEPProgramGenerated extends Notification implements ShouldQueue, ShouldBro
         }
     }
 
-    /**
-     * Get the channels the notification should broadcast on.
-     *
-     * @return array
-     */
-    public function broadcastOn(): array
-    {
-        // Use program's patient_id directly since notifiable may be null during queue processing
-        $userId = $this->program->patient_id ?? $this->notifiable?->id ?? 'default';
-        return [new PrivateChannel('App.User.' . $userId)];
-    }
 
     /**
      * Get the broadcast event name.

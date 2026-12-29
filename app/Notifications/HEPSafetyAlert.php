@@ -27,7 +27,6 @@ class HEPSafetyAlert extends Notification implements ShouldQueue, ShouldBroadcas
         $this->patient = $patient;
         $this->alerts = $alerts;
         $this->alertType = $alertType;
-        $this->onQueue('realtime');
         $this->delay(0);
     }
 
@@ -147,15 +146,6 @@ class HEPSafetyAlert extends Notification implements ShouldQueue, ShouldBroadcas
         return $maxSeverity;
     }
 
-    /**
-     * Get the channels the notification should broadcast on.
-     *
-     * @return array
-     */
-    public function broadcastOn(): array
-    {
-        return [new PrivateChannel('App.User.' . ($this->notifiable?->id ?? 'default'))];
-    }
 
     /**
      * Get the broadcast event name.

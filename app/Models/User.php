@@ -95,6 +95,14 @@ class User extends Authenticatable
     use HasFactory, Notifiable, HasApiTokens;
 
     /**
+     * Private broadcast channel name for this user's notifications.
+     */
+    public function receivesBroadcastNotificationsOn(): string
+    {
+        return 'App.User.' . $this->id;
+    }
+
+    /**
      * The attributes that are mass assignable.
      *
      * @var list<string>
@@ -154,6 +162,9 @@ class User extends Authenticatable
             'monthly_cost_limit' => 'decimal:2',
             'trial_ends_at' => 'datetime',
             'trial_used' => 'boolean',
+            'subscription_ends_at' => 'datetime',
+            'subscription_active' => 'boolean',
+            'is_active' => 'boolean',
             'is_sub_user' => 'boolean',
             'requires_password_reset' => 'boolean',
         ];

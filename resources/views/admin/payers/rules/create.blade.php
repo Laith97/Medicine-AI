@@ -10,12 +10,12 @@
                 <h1 class="h3 mb-0">Create New Rule</h1>
                 <p class="text-muted">{{ $payer->name }} ({{ $payer->payer_id }})</p>
             </div>
-            <a href="{{ route('admin.payers.rules.index', $payer) }}" class="btn btn-outline-secondary">
+            <a href="{{ \App\Support\SafeRoute::to('admin.payers.rules.index', $payer) }}" class="btn btn-outline-secondary">
                 <i class="fas fa-arrow-left me-2"></i>Back to Rules
             </a>
         </div>
 
-        <form action="{{ route('admin.payers.rules.store', $payer) }}" method="POST" id="ruleForm">
+        <form action="{{ \App\Support\SafeRoute::to('admin.payers.rules.store', $payer) }}" method="POST" id="ruleForm">
             @csrf
 
             <div class="row">
@@ -103,7 +103,7 @@
                     <div class="card">
                         <div class="card-body">
                             <div class="d-flex justify-content-end gap-2">
-                                <a href="{{ route('admin.payers.rules.index', $payer) }}" class="btn btn-outline-secondary">Cancel</a>
+                                <a href="{{ \App\Support\SafeRoute::to('admin.payers.rules.index', $payer) }}" class="btn btn-outline-secondary">Cancel</a>
                                 <button type="submit" class="btn btn-primary">
                                     <i class="fas fa-save me-2"></i>Create Rule
                                 </button>

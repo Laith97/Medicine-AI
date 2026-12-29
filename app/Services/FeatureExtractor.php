@@ -9,6 +9,39 @@ use Illuminate\Support\Facades\Log;
 
 class FeatureExtractor
 {
+    private array $patientAppointmentsCache = [];
+    private array $patientDiagnosesCache = [];
+    private array $patientMedicationCache = [];
+
+    /**
+     * Clear per-patient caches (e.g. between training runs).
+     */
+    public function clearCache(): void
+    {
+        $this->patientAppointmentsCache = [];
+        $this->patientDiagnosesCache = [];
+        $this->patientMedicationCache = [];
+    }
+
+    public function getHighRiskConditionsList(): array
+    {
+        return $this->getHighRiskConditions();
+    }
+
+    private function getPatientAppointments(User $patient): \Illuminate\Support\Collection
+    {
+        $patientId = (int) $patient->id;
+        if (! isset($this->patientAppointmentsCache[$patientId])) {
+            $this->patientAppointmentsCache[$patientId] = Appointment::where('patient_id', $patientId)
+                ->select(['id', 'patient_id', 'status', 'appointment_date', 'created_at'])
+                ->orderBy('appointment_date')
+                ->limit(500)
+                ->get();
+        }
+
+        return $this->patientAppointmentsCache[$patientId];
+    }
+
     public const FEATURE_NAMES = [
         'no_show_count',
         'cancellation_count',
@@ -117,22 +150,28 @@ class FeatureExtractor
     private function getNoShowCount(User $patient, Appointment $appointment): int
     {
         if (!$patient->id || !$appointment->appointment_date) return 0;
-        return (int) Appointment::where('patient_id', $patient->id)
-            ->whereIn('status', ['missed', 'no_show'])
-            ->where('appointment_date', '<', $appointment->appointment_date)
+        $target = Carbon::parse($appointment->appointment_date);
+
+        return $this->getPatientAppointments($patient)
+            ->filter(function ($appt) use ($target) {
+                return in_array($appt->status, ['missed', 'no_show'], true)
+                    && $appt->appointment_date
+                    && Carbon::parse($appt->appointment_date)->lt($target);
+            })
             ->count();
     }
 
     private function getLastVisitDays(User $patient, Appointment $appointment): int
     {
         if (!$patient->id || !$appointment->appointment_date) return $this->getDefaultLastVisitDays();
-        $last = Appointment::where('patient_id', $patient->id)
-            ->where('appointment_date', '<', $appointment->appointment_date)
-            ->orderBy('appointment_date', 'desc')
-            ->first();
-        if (!$last || !$last->appointment_date) return $this->getDefaultLastVisitDays();
         try {
-            $days = (int) abs(Carbon::parse($appointment->appointment_date)->diffInDays(Carbon::parse($last->appointment_date)));
+            $target = Carbon::parse($appointment->appointment_date);
+            $last = $this->getPatientAppointments($patient)
+                ->filter(fn ($appt) => $appt->appointment_date && Carbon::parse($appt->appointment_date)->lt($target))
+                ->sortByDesc('appointment_date')
+                ->first();
+            if (!$last || !$last->appointment_date) return $this->getDefaultLastVisitDays();
+            $days = (int) abs($target->diffInDays(Carbon::parse($last->appointment_date)));
             return min(730, max(0, $days));
         } catch (\Exception $e) {
             return $this->getDefaultLastVisitDays();
@@ -156,15 +195,19 @@ class FeatureExtractor
     private function getChronicConditionCount(User $patient): int
     {
         try {
-            $diagnoses = \App\Models\Diagnosis::where('patient_id', $patient->id)->whereNotNull('diagnosis_text')->get();
+            $patientId = (int) $patient->id;
+            if (! isset($this->patientDiagnosesCache[$patientId])) {
+                $this->patientDiagnosesCache[$patientId] = \App\Models\Diagnosis::where('patient_id', $patient->id)
+                    ->whereNotNull('diagnosis_text')
+                    ->select(['id', 'patient_id', 'diagnosis_text', 'requires_hospitalization', 'severity'])
+                    ->limit(500)
+                    ->get();
+            }
+            $diagnoses = $this->patientDiagnosesCache[$patientId];
             $found = [];
             foreach ($diagnoses as $d) {
                 $text = strtolower(trim($d->diagnosis_text ?? ''));
                 if ($text === '') continue;
-                // Prefer severity flag for production ground truth
-                if (isset($d->requires_hospitalization) && $d->requires_hospitalization) {
-                    // still count as chronic but via severity
-                }
                 foreach ($this->getHighRiskConditions() as $cond) {
                     if (strpos($text, strtolower($cond)) !== false) $found[$cond] = true;
                 }
@@ -209,22 +252,30 @@ class FeatureExtractor
     private function getCancellationCount(User $patient, Appointment $appointment): int
     {
         if (!$patient->id || !$appointment->appointment_date) return 0;
-        return (int) Appointment::where('patient_id', $patient->id)
-            ->where('status', 'cancelled')
-            ->where('appointment_date', '<', $appointment->appointment_date)
+        $target = Carbon::parse($appointment->appointment_date);
+
+        return $this->getPatientAppointments($patient)
+            ->filter(function ($appt) use ($target) {
+                return $appt->status === 'cancelled'
+                    && $appt->appointment_date
+                    && Carbon::parse($appt->appointment_date)->lt($target);
+            })
             ->count();
     }
 
     private function getVisitFrequency(User $patient, Appointment $appointment): float
     {
         try {
-            $first = Appointment::where('patient_id', $patient->id)->orderBy('appointment_date','asc')->first();
+            $appointments = $this->getPatientAppointments($patient);
+            $first = $appointments->first();
             if (!$first || !$first->appointment_date) return 0.0;
             // Use appointment_date as reference for determinism, not now()
             $ref = $appointment->appointment_date ? Carbon::parse($appointment->appointment_date) : Carbon::now();
             $firstDate = Carbon::parse($first->appointment_date);
             $days = max(1, abs($ref->diffInDays($firstDate)));
-            $total = Appointment::where('patient_id', $patient->id)->where('appointment_date','<=',$ref)->count();
+            $total = $appointments
+                ->filter(fn ($appt) => $appt->appointment_date && Carbon::parse($appt->appointment_date)->lte($ref))
+                ->count();
             return round(min(52, ($total / $days) * 365), 2);
         } catch (\Exception $e) {
             return 0.0;
@@ -234,13 +285,19 @@ class FeatureExtractor
     private function getCurrentMedicationCount(User $patient): int
     {
         try {
+            $patientId = (int) $patient->id;
+            if (array_key_exists($patientId, $this->patientMedicationCache)) {
+                return $this->patientMedicationCache[$patientId];
+            }
             $pd = $patient->patientData ?? null;
-            if (!$pd || !isset($pd->past_medications)) return 0;
+            if (!$pd || !isset($pd->past_medications)) {
+                return $this->patientMedicationCache[$patientId] = 0;
+            }
             $meds = $pd->past_medications;
-            if (is_array($meds)) return min(15, count(array_filter($meds)));
-            if (is_string($meds)) return min(15, count(array_filter(array_map('trim', explode(',', $meds)))));
-            if (is_numeric($meds)) return min(15, (int)$meds);
-            return 0;
+            if (is_array($meds)) return $this->patientMedicationCache[$patientId] = min(15, count(array_filter($meds)));
+            if (is_string($meds)) return $this->patientMedicationCache[$patientId] = min(15, count(array_filter(array_map('trim', explode(',', $meds)))));
+            if (is_numeric($meds)) return $this->patientMedicationCache[$patientId] = min(15, (int)$meds);
+            return $this->patientMedicationCache[$patientId] = 0;
         } catch (\Exception $e) {
             return 0;
         }

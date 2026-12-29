@@ -94,27 +94,35 @@ class WaitlistService
             })
             ->get();
 
+        // Preload existing confirmed/pending appointments across the window in one query
+        $bookedByDate = Appointment::where('doctor_id', $doctorId)
+            ->whereBetween('appointment_date', [now()->startOfDay(), $endDate->copy()->endOfDay()])
+            ->whereIn('status', ['confirmed', 'pending'])
+            ->get(['appointment_date'])
+            ->groupBy(fn ($appt) => $appt->appointment_date->toDateString());
+
         // Iterate through each day and check availability
-        $date = now();
+        $date = now()->startOfDay();
         while ($date <= $endDate) {
+            $dateKey = $date->toDateString();
             $dayName = strtolower($date->format('l'));
+            $dayBooked = $bookedByDate->get($dateKey, collect());
 
             foreach ($templates as $template) {
                 if ($template->day_of_week !== $dayName) {
                     continue;
                 }
 
-                // Count existing appointments for this doctor on this day/time range
-                $bookingCount = Appointment::where('doctor_id', $doctorId)
-                    ->whereDate('appointment_date', $date->toDateString())
-                    ->whereTime('appointment_date', '>=', $template->start_time)
-                    ->whereTime('appointment_date', '<', $template->end_time)
-                    ->whereIn('status', ['confirmed', 'pending'])
-                    ->count();
+                $startTime = Carbon::parse($template->start_time)->format('H:i:s');
+                $endTime = Carbon::parse($template->end_time)->format('H:i:s');
+                $bookingCount = $dayBooked->filter(function ($appt) use ($startTime, $endTime) {
+                    $time = $appt->appointment_date->format('H:i:s');
+                    return $time >= $startTime && $time < $endTime;
+                })->count();
 
                 if ($bookingCount < ($template->max_bookings_per_slot ?: 1)) {
                     $availableSlots[] = [
-                        'date' => $date->toDateString(),
+                        'date' => $dateKey,
                         'time' => $template->start_time,
                         'duration' => $template->slot_duration,
                         'slot_id' => $template->id,
@@ -137,8 +145,9 @@ class WaitlistService
         $appointmentDate = $cancelledAppointment->appointment_date->toDateString();
         $appointmentTime = $cancelledAppointment->appointment_date->format('H:i:s');
 
-        // Find active waitlists for this doctor
-        $waitlists = Waitlist::where('doctor_id', $doctorId)
+        // Find active waitlists for this doctor (eager-load patient to avoid N+1)
+        $waitlists = Waitlist::with('patient')
+            ->where('doctor_id', $doctorId)
             ->active()
             ->orderByRaw("
                 CASE priority_level
@@ -163,7 +172,7 @@ class WaitlistService
                 ]);
 
                 // Offer slot to patient
-                $this->offerSlotToPatient($entry);
+                $this->offerSlotToPatient($entry, $waitlist);
 
                 // Only offer to first matching patient
                 break;
@@ -174,9 +183,9 @@ class WaitlistService
     /**
      * Offer slot to patient
      */
-    public function offerSlotToPatient(WaitlistEntry $entry): void
+    public function offerSlotToPatient(WaitlistEntry $entry, ?Waitlist $waitlist = null): void
     {
-        $waitlist = $entry->waitlist;
+        $waitlist = $waitlist ?: $entry->waitlist;
         $patient = $waitlist->patient;
 
         // Set response deadline (24 hours)
@@ -212,17 +221,30 @@ class WaitlistService
      */
     public function acceptSlotOffer(int $entryId): bool
     {
-        $entry = WaitlistEntry::findOrFail($entryId);
+        [$entry, $appointment] = DB::transaction(function () use ($entryId) {
+            $entry = WaitlistEntry::whereKey($entryId)
+                ->lockForUpdate()
+                ->firstOrFail();
 
-        if (!$entry->isOffered() || $entry->isResponseDeadlinePassed()) {
-            throw new \Exception('Slot offer is no longer valid');
-        }
+            if (!$entry->isOffered() || $entry->isResponseDeadlinePassed()) {
+                throw new \Exception('Slot offer is no longer valid');
+            }
 
-        return DB::transaction(function () use ($entry) {
             $waitlist = $entry->waitlist;
+            $appointmentStart = Carbon::parse($entry->formatted_slot);
+
+            // Prevent double-booking the offered slot under lock
+            $conflict = Appointment::where('doctor_id', $waitlist->doctor_id)
+                ->where('appointment_date', $appointmentStart)
+                ->whereIn('status', ['pending', 'confirmed', 'checked_in'])
+                ->lockForUpdate()
+                ->exists();
+
+            if ($conflict) {
+                throw new \RuntimeException('Slot is no longer available');
+            }
 
             // Create appointment from the slot
-            $appointmentStart = Carbon::parse($entry->formatted_slot);
             $appointment = Appointment::create([
                 'patient_id' => $waitlist->patient_id,
                 'doctor_id' => $waitlist->doctor_id,
@@ -242,17 +264,19 @@ class WaitlistService
             // Fulfill the waitlist
             $waitlist->fulfill();
 
-            // Send confirmation notification
-            $this->sendSlotAcceptedNotification($entry, $appointment);
-
-            Log::info('Slot offer accepted', [
-                'entry_id' => $entry->id,
-                'appointment_id' => $appointment->id,
-                'patient_id' => $waitlist->patient_id,
-            ]);
-
-            return true;
+            return [$entry, $appointment];
         });
+
+        // Send confirmation notification after transaction commits
+        $this->sendSlotAcceptedNotification($entry, $appointment);
+
+        Log::info('Slot offer accepted', [
+            'entry_id' => $entry->id,
+            'appointment_id' => $appointment->id,
+            'patient_id' => $entry->waitlist->patient_id,
+        ]);
+
+        return true;
     }
 
     /**
@@ -417,19 +441,24 @@ class WaitlistService
      */
     public function getWaitlistStatistics(int $doctorId = null): array
     {
-        $query = Waitlist::query();
+        $base = Waitlist::query();
 
         if ($doctorId) {
-            $query->where('doctor_id', $doctorId);
+            $base->where('doctor_id', $doctorId);
         }
 
+        $priorityCounts = (clone $base)->active()
+            ->selectRaw('priority_level, COUNT(*) as total')
+            ->groupBy('priority_level')
+            ->pluck('total', 'priority_level');
+
         $stats = [
-            'total_active' => (clone $query)->active()->count(),
+            'total_active' => (clone $base)->active()->count(),
             'by_priority' => [
-                'urgent' => (clone $query)->where('priority_level', 'urgent')->active()->count(),
-                'high' => (clone $query)->where('priority_level', 'high')->active()->count(),
-                'medium' => (clone $query)->where('priority_level', 'medium')->active()->count(),
-                'low' => (clone $query)->where('priority_level', 'low')->active()->count(),
+                'urgent' => (int) ($priorityCounts['urgent'] ?? 0),
+                'high' => (int) ($priorityCounts['high'] ?? 0),
+                'medium' => (int) ($priorityCounts['medium'] ?? 0),
+                'low' => (int) ($priorityCounts['low'] ?? 0),
             ],
             'average_wait_days' => $this->calculateAverageWaitTime($doctorId),
             'recent_offers' => WaitlistEntry::whereHas('waitlist', function ($q) use ($doctorId) {
@@ -455,16 +484,16 @@ class WaitlistService
             $query->where('doctor_id', $doctorId);
         }
 
-        $waitlists = $query->get();
-        $totalWaitDays = 0;
-        $count = 0;
+        $timestamps = $query->pluck('created_at');
 
-        foreach ($waitlists as $waitlist) {
-            $waitDays = abs(now()->diffInDays($waitlist->created_at));
-            $totalWaitDays += $waitDays;
-            $count++;
+        if ($timestamps->isEmpty()) {
+            return 0.0;
         }
 
-        return $count > 0 ? round($totalWaitDays / $count, 1) : 0;
+        $totalWaitDays = $timestamps->sum(function ($createdAt) {
+            return abs(now()->diffInDays(Carbon::parse($createdAt)));
+        });
+
+        return round($totalWaitDays / $timestamps->count(), 1);
     }
 }

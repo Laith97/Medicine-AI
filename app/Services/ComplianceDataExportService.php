@@ -7,7 +7,6 @@ use App\Models\Payer;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
 use Carbon\Carbon;
-use League\Csv\Writer;
 use Illuminate\Support\Str;
 
 class ComplianceDataExportService
@@ -62,11 +61,15 @@ class ComplianceDataExportService
             $query->where('data_classification', $filters['data_classification']);
         }
 
-        if (!empty($filters['hipaa_compliant'])) {
-            $query->where('hipaa_compliance_flags', $filters['hipaa_compliant'] === 'true' ? 'not null' : 'null');
+        if (isset($filters['hipaa_compliant']) && $filters['hipaa_compliant'] !== '') {
+            if ($filters['hipaa_compliant'] === 'true' || $filters['hipaa_compliant'] === true) {
+                $query->whereNull('hipaa_compliance_flags');
+            } else {
+                $query->whereNotNull('hipaa_compliance_flags');
+            }
         }
 
-        $applications = $query->orderBy('applied_at')->get();
+        $applications = $query->orderBy('applied_at')->limit(10000)->get();
 
         return [
             'metadata' => [
@@ -161,8 +164,8 @@ class ComplianceDataExportService
         $filename = 'compliance-export-' . now()->format('Y-m-d-H-i-s') . '.csv';
         $path = 'exports/' . $filename;
 
-        // Create CSV writer
-        $csv = Writer::createFromString('');
+        // Create CSV stream using native PHP fputcsv
+        $handle = fopen('php://temp', 'r+');
 
         // Add headers
         $headers = [
@@ -193,11 +196,11 @@ class ComplianceDataExportService
             'Data Retention Until',
             'Compliance Event Type',
         ];
-        $csv->insertOne($headers);
+        fputcsv($handle, $headers);
 
         // Add data rows
         foreach ($data['records'] as $record) {
-            $csv->insertOne([
+            fputcsv($handle, [
                 $record['application_id'],
                 $record['applied_at'],
                 $record['rule_id'],
@@ -227,8 +230,12 @@ class ComplianceDataExportService
             ]);
         }
 
+        rewind($handle);
+        $csvContent = stream_get_contents($handle);
+        fclose($handle);
+
         // Save to storage
-        Storage::put($path, $csv->getContent());
+        Storage::put($path, $csvContent !== false ? $csvContent : '');
 
         return $path;
     }
@@ -317,7 +324,7 @@ class ComplianceDataExportService
             });
         }
 
-        $applications = $applications->orderBy('applied_at')->get();
+        $applications = $applications->orderBy('applied_at')->limit(10000)->get();
 
         return [
             'report_title' => 'Payer Rules Engine Compliance Audit Trail',

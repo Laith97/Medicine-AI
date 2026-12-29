@@ -402,7 +402,7 @@ function refreshDashboard() {
     dashboard.classList.add('loading');
 
     // Refresh metrics
-    fetch('{{ route("realtime-performance.metrics") }}')
+    fetch('{{ \App\Support\SafeRoute::to("realtime-performance.metrics") }}')
         .then(response => response.json())
         .then(data => {
             updateMetrics(data);

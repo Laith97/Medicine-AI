@@ -81,10 +81,9 @@ create_backup() {
 
     # Backup database (structure only for safety)
     log "Backing up database structure..."
-    mysqldump --no-data --single-transaction --routines \
+    MYSQL_PWD="${DB_PASSWORD:-}" mysqldump --no-data --single-transaction --routines \
         -h "${DB_HOST:-localhost}" \
         -u "${DB_USERNAME:-root}" \
-        -p"${DB_PASSWORD:-}" \
         "${DB_DATABASE:-laravel}" > "$BACKUP_DIR/database_structure.sql" 2>> "$LOG_FILE" || warning "Database backup failed"
 
     # Backup configuration files

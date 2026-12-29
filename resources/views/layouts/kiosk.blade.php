@@ -378,7 +378,7 @@
     <title>@yield('title', 'Kiosk System | MedCura AI')</title>
     @stack('styles')
 </head>
-<body class="{{ session('high_contrast') ? 'high-contrast' : '' }}">
+<body class="{{ filter_var(session('high_contrast', false), FILTER_VALIDATE_BOOLEAN) ? 'high-contrast' : '' }}">
     <!-- Voice Guidance -->
     <div id="voiceGuidance" class="voice-guidance" aria-live="polite" aria-atomic="true">
         <i class="fas fa-volume-up me-2"></i>
@@ -451,8 +451,8 @@
         let sessionTimer;
         let timeoutTimer;
         let timeoutCountdown = 30;
-        let voiceEnabled = {{ session('voice_enabled', 'true') ? 'true' : 'false' }};
-        let highContrast = {{ session('high_contrast', 'false') ? 'true' : 'false' }};
+        let voiceEnabled = {{ filter_var(session('voice_enabled', true), FILTER_VALIDATE_BOOLEAN) ? 'true' : 'false' }};
+        let highContrast = {{ filter_var(session('high_contrast', false), FILTER_VALIDATE_BOOLEAN) ? 'true' : 'false' }};
 
         // Initialize kiosk session
         document.addEventListener('DOMContentLoaded', function() {
@@ -491,7 +491,9 @@
                 timeoutCountdown--;
 
                 if (timeoutCountdown < 0) {
-                    endSession();
+                    clearInterval(timeoutTimer);
+                    timeoutTimer = null;
+                    endSession(true);
                 }
             }, 1000);
 
@@ -577,25 +579,39 @@
             }, 3000);
         }
 
-        // Emergency call
+        // Emergency assistance
         function callEmergency() {
-            if (confirm('Are you sure you want to call emergency services?')) {
-                speakText('Emergency services are being contacted. Please stay calm.');
-                // In a real implementation, this would call emergency services
-                alert('Emergency services contacted. Help is on the way.');
-            }
+            const msg = 'This kiosk cannot automatically dial emergency services. If this is a medical emergency, please call your local emergency number (e.g. 911) immediately or alert the clinic front desk.';
+            speakText(msg);
+            alert(msg);
         }
 
-        // End session
-        function endSession() {
-            if (confirm('Are you sure you want to end this session?')) {
-                clearInterval(sessionTimer);
-                clearInterval(timeoutTimer);
-                speakText('Session ended. Thank you for using MedCura AI Kiosk.');
-
-                // Redirect to home or logout
-                window.location.href = '/kiosk/session/end';
+        // End session (force=true bypasses confirmation for idle timeout auto-logout)
+        function endSession(force = false) {
+            if (!force && !confirm('Are you sure you want to end this session?')) {
+                return;
             }
+
+            clearInterval(sessionTimer);
+            sessionTimer = null;
+            if (timeoutTimer) {
+                clearInterval(timeoutTimer);
+                timeoutTimer = null;
+            }
+
+            speakText('Session ended. Thank you for using MedCura AI Kiosk.');
+
+            const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '';
+            fetch('/kiosk/session/end', {
+                method: 'POST',
+                headers: {
+                    'X-CSRF-TOKEN': csrfToken,
+                    'Accept': 'application/json',
+                    'Content-Type': 'application/json',
+                },
+            }).finally(() => {
+                window.location.href = '/kiosk';
+            });
         }
 
         // Setup accessibility

@@ -9,6 +9,7 @@ use App\Models\KioskSession;
 use App\Services\AuditLoggingService;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\Log;
 use Carbon\Carbon;
@@ -39,6 +40,20 @@ class KioskCheckinController extends Controller
             $query = Appointment::with(['doctor', 'patient'])
                 ->where('status', 'confirmed')
                 ->whereDate('appointment_date', '>=', today());
+
+            if ($request->attributes->get('kiosk_doctor_id')) {
+                $query->where('doctor_id', (int) $request->attributes->get('kiosk_doctor_id'));
+            } elseif ($request->attributes->get('kiosk_hospital_id')) {
+                $hospitalId = (int) $request->attributes->get('kiosk_hospital_id');
+                $query->whereHas('doctor.user', function ($q) use ($hospitalId) {
+                    $q->where('hospital_id', $hospitalId);
+                });
+            } elseif (!$request->attributes->get('kiosk_is_admin')) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Unauthorized kiosk scope.',
+                ], 403);
+            }
 
             // Filter by date if provided
             if ($request->date) {
@@ -106,8 +121,15 @@ class KioskCheckinController extends Controller
     /**
      * Get appointment details for check-in
      */
-    public function getAppointment(Appointment $appointment): JsonResponse
+    public function getAppointment(Request $request, Appointment $appointment): JsonResponse
     {
+        if (!$this->canAccessAppointment($request, $appointment)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized access to this appointment.',
+            ], 403);
+        }
+
         try {
             // Check if appointment is already checked in
             $existingCheckin = $appointment->kioskCheckins()->first();
@@ -148,6 +170,13 @@ class KioskCheckinController extends Controller
      */
     public function checkin(Request $request, Appointment $appointment): JsonResponse
     {
+        if (!$this->canAccessAppointment($request, $appointment)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized access to this appointment.',
+            ], 403);
+        }
+
         $validator = Validator::make($request->all(), [
             'kiosk_session_id' => 'required|string|exists:kiosk_sessions,session_id',
             'verification_method' => 'required|in:qr_code,id_card,biometric,manual',
@@ -163,51 +192,80 @@ class KioskCheckinController extends Controller
         }
 
         try {
-            // Check if appointment is already checked in
-            $existingCheckin = $appointment->kioskCheckins()->first();
+            $result = DB::transaction(function () use ($request, $appointment) {
+                $lockedAppointment = Appointment::whereKey($appointment->id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
 
-            if ($existingCheckin) {
+                // Check if appointment is already checked in under lock
+                $existingCheckin = $lockedAppointment->kioskCheckins()->first();
+                if ($existingCheckin) {
+                    return [
+                        'conflict' => true,
+                        'existing' => $existingCheckin,
+                    ];
+                }
+
+                // Verify kiosk session is active
+                $session = KioskSession::where('session_id', $request->kiosk_session_id)
+                    ->where('status', 'active')
+                    ->lockForUpdate()
+                    ->first();
+
+                if (!$session) {
+                    return [
+                        'invalid_session' => true,
+                    ];
+                }
+
+                // Create checkin record
+                $checkin = KioskCheckin::create([
+                    'appointment_id' => $lockedAppointment->id,
+                    'kiosk_session_id' => $request->kiosk_session_id,
+                    'verification_method' => $request->verification_method,
+                    'verification_data' => $request->verification_data,
+                ]);
+
+                // Update appointment status if needed
+                if ($lockedAppointment->status === 'confirmed') {
+                    $lockedAppointment->update(['status' => 'checked_in']);
+                }
+
+                return [
+                    'conflict' => false,
+                    'invalid_session' => false,
+                    'checkin' => $checkin,
+                    'appointment' => $lockedAppointment,
+                ];
+            });
+
+            if (!empty($result['conflict'])) {
                 return response()->json([
                     'success' => false,
                     'message' => 'Appointment already checked in',
-                    'data' => $existingCheckin,
+                    'data' => $result['existing'],
                 ], 409);
             }
 
-            // Verify kiosk session is active
-            $session = KioskSession::where('session_id', $request->kiosk_session_id)
-                                  ->where('status', 'active')
-                                  ->first();
-
-            if (!$session) {
+            if (!empty($result['invalid_session'])) {
                 return response()->json([
                     'success' => false,
                     'message' => 'Invalid or inactive kiosk session',
                 ], 422);
             }
 
-            // Create checkin record
-            $checkin = KioskCheckin::create([
-                'appointment_id' => $appointment->id,
-                'kiosk_session_id' => $request->kiosk_session_id,
-                'verification_method' => $request->verification_method,
-                'verification_data' => $request->verification_data,
-            ]);
-
-            // Update appointment status if needed
-            if ($appointment->status === 'confirmed') {
-                $appointment->update(['status' => 'checked_in']);
-            }
+            $checkin = $result['checkin'];
+            $lockedAppointment = $result['appointment'];
 
             // Log successful check-in
             AuditLoggingService::logKioskCheckin(
-                $appointment->id,
+                $lockedAppointment->id,
                 $request->kiosk_session_id,
                 $request->verification_method,
                 [
-                    'appointment_number' => $appointment->appointment_number,
-                    'patient_name' => $appointment->patient_name,
-                    'doctor_name' => $appointment->doctor->name ?? 'Unknown',
+                    'appointment_number' => $lockedAppointment->appointment_number,
+                    'patient_name' => $lockedAppointment->patient_name,
+                    'doctor_name' => $lockedAppointment->doctor->name ?? 'Unknown',
                     'checkin_time' => $checkin->checkin_time,
                 ]
             );
@@ -217,7 +275,7 @@ class KioskCheckinController extends Controller
                 'message' => 'Check-in successful',
                 'data' => [
                     'checkin' => $checkin->load(['appointment.doctor', 'kioskSession.kiosk']),
-                    'appointment' => $appointment->fresh(),
+                    'appointment' => $lockedAppointment->fresh(),
                 ],
             ]);
         } catch (\Exception $e) {
@@ -237,8 +295,15 @@ class KioskCheckinController extends Controller
     /**
      * Get check-in history for a session
      */
-    public function getSessionCheckins(KioskSession $session): JsonResponse
+    public function getSessionCheckins(Request $request, KioskSession $session): JsonResponse
     {
+        if (!$this->canAccessSession($request, $session)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized access to this kiosk session.',
+            ], 403);
+        }
+
         try {
             $checkins = $session->checkins()
                                ->with(['appointment.doctor', 'appointment.patient'])
@@ -260,5 +325,50 @@ class KioskCheckinController extends Controller
                 'message' => 'Failed to get session checkins',
             ], 500);
         }
+    }
+
+    /**
+     * Check whether the kiosk caller is authorized to access an appointment.
+     */
+    private function canAccessAppointment(Request $request, Appointment $appointment): bool
+    {
+        if ($request->attributes->get('kiosk_is_admin')) {
+            return true;
+        }
+
+        if ($doctorId = $request->attributes->get('kiosk_doctor_id')) {
+            return (int) $appointment->doctor_id === (int) $doctorId;
+        }
+
+        if ($hospitalId = $request->attributes->get('kiosk_hospital_id')) {
+            return (int) $appointment->doctor?->user?->hospital_id === (int) $hospitalId;
+        }
+
+        return false;
+    }
+
+    /**
+     * Check whether the kiosk caller is authorized to view a kiosk session.
+     */
+    private function canAccessSession(Request $request, KioskSession $session): bool
+    {
+        if ($request->attributes->get('kiosk_is_admin')) {
+            return true;
+        }
+
+        $sessionDoctorId = $session->session_data['doctor_id'] ?? null;
+
+        if ($doctorId = $request->attributes->get('kiosk_doctor_id')) {
+            if ($sessionDoctorId !== null) {
+                return (int) $sessionDoctorId === (int) $doctorId;
+            }
+            return !$session->checkins()->whereHas('appointment', fn ($q) => $q->where('doctor_id', '!=', (int) $doctorId))->exists();
+        }
+
+        if ($hospitalId = $request->attributes->get('kiosk_hospital_id')) {
+            return !$session->checkins()->whereHas('appointment.doctor.user', fn ($q) => $q->where('hospital_id', '!=', (int) $hospitalId))->exists();
+        }
+
+        return false;
     }
 }

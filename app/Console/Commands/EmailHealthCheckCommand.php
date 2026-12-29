@@ -27,7 +27,12 @@ class EmailHealthCheckCommand extends Command
      */
     public function handle()
     {
-        $email = $this->argument('email') ?: 'laythfares99@gmail.com';
+        $email = $this->argument('email') ?: config('mail.from.address');
+
+        if (! $email) {
+            $this->error('Please provide a target email address or configure MAIL_FROM_ADDRESS.');
+            return 1;
+        }
         
         $this->info("🔍 Email System Health Check");
         $this->info("Test email: $email");
@@ -60,6 +65,8 @@ class EmailHealthCheckCommand extends Command
 
         $this->info("✅ Health check complete!");
         $this->info("💡 Check your email inbox: $email");
+
+        return 0;
     }
 
     private function checkConfiguration()

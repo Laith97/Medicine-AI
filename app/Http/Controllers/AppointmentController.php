@@ -138,10 +138,31 @@ class AppointmentController extends Controller
         }
 
         DB::beginTransaction();
+        $newlyRegisteredUser = null;
         try {
+            // Lock doctor row to serialize concurrent bookings for the same doctor
+            Doctor::whereKey($doctor->id)->lockForUpdate()->first();
+
+            $slotConflict = Appointment::where('doctor_id', $doctor->id)
+                ->where('appointment_date', $appointmentDate)
+                ->whereIn('status', ['pending', 'confirmed', 'checked_in'])
+                ->lockForUpdate()
+                ->exists();
+
+            if ($slotConflict) {
+                DB::rollBack();
+                if ($request->wantsJson() || $request->ajax()) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'The selected time slot is no longer available.',
+                    ], 409);
+                }
+                return back()->withErrors(['appointment_date' => 'The selected time slot is no longer available.']);
+            }
+
             $patientId = null;
 
-            // Handle user creation if registering during booking
+            // Handle user creation if registering during booking (login deferred until after commit)
             if (!Auth::check() && $request->input('booking_type') === 'register') {
                 $user = \App\Models\User::create([
                     'name' => $request->reg_name,
@@ -150,19 +171,18 @@ class AppointmentController extends Controller
                     'role' => 'patient',
                 ]);
 
+                $newlyRegisteredUser = $user;
+                $patientId = $user->id;
+            } elseif (Auth::check()) {
+                $patientId = Auth::id();
+                $patient = Auth::user();
 
-                                Auth::login($user);
-                                $patientId = $user->id;
-                            } elseif (Auth::check()) {
-                                $patientId = Auth::id();
-                                $patient = Auth::user();
-
-                                // If patient doesn't have a primary doctor or is booking with a different doctor,
-                                // automatically assign them to this doctor
-                                if (is_null($patient->primary_doctor_id) || $patient->primary_doctor_id != $doctor->user_id) {
-                                    $patient->update(['primary_doctor_id' => $doctor->user_id]);
-                                }
-                            }
+                // If patient doesn't have a primary doctor or is booking with a different doctor,
+                // automatically assign them to this doctor
+                if (is_null($patient->primary_doctor_id) || $patient->primary_doctor_id != $doctor->user_id) {
+                    $patient->update(['primary_doctor_id' => $doctor->user_id]);
+                }
+            }
             // Create appointment data
             $appointmentData = [
                 'doctor_id' => $doctor->id,
@@ -212,7 +232,18 @@ class AppointmentController extends Controller
                 $appointment->generateVerificationToken();
             }
 
-            // Check eligibility if insurance is provided
+            if ($doctor->auto_approve_appointments) {
+                $appointment->confirm();
+            }
+
+            DB::commit();
+
+            // Log in newly registered user only after transaction commits
+            if ($newlyRegisteredUser) {
+                Auth::login($newlyRegisteredUser);
+            }
+
+            // Check eligibility outside DB transaction so locks are never held across HTTP calls
             $eligibilityWarning = null;
             if ($patientInsurance) {
                 try {
@@ -237,12 +268,6 @@ class AppointmentController extends Controller
                     ]);
                 }
             }
-
-            if ($doctor->auto_approve_appointments) {
-                $appointment->confirm();
-            }
-
-            DB::commit();
 
             // Send notifications
             $this->sendAppointmentNotifications($appointment);
@@ -288,13 +313,16 @@ class AppointmentController extends Controller
 
         } catch (\Exception $e) {
             DB::rollback();
+            \Log::error('Appointment booking failed', [
+                'doctor_id' => $request->doctor_id,
+                'error' => $e->getMessage(),
+            ]);
 
             // Handle AJAX requests vs regular form submissions
             if ($request->wantsJson() || $request->ajax()) {
                 return response()->json([
                     'success' => false,
                     'message' => 'Failed to book appointment. Please try again.',
-                    'error' => $e->getMessage()
                 ], 422);
             } else {
                 return back()->withErrors(['error' => 'Failed to book appointment. Please try again.']);
@@ -1178,13 +1206,33 @@ class AppointmentController extends Controller
      */
     public function getPatientAIAnalyses(Request $request, $patientId)
     {
+        $user = Auth::user();
         // Validate doctor access
-        if (!Auth::user()->isDoctor()) {
+        if (!$user || !$user->isDoctor()) {
             abort(403, 'Unauthorized access.');
+        }
+
+        $effectiveDoctor = $user->getEffectiveDoctor();
+        $effectiveDoctorUserId = $user->getEffectiveDoctorUser()?->id ?? $user->id;
+        $patient = \App\Models\User::find($patientId);
+
+        $hasAccess = ($patient && (int) $patient->primary_doctor_id === (int) $effectiveDoctorUserId)
+            || ($effectiveDoctor && Appointment::where('patient_id', $patientId)->where('doctor_id', $effectiveDoctor->id)->exists())
+            || \App\Models\Diagnosis::where('patient_id', $patientId)->where('doctor_id', $effectiveDoctorUserId)->exists()
+            || \App\Models\AICopilotAnalysis::forPatient($patientId)->where('doctor_id', $effectiveDoctorUserId)->exists();
+
+        if (!$hasAccess) {
+            abort(403, 'Unauthorized access to patient AI analyses.');
         }
 
         $analyses = \App\Models\AICopilotAnalysis::with(['appointment', 'doctor', 'reviewer'])
             ->forPatient($patientId)
+            ->where(function ($q) use ($effectiveDoctorUserId, $effectiveDoctor) {
+                $q->where('doctor_id', $effectiveDoctorUserId);
+                if ($effectiveDoctor) {
+                    $q->orWhereHas('appointment', fn ($aq) => $aq->where('doctor_id', $effectiveDoctor->id));
+                }
+            })
             ->active()
             ->orderBy('generated_at', 'desc')
             ->paginate(10);

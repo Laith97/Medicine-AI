@@ -476,6 +476,7 @@ public function destroy(User $user)
 
     /**
      * Display patient analyses for a specific user.
+     */
     public function userPatientAnalyses(User $user)
     {
         $patientAnalyses = $user->patientAnalyses()
@@ -1559,8 +1560,8 @@ public function destroy(User $user)
      */
     public function returnToAdmin()
     {
-        // CRITICAL DEBUG: Log that method is being called
-        Log::emergency('🚨 returnToAdmin method called!', [
+        // Log that returnToAdmin was invoked
+        Log::info('returnToAdmin method called', [
             'timestamp' => now()->toDateTimeString(),
             'request_method' => request()->method(),
             'request_url' => request()->fullUrl(),
@@ -1601,16 +1602,16 @@ public function destroy(User $user)
             return redirect()->route('admin.login')->with('error', 'Invalid admin impersonation session.');
         }
 
-        // Security checks - Allow IP changes for now (can be restrictive in some environments)
+        // Enforce strict IP match on admin impersonation return
         if ($sessionIp && $sessionIp !== request()->ip()) {
             Log::warning('Admin impersonation IP mismatch', [
                 'session_ip' => $sessionIp,
                 'current_ip' => request()->ip(),
                 'admin_id' => $adminId,
             ]);
-            // Don't fail on IP mismatch for now, just log it
-            // $this->clearImpersonationSession();
-            // return redirect()->route('admin.login')->with('error', 'Security violation: IP address mismatch.');
+            $this->clearImpersonationSession();
+            auth('web')->logout();
+            return redirect()->route('admin.login')->with('error', 'Security violation: IP address mismatch.');
         }
 
         // Check session expiry (24 hours)
@@ -1651,8 +1652,9 @@ public function destroy(User $user)
         // Clear impersonation session
         $this->clearImpersonationSession();
 
-        // Login back as admin (like Hospital Admin does)
-        Auth::login($admin);
+        // Logout impersonated web user and restore admin guard session
+        auth('web')->logout();
+        Auth::guard('admin')->login($admin);
 
         // Log admin impersonation ended
         \App\Services\AuditLoggingService::logAdminImpersonationEnded(
@@ -1667,8 +1669,8 @@ public function destroy(User $user)
         Log::info('Admin successfully returned from impersonation', [
             'admin_id' => $admin->id,
             'admin_name' => $admin->name,
-            'auth_check' => Auth::check(),
-            'auth_user_id' => Auth::id(),
+            'auth_check' => Auth::guard('admin')->check(),
+            'auth_user_id' => Auth::guard('admin')->id(),
         ]);
 
         return redirect()->route('admin.dashboard')

@@ -167,7 +167,7 @@
                 <div class="col-lg-8 mx-auto">
                     <!-- Blog Content -->
                     <article class="blog-content">
-                        {!! $blogPost->content !!}
+                        {!! \App\Support\HtmlSanitizer::clean($blogPost->content) !!}
                     </article>
 
                     <!-- Share Buttons -->

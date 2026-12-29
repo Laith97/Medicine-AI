@@ -23,8 +23,6 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::table('users', function (Blueprint $table) {
-            $table->dropColumn('trial_ends_at');
-        });
+        // Intentionally no-op: trial_ends_at is owned by 2025_12_14_084045_add_trial_ends_at_to_users_table
     }
 };

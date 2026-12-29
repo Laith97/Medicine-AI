@@ -14,10 +14,13 @@ class ClearinghouseAccount extends Model
     protected $fillable = [
         'provider',
         'name',
-        'credentials',
         'settings',
         'is_active',
         'last_used_at',
+    ];
+
+    protected $hidden = [
+        'credentials',
     ];
 
     protected $casts = [

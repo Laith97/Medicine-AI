@@ -5,7 +5,7 @@
               data-href="{{ $notification->link }}"
               role="listitem"
               tabindex="0"
-              aria-label="{{ $notification->title }}, {{ $notification->message }}, {{ $notification->created_at->diffForHumans() }}{!! !$notification->is_read ? ', New notification' : '' !!}"
+              aria-label="{{ $notification->title }}, {{ $notification->message }}, {{ $notification->created_at->diffForHumans() }}{{ !$notification->is_read ? ', New notification' : '' }}"
               aria-describedby="notification-{{ $notification->id }}-details">
             <div class="d-flex align-items-start">
                 <div class="notification-icon me-3 mt-1" aria-hidden="true">

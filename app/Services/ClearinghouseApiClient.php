@@ -293,10 +293,10 @@ class ClearinghouseApiClient
             ],
             'default' => [
                 'endpoints' => [
-                    'auth' => env('CLEARINGHOUSE_AUTH_URL', 'https://api.clearinghouse.com/auth'),
-                    'submit' => env('CLEARINGHOUSE_SUBMIT_URL', 'https://api.clearinghouse.com/submit'),
-                    'status' => env('CLEARINGHOUSE_STATUS_URL', 'https://api.clearinghouse.com/status'),
-                    'responses' => env('CLEARINGHOUSE_RESPONSES_URL', 'https://api.clearinghouse.com/responses'),
+                    'auth' => config('services.clearinghouse.auth_url', 'https://api.clearinghouse.com/auth'),
+                    'submit' => config('services.clearinghouse.submit_url', 'https://api.clearinghouse.com/submit'),
+                    'status' => config('services.clearinghouse.status_url', 'https://api.clearinghouse.com/status'),
+                    'responses' => config('services.clearinghouse.responses_url', 'https://api.clearinghouse.com/responses'),
                 ],
                 'auth_type' => 'basic',
             ],

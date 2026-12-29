@@ -55,7 +55,7 @@
                 <h5 class="mb-0">Filters</h5>
             </div>
             <div class="admin-card-body" style="padding: 1rem 1.5rem;">
-                <form method="GET" action="{{ route('admin.billing') }}" class="row g-3 align-items-end">
+                <form method="GET" action="{{ \App\Support\SafeRoute::to('admin.billing') }}" class="row g-3 align-items-end">
                     <div class="col-md-4">
                         <label for="date_range" class="form-label">Date Range</label>
                         <select name="date_range" id="date_range" class="form-select" onchange="this.form.submit()">
@@ -71,7 +71,7 @@
                         </small>
                     </div>
                     <div class="col-md-4 text-end">
-                        <a href="{{ route('admin.billing.export', ['date_range' => $dateRange]) }}" 
+                        <a href="{{ \App\Support\SafeRoute::to('admin.billing.export', ['date_range' => $dateRange]) }}"
                            class="btn btn-outline-primary btn-sm">
                             <i class="fas fa-download me-1"></i>Export CSV
                         </a>

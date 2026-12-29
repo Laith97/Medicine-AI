@@ -200,7 +200,7 @@ class SendAppointmentStatusChangeNotification
         try {
             $pushService = app(\App\Services\PushNotificationService::class);
             $pushService->sendAppointmentStatusPushNotification($user, $notificationInstance);
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::error('Failed to send critical push notification', [
                 'user_id' => $user->id,
                 'error' => $e->getMessage(),

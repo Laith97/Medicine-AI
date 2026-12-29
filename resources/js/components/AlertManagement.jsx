@@ -3,23 +3,46 @@ import ClinicalMonitoringService from './ClinicalMonitoringService';
 
 const AlertManagement = () => {
     const [alerts, setAlerts] = useState([]);
+    const [error, setError] = useState(null);
 
     useEffect(() => {
+        let mounted = true;
+
         const fetchAlerts = async () => {
-            const data = await ClinicalMonitoringService.getAlerts();
-            setAlerts(data);
+            try {
+                const data = await ClinicalMonitoringService.getAlerts();
+                if (mounted) {
+                    setAlerts(Array.isArray(data) ? data : []);
+                }
+            } catch (err) {
+                if (mounted) setError('Failed to load clinical alerts');
+            }
         };
 
         fetchAlerts();
 
-        ClinicalMonitoringService.subscribeToAlerts((newAlert) => {
-            setAlerts(prev => [newAlert, ...prev]);
+        const unsubscribe = ClinicalMonitoringService.subscribeToAlerts((newAlert) => {
+            if (mounted && newAlert) {
+                setAlerts(prev => [newAlert, ...prev]);
+            }
         });
+
+        return () => {
+            mounted = false;
+            if (typeof unsubscribe === 'function') {
+                unsubscribe();
+            }
+        };
     }, []);
 
     const handleAcknowledge = async (id) => {
-        await ClinicalMonitoringService.acknowledgeAlert(id);
-        setAlerts(prev => prev.filter(a => a.id !== id));
+        try {
+            setError(null);
+            await ClinicalMonitoringService.acknowledgeAlert(id);
+            setAlerts(prev => prev.filter(a => a.id !== id));
+        } catch (err) {
+            setError('Failed to acknowledge alert. Please try again.');
+        }
     };
 
     return (
@@ -30,6 +53,12 @@ const AlertManagement = () => {
                     {alerts.length} Active
                 </span>
             </div>
+
+            {error && (
+                <div className="mt-4 p-3 bg-red-50 border border-red-200 text-red-700 rounded-lg text-sm">
+                    {error}
+                </div>
+            )}
 
             <div className="overflow-x-auto">
                 <table className="w-full text-left">

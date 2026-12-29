@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Appointment;
 use App\Models\User;
 use App\Models\ClinicalIndicator;
 use App\Models\ClinicalAlert;
@@ -37,6 +38,10 @@ class ClinicalMonitoringController extends Controller
 
         if (!Auth::user()->hasAnyRole(['admin', 'doctor', 'hospital_admin'])) {
             return response()->json(['error' => 'Unauthorized'], 403);
+        }
+
+        if ($request->filled('patient_id') && !$this->canAccessPatient(Auth::user(), (int) $request->patient_id)) {
+            return response()->json(['error' => 'Unauthorized access to patient'], 403);
         }
 
         $device = MonitoringDevice::updateOrCreate(
@@ -78,8 +83,12 @@ class ClinicalMonitoringController extends Controller
             
             // Authorization check (e.g., device or authorized staff)
             // For now, allowing authenticated users with appropriate roles
-            if (!Auth::user()->hasAnyRole(['admin', 'doctor', 'nurse', 'device'])) {
+            if (!Auth::user()->hasAnyRole(['admin', 'doctor', 'nurse', 'device', 'hospital_admin'])) {
                 return response()->json(['error' => 'Unauthorized'], 403);
+            }
+
+            if (!$this->canAccessPatient(Auth::user(), (int) $patientId)) {
+                return response()->json(['error' => 'Unauthorized access to patient'], 403);
             }
 
             $session = PatientMonitoringSession::where('patient_id', $patientId)->active()->first();
@@ -132,8 +141,12 @@ class ClinicalMonitoringController extends Controller
                 'labs.*.unit' => 'nullable|string',
             ]);
 
-            if (!Auth::user()->hasAnyRole(['admin', 'doctor', 'nurse', 'lab_tech'])) {
+            if (!Auth::user()->hasAnyRole(['admin', 'doctor', 'nurse', 'lab_tech', 'hospital_admin'])) {
                 return response()->json(['error' => 'Unauthorized'], 403);
+            }
+
+            if (!$this->canAccessPatient(Auth::user(), (int) $patientId)) {
+                return response()->json(['error' => 'Unauthorized access to patient'], 403);
             }
 
             foreach ($request->labs as $lab) {
@@ -170,8 +183,12 @@ class ClinicalMonitoringController extends Controller
                 'note' => 'required|string',
             ]);
 
-            if (!Auth::user()->hasAnyRole(['admin', 'doctor', 'nurse'])) {
+            if (!Auth::user()->hasAnyRole(['admin', 'doctor', 'nurse', 'hospital_admin'])) {
                 return response()->json(['error' => 'Unauthorized'], 403);
+            }
+
+            if (!$this->canAccessPatient(Auth::user(), (int) $patientId)) {
+                return response()->json(['error' => 'Unauthorized access to patient'], 403);
             }
 
             ClinicalIndicator::create([
@@ -198,14 +215,20 @@ class ClinicalMonitoringController extends Controller
      */
     public function getAlerts(Request $request): JsonResponse
     {
-        if (!Auth::user()->hasAnyRole(['admin', 'doctor', 'nurse'])) {
+        $actor = Auth::user();
+        if (!$actor->hasAnyRole(['admin', 'doctor', 'nurse', 'hospital_admin'])) {
             return response()->json(['error' => 'Unauthorized'], 403);
         }
 
-        $alerts = ClinicalAlert::with('patient', 'rule')
-            ->whereIn('status', ['triggered', 'escalated'])
-            ->orderBy('triggered_at', 'desc')
-            ->get();
+        $query = ClinicalAlert::with('patient', 'rule')
+            ->whereIn('status', ['triggered', 'escalated']);
+
+        if (!$actor->isAdmin()) {
+            $patientIds = $this->accessiblePatientIds($actor);
+            $query->whereIn('patient_id', $patientIds);
+        }
+
+        $alerts = $query->orderBy('triggered_at', 'desc')->limit(200)->get();
 
         return response()->json($alerts);
     }
@@ -215,12 +238,16 @@ class ClinicalMonitoringController extends Controller
      */
     public function acknowledgeAlert(Request $request, $id): JsonResponse
     {
-        if (!Auth::user()->hasAnyRole(['admin', 'doctor', 'nurse'])) {
+        if (!Auth::user()->hasAnyRole(['admin', 'doctor', 'nurse', 'hospital_admin'])) {
             return response()->json(['error' => 'Unauthorized'], 403);
         }
 
         try {
             $alert = ClinicalAlert::findOrFail($id);
+            if (!$this->canAccessPatient(Auth::user(), (int) $alert->patient_id)) {
+                return response()->json(['error' => 'Unauthorized access to alert'], 403);
+            }
+
             $alert->update([
                 'status' => 'acknowledged',
                 'acknowledged_at' => now(),
@@ -228,6 +255,8 @@ class ClinicalMonitoringController extends Controller
             ]);
 
             return response()->json(['message' => 'Alert acknowledged']);
+        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
+            return response()->json(['error' => 'Alert not found'], 404);
         } catch (\Exception $e) {
             Log::error("Error acknowledging alert {$id}: " . $e->getMessage());
             return response()->json(['error' => 'Internal Server Error'], 500);
@@ -239,12 +268,16 @@ class ClinicalMonitoringController extends Controller
      */
     public function escalateAlert(Request $request, $id): JsonResponse
     {
-        if (!Auth::user()->hasAnyRole(['admin', 'doctor', 'nurse'])) {
+        if (!Auth::user()->hasAnyRole(['admin', 'doctor', 'nurse', 'hospital_admin'])) {
             return response()->json(['error' => 'Unauthorized'], 403);
         }
 
         try {
             $alert = ClinicalAlert::findOrFail($id);
+            if (!$this->canAccessPatient(Auth::user(), (int) $alert->patient_id)) {
+                return response()->json(['error' => 'Unauthorized access to alert'], 403);
+            }
+
             $alert->update([
                 'status' => 'escalated',
             ]);
@@ -252,6 +285,8 @@ class ClinicalMonitoringController extends Controller
             // Logic for escalation (e.g., notifying senior staff) could go here
 
             return response()->json(['message' => 'Alert escalated']);
+        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
+            return response()->json(['error' => 'Alert not found'], 404);
         } catch (\Exception $e) {
             Log::error("Error escalating alert {$id}: " . $e->getMessage());
             return response()->json(['error' => 'Internal Server Error'], 500);
@@ -263,7 +298,11 @@ class ClinicalMonitoringController extends Controller
      */
     public function getRules(): JsonResponse
     {
-        return response()->json(ClinicalAlertRule::all());
+        if (!Auth::user()->hasAnyRole(['admin', 'hospital_admin', 'doctor'])) {
+            return response()->json(['error' => 'Unauthorized'], 403);
+        }
+
+        return response()->json(\Illuminate\Support\Facades\Cache::remember('clinical_alert_rules:all', 300, fn () => ClinicalAlertRule::all()));
     }
 
     /**
@@ -271,15 +310,27 @@ class ClinicalMonitoringController extends Controller
      */
     public function updateRule(Request $request, $id): JsonResponse
     {
-        if (!Auth::user()->hasAnyRole(['admin', 'doctor', 'hospital_admin'])) {
+        if (!Auth::user()->hasAnyRole(['admin', 'hospital_admin'])) {
             return response()->json(['error' => 'Unauthorized'], 403);
         }
 
+        $validated = $request->validate([
+            'name' => 'sometimes|string|max:255',
+            'severity' => 'sometimes|string|in:low,medium,high,critical',
+            'threshold_min' => 'nullable|numeric',
+            'threshold_max' => 'nullable|numeric',
+            'notification_channels' => 'sometimes|array',
+            'notification_channels.*' => 'string|in:email,sms,push,database,broadcast',
+            'is_active' => 'sometimes|boolean',
+        ]);
+
         try {
             $rule = ClinicalAlertRule::findOrFail($id);
-            $rule->update($request->all());
+            $rule->update($validated);
 
-            return response()->json(['message' => 'Rule updated']);
+            return response()->json(['message' => 'Rule updated', 'rule' => $rule->fresh()]);
+        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
+            return response()->json(['error' => 'Rule not found'], 404);
         } catch (\Exception $e) {
             Log::error("Error updating rule {$id}: " . $e->getMessage());
             return response()->json(['error' => 'Internal Server Error'], 500);
@@ -291,8 +342,12 @@ class ClinicalMonitoringController extends Controller
      */
     public function getHistoricalScores($patientId): JsonResponse
     {
-        if (!Auth::user()->hasAnyRole(['admin', 'doctor', 'nurse'])) {
+        if (!Auth::user()->hasAnyRole(['admin', 'doctor', 'nurse', 'hospital_admin'])) {
             return response()->json(['error' => 'Unauthorized'], 403);
+        }
+
+        if (!$this->canAccessPatient(Auth::user(), (int) $patientId)) {
+            return response()->json(['error' => 'Unauthorized access to patient'], 403);
         }
 
         try {
@@ -313,8 +368,12 @@ class ClinicalMonitoringController extends Controller
      */
     public function getLatestInsights($patientId): JsonResponse
     {
-        if (!Auth::user()->hasAnyRole(['admin', 'doctor', 'nurse'])) {
+        if (!Auth::user()->hasAnyRole(['admin', 'doctor', 'nurse', 'hospital_admin'])) {
             return response()->json(['error' => 'Unauthorized'], 403);
+        }
+
+        if (!$this->canAccessPatient(Auth::user(), (int) $patientId)) {
+            return response()->json(['error' => 'Unauthorized access to patient'], 403);
         }
 
         try {
@@ -351,6 +410,83 @@ class ClinicalMonitoringController extends Controller
     public function dashboard(Request $request)
     {
         $patientId = $request->query('patient_id');
-        return view('clinical.monitoring', compact('patientId'));
+        $appointmentId = $request->query('appointment_id');
+
+        if ($patientId && !$this->canAccessPatient($request->user(), (int) $patientId)) {
+            abort(403, 'Unauthorized access to patient monitoring.');
+        }
+
+        if ($patientId && !$appointmentId) {
+            $query = Appointment::where('patient_id', $patientId);
+            $effectiveDoctor = $request->user()?->getEffectiveDoctor();
+            if ($effectiveDoctor) {
+                $query->where('doctor_id', $effectiveDoctor->id);
+            }
+            $appointmentId = $query->latest('appointment_date')->value('id');
+        }
+
+        return view('clinical.monitoring', compact('patientId', 'appointmentId'));
+    }
+
+    private function canAccessPatient(User $actor, int $patientId): bool
+    {
+        if ($actor->isAdmin()) {
+            return true;
+        }
+
+        $patient = User::find($patientId);
+        if (!$patient) {
+            return false;
+        }
+
+        if ($actor->isHospitalAdmin() && $actor->hospital_id) {
+            $hospitalId = (int) $actor->hospital_id;
+            return (int) $patient->hospital_id === $hospitalId
+                || (int) $patient->primaryDoctor?->hospital_id === $hospitalId
+                || Appointment::where('patient_id', $patientId)
+                    ->whereHas('doctor.user', fn ($q) => $q->where('hospital_id', $hospitalId))
+                    ->exists();
+        }
+
+        $effectiveDoctor = $actor->getEffectiveDoctor();
+        $effectiveDoctorUserId = $actor->getEffectiveDoctorUser()?->id ?? $actor->id;
+
+        if ($effectiveDoctor || $actor->isDoctor()) {
+            return (int) $patient->primary_doctor_id === (int) $effectiveDoctorUserId
+                || ($effectiveDoctor && Appointment::where('patient_id', $patientId)->where('doctor_id', $effectiveDoctor->id)->exists())
+                || \App\Models\Diagnosis::where('patient_id', $patientId)->where('doctor_id', $effectiveDoctorUserId)->exists();
+        }
+
+        return false;
+    }
+
+    private function accessiblePatientIds(User $actor)
+    {
+        if ($actor->isHospitalAdmin() && $actor->hospital_id) {
+            $hospitalId = (int) $actor->hospital_id;
+            $fromAppointments = Appointment::whereHas('doctor.user', fn ($q) => $q->where('hospital_id', $hospitalId))
+                ->pluck('patient_id');
+            return User::where('role', 'patient')
+                ->where(function ($q) use ($hospitalId, $fromAppointments) {
+                    $q->where('hospital_id', $hospitalId)
+                      ->orWhereHas('primaryDoctor', fn ($dq) => $dq->where('hospital_id', $hospitalId))
+                      ->orWhereIn('id', $fromAppointments);
+                })
+                ->pluck('id');
+        }
+
+        $effectiveDoctor = $actor->getEffectiveDoctor();
+        $effectiveDoctorUserId = $actor->getEffectiveDoctorUser()?->id ?? $actor->id;
+
+        if ($effectiveDoctor || $actor->isDoctor()) {
+            $ids = User::where('primary_doctor_id', $effectiveDoctorUserId)->pluck('id');
+            if ($effectiveDoctor) {
+                $ids = $ids->merge(Appointment::where('doctor_id', $effectiveDoctor->id)->pluck('patient_id'));
+            }
+            $ids = $ids->merge(\App\Models\Diagnosis::where('doctor_id', $effectiveDoctorUserId)->pluck('patient_id'));
+            return $ids->filter()->unique()->values();
+        }
+
+        return collect();
     }
 }

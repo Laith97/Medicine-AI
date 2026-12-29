@@ -1172,4 +1172,12 @@ class DashboardController extends Controller
         ));
     }
 
+    /**
+     * Show a completed appointment (alias of showAppointment for backward compatibility).
+     */
+    public function showCompletedAppointment(Appointment $appointment)
+    {
+        return $this->showAppointment($appointment);
+    }
+
 }

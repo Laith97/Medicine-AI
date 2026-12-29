@@ -4,20 +4,39 @@ import ClinicalMonitoringService from './ClinicalMonitoringService';
 const ConfigurationPanel = () => {
     const [rules, setRules] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [error, setError] = useState(null);
 
     useEffect(() => {
+        let mounted = true;
+
         const fetchRules = async () => {
-            const data = await ClinicalMonitoringService.getRules();
-            setRules(data);
-            setLoading(false);
+            try {
+                const data = await ClinicalMonitoringService.getRules();
+                if (mounted) {
+                    setRules(Array.isArray(data) ? data : []);
+                }
+            } catch (err) {
+                if (mounted) setError('Failed to load alert rules');
+            } finally {
+                if (mounted) setLoading(false);
+            }
         };
         fetchRules();
+
+        return () => {
+            mounted = false;
+        };
     }, []);
 
     const handleToggle = async (rule) => {
-        const updatedRule = { ...rule, is_active: !rule.is_active };
-        await ClinicalMonitoringService.updateRule(rule.id, updatedRule);
-        setRules(prev => prev.map(r => r.id === rule.id ? updatedRule : r));
+        try {
+            setError(null);
+            const updatedRule = { ...rule, is_active: !rule.is_active };
+            await ClinicalMonitoringService.updateRule(rule.id, updatedRule);
+            setRules(prev => prev.map(r => r.id === rule.id ? updatedRule : r));
+        } catch (err) {
+            setError('Failed to update rule. Please try again.');
+        }
     };
 
     if (loading) return <div className="p-6">Loading configuration...</div>;
@@ -25,6 +44,12 @@ const ConfigurationPanel = () => {
     return (
         <div className="p-6 bg-white rounded-xl shadow-sm border border-gray-100">
             <h2 className="text-2xl font-bold mb-6 text-gray-800">Alert Rule Configuration</h2>
+
+            {error && (
+                <div className="mb-4 p-3 bg-red-50 border border-red-200 text-red-700 rounded-lg text-sm">
+                    {error}
+                </div>
+            )}
             
             <div className="space-y-6">
                 {rules.map(rule => (

@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -11,13 +12,25 @@ return new class extends Migration
      */
     public function up(): void
     {
-        // First, drop foreign keys
-        Schema::table('kiosk_checkins', function (Blueprint $table) {
-            $table->dropForeign(['kiosk_session_id']);
-        });
-        Schema::table('kiosk_payments', function (Blueprint $table) {
-            $table->dropForeign(['kiosk_session_id']);
-        });
+        if (DB::getDriverName() !== 'mysql') {
+            return;
+        }
+
+        // First, drop foreign keys if they exist
+        try {
+            Schema::table('kiosk_checkins', function (Blueprint $table) {
+                $table->dropForeign(['kiosk_session_id']);
+            });
+        } catch (\Throwable $e) {
+            // Foreign key may not exist
+        }
+        try {
+            Schema::table('kiosk_payments', function (Blueprint $table) {
+                $table->dropForeign(['kiosk_session_id']);
+            });
+        } catch (\Throwable $e) {
+            // Foreign key may not exist
+        }
 
         // Modify the columns to VARCHAR(128)
         DB::statement('ALTER TABLE kiosk_sessions MODIFY session_id VARCHAR(128) NOT NULL');

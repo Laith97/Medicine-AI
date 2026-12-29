@@ -442,9 +442,21 @@ class MonitorClearinghouseCommand extends Command
 
     protected function areQueueWorkersRunning(): bool
     {
-        // Check if queue workers are running
-        exec('pgrep -f "artisan queue:work"', $output);
-        return !empty($output);
+        // Check if queue workers are running without shell execution
+        try {
+            $process = new \Symfony\Component\Process\Process(
+                ['pgrep', '-f', 'artisan queue:work'],
+                null,
+                null,
+                null,
+                5
+            );
+            $process->run();
+
+            return $process->isSuccessful() && trim($process->getOutput()) !== '';
+        } catch (\Throwable $e) {
+            return false;
+        }
     }
 
     protected function convertToBytes(string $size): int

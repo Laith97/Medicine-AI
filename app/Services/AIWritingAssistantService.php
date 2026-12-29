@@ -4,7 +4,6 @@ namespace App\Services;
 
 use App\Models\DocumentTemplate;
 use App\Models\User;
-use App\Models\Patient;
 use App\Services\OpenAIClient;
 use App\Services\AuditLoggingService;
 use Illuminate\Support\Facades\Log;
@@ -118,7 +117,7 @@ class AIWritingAssistantService
      * Generate document sections based on patient data
      */
     public function generatePatientSpecificSections(
-        Patient $patient,
+        User $patient,
         string $sectionType,
         array $medicalContext = [],
         User $user
@@ -251,12 +250,13 @@ class AIWritingAssistantService
     /**
      * Build AI prompt for patient-specific sections
      */
-    protected function buildPatientSectionPrompt(Patient $patient, string $sectionType, array $medicalContext): string
+    protected function buildPatientSectionPrompt(User $patient, string $sectionType, array $medicalContext): string
     {
         $prompt = "Generate a {$sectionType} section for a medical document based on patient information.\n\n";
 
+        $patientFullName = trim(($patient->first_name ?? '') . ' ' . ($patient->last_name ?? '')) ?: ($patient->name ?? 'Unknown');
         $prompt .= "PATIENT INFORMATION:\n";
-        $prompt .= "- Name: {$patient->first_name} {$patient->last_name}\n";
+        $prompt .= "- Name: {$patientFullName}\n";
         $prompt .= "- Date of Birth: {$patient->date_of_birth}\n";
         $prompt .= "- Gender: {$patient->gender}\n";
         $prompt .= "- Medical Record Number: {$patient->medical_record_number}\n";
@@ -390,19 +390,20 @@ class AIWritingAssistantService
     /**
      * Validate patient data usage in generated content
      */
-    protected function validatePatientDataUsage(string $content, Patient $patient): array
+    protected function validatePatientDataUsage(string $content, User $patient): array
     {
         $issues = [];
 
         // Check if patient identifiers are properly handled
-        $patientName = strtolower($patient->first_name . ' ' . $patient->last_name);
-        if (str_contains(strtolower($content), $patientName)) {
+        $patientName = strtolower(trim(($patient->first_name ?? '') . ' ' . ($patient->last_name ?? '')) ?: ($patient->name ?? ''));
+        if ($patientName !== '' && str_contains(strtolower($content), $patientName)) {
             // This is expected in medical documents, but we should verify context
             $issues[] = "Patient name included - verify appropriate use";
         }
 
         // Check for unauthorized data exposure
-        if (str_contains($content, $patient->medical_record_number)) {
+        $mrn = (string) ($patient->medical_record_number ?? '');
+        if ($mrn !== '' && str_contains($content, $mrn)) {
             $issues[] = "Medical record number exposed - ensure necessary for document";
         }
 

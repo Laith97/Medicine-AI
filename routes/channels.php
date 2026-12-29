@@ -96,26 +96,24 @@ Broadcast::channel('private-user.{id}', function ($user, $id) {
     }
 });
 
-// Doctor-specific channels
+// Doctor-specific channels (supports sub-users inheriting parent doctor)
 Broadcast::channel('doctor.{doctorId}', function ($user, $doctorId) {
     try {
-        // Check if user is a doctor
-        if (!$user || $user->role !== 'doctor') {
+        if (!$user) {
             return false;
         }
 
-        // Load doctor relationship if not already loaded
-        if (!$user->relationLoaded('doctor')) {
-            $user->load('doctor');
+        $effectiveDoctor = method_exists($user, 'getEffectiveDoctor') ? $user->getEffectiveDoctor() : $user->doctor;
+        $effectiveDoctorUser = method_exists($user, 'getEffectiveDoctorUser') ? $user->getEffectiveDoctorUser() : null;
+
+        if (!$user->isDoctor() && !($user->isSubUser() && $effectiveDoctor)) {
+            return false;
         }
 
-        // The doctorId from JS is the doctor's user_id or doctor->id
-        // We need to check if it matches either the user's doctor.id or user.id
-        $userDoctorId = $user->doctor ? (int) $user->doctor->id : null;
-        $userId = (int) $user->id;
+        $userDoctorId = $effectiveDoctor ? (int) $effectiveDoctor->id : null;
+        $effectiveUserId = $effectiveDoctorUser ? (int) $effectiveDoctorUser->id : (int) $user->id;
 
-        // Accept if doctorId matches either the doctor's id (doctors table) or user's id
-        return ($userDoctorId && (int) $doctorId === $userDoctorId) || ((int) $doctorId === $userId);
+        return ($userDoctorId && (int) $doctorId === $userDoctorId) || ((int) $doctorId === $effectiveUserId);
     } catch (\Exception $e) {
         Log::error('Broadcasting auth error for doctor.' . $doctorId, [
             'error' => $e->getMessage(),
@@ -136,11 +134,14 @@ Broadcast::channel('clinic-staff', function ($user) {
     return in_array($user->role, ['admin', 'hospital_admin', 'manager', 'supervisor']);
 });
 
-// Today's appointments channel for real-time updates
+// Today's appointments channel for real-time clinic updates (staff only — no patients)
 Broadcast::channel('appointments.today', function ($user) {
-    // Allow doctors, clinic staff, and patients to subscribe to today's appointments
-    return in_array($user->role, ['doctor', 'admin', 'hospital_admin', 'manager', 'supervisor']) ||
-           $user->role === 'patient';
+    return $user && in_array($user->role, ['doctor', 'admin', 'hospital_admin', 'manager', 'supervisor'], true);
+});
+
+// General appointments channel (staff only)
+Broadcast::channel('appointments', function ($user) {
+    return $user && in_array($user->role, ['doctor', 'admin', 'hospital_admin', 'manager', 'supervisor'], true);
 });
 
 // Appointment channels
@@ -184,9 +185,79 @@ Broadcast::channel('online-doctors', function ($user) {
 });
 
 Broadcast::channel('doctor-room.{id}', function ($user, $id) {
-    if ((int) $user->id === (int) $id) {
+    if (!$user) {
+        return false;
+    }
+
+    $userDoctorId = $user->doctor?->id;
+    if ((int) $user->id === (int) $id || ($userDoctorId && (int) $userDoctorId === (int) $id)) {
         return ['id' => $user->id, 'name' => $user->name, 'role' => $user->role];
     }
 
-    return in_array($user->role, ['admin', 'hospital_admin']);
+    if ($user->role === 'admin') {
+        return true;
+    }
+
+    if ($user->role === 'hospital_admin' && $user->hospital_id) {
+        $targetHospitalId = \App\Models\User::whereKey($id)->value('hospital_id');
+        if ($targetHospitalId && (int) $targetHospitalId === (int) $user->hospital_id) {
+            return true;
+        }
+    }
+
+    return false;
+});
+
+// Hospital KPI channels (admin or same-hospital staff)
+Broadcast::channel('kpi.{hospitalKey}', function ($user, $hospitalKey) {
+    if (!$user) {
+        return false;
+    }
+    if ($user->role === 'admin') {
+        return true;
+    }
+    return in_array($user->role, ['hospital_admin', 'doctor'], true)
+        && $user->hospital_id
+        && (int) $user->hospital_id === (int) $hospitalKey;
+});
+
+Broadcast::channel('kpi.{hospitalKey}.{kpiName}', function ($user, $hospitalKey, $kpiName) {
+    if (!$user) {
+        return false;
+    }
+    if ($user->role === 'admin') {
+        return true;
+    }
+    return in_array($user->role, ['hospital_admin', 'doctor'], true)
+        && $user->hospital_id
+        && (int) $user->hospital_id === (int) $hospitalKey;
+});
+
+// Hospital KPI alert channels (admin or same-hospital staff)
+Broadcast::channel('alerts.{hospitalKey}', function ($user, $hospitalKey) {
+    if (!$user) {
+        return false;
+    }
+    if ($user->role === 'admin') {
+        return true;
+    }
+    return in_array($user->role, ['hospital_admin', 'doctor'], true)
+        && $user->hospital_id
+        && (int) $user->hospital_id === (int) $hospitalKey;
+});
+
+Broadcast::channel('alerts.{hospitalKey}.{alertLevel}', function ($user, $hospitalKey, $alertLevel) {
+    if (!$user) {
+        return false;
+    }
+    if ($user->role === 'admin') {
+        return true;
+    }
+    return in_array($user->role, ['hospital_admin', 'doctor'], true)
+        && $user->hospital_id
+        && (int) $user->hospital_id === (int) $hospitalKey;
+});
+
+Broadcast::channel('alerts.user.{userId}', function ($user, $userId) {
+    return $user && (int) $user->id === (int) $userId;
 });

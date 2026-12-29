@@ -14,7 +14,7 @@ class EmailMonitorCommand extends Command
      *
      * @var string
      */
-    protected $signature = 'email:monitor {--alert-email=laythfares99@gmail.com}';
+    protected $signature = 'email:monitor {--alert-email= : Email address for health alerts (defaults to monitoring.notifications.email.recipients)}';
 
     /**
      * The console command description.
@@ -28,7 +28,13 @@ class EmailMonitorCommand extends Command
      */
     public function handle()
     {
-        $alertEmail = $this->option('alert-email');
+        $alertEmail = $this->option('alert-email')
+            ?: (config('monitoring.notifications.email.recipients')[0] ?? null)
+            ?: config('mail.from.address');
+
+        if (! $alertEmail) {
+            $this->warn('No alert email configured; health alerts will be skipped.');
+        }
         
         Log::info('Email monitoring started', ['alert_email' => $alertEmail]);
         
@@ -102,7 +108,9 @@ class EmailMonitorCommand extends Command
             }
 
             // Send alert email if issues found
-            $this->sendAlert($alertEmail, $issues, $emailService);
+            if ($alertEmail) {
+                $this->sendAlert($alertEmail, $issues, $emailService);
+            }
         }
 
         return count($issues) === 0 ? 0 : 1;
@@ -110,6 +118,11 @@ class EmailMonitorCommand extends Command
 
     private function sendAlert($alertEmail, $issues, $emailService)
     {
+        if (! $alertEmail) {
+            $this->warn('Skipping alert email because no alert email address is configured.');
+            return;
+        }
+
         try {
             // Only send alert if we haven't sent one recently
             $lastAlert = Cache::get('email_monitoring_last_alert');

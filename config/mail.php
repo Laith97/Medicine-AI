@@ -116,4 +116,9 @@ return [
         'name' => env('MAIL_FROM_NAME', 'Example'),
     ],
 
+    'contact_recipients' => array_values(array_filter(array_map(
+        'trim',
+        explode(',', (string) env('CONTACT_FORM_RECIPIENTS', ''))
+    ))),
+
 ];

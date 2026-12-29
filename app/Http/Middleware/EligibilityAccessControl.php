@@ -47,45 +47,37 @@ class EligibilityAccessControl
      */
     protected function userHasEligibilityPermission($user, ?string $permission): bool
     {
-        // Basic role-based access control
-        // In a real application, this would check against a proper ACL system
+        $effectiveRole = ($user->isSubUser() && $user->parentUser)
+            ? $user->parentUser->role
+            : $user->role;
 
-        $userRoles = $user->roles ?? []; // Assuming user has roles relationship
-        $userPermissions = $user->permissions ?? []; // Assuming user has permissions
-
-        // Define eligibility permissions
+        // Define eligibility permissions aligned with application roles
         $eligibilityPermissions = [
-            'eligibility.view' => ['admin', 'doctor', 'nurse', 'medical_staff'],
-            'eligibility.check' => ['admin', 'doctor', 'nurse', 'medical_staff'],
-            'eligibility.batch' => ['admin', 'doctor'],
-            'eligibility.manage' => ['admin'],
+            'eligibility.view' => ['admin', 'hospital_admin', 'doctor'],
+            'eligibility.check' => ['admin', 'hospital_admin', 'doctor'],
+            'eligibility.batch' => ['admin', 'hospital_admin', 'doctor'],
+            'eligibility.manage' => ['admin', 'hospital_admin', 'doctor'],
         ];
 
         if ($permission && isset($eligibilityPermissions[$permission])) {
             $allowedRoles = $eligibilityPermissions[$permission];
 
-            // Check if user has any of the allowed roles
-            if (is_array($userRoles)) {
-                foreach ($userRoles as $role) {
-                    if (in_array($role, $allowedRoles)) {
-                        return true;
-                    }
-                }
+            if (in_array($effectiveRole, $allowedRoles, true)) {
+                return true;
             }
 
-            // Check direct permissions
-            if (is_array($userPermissions) && in_array($permission, $userPermissions)) {
+            // Check direct permissions (Collection or array)
+            $userPermissions = $user->permissions ?? null;
+            if ($userPermissions instanceof \Illuminate\Support\Collection) {
+                return $userPermissions->pluck('name')->contains($permission);
+            }
+            if (is_array($userPermissions) && in_array($permission, $userPermissions, true)) {
                 return true;
             }
 
             return false;
         }
 
-        // Default: allow basic eligibility viewing for authenticated users
-        // In production, this should be more restrictive
-        return in_array('medical_staff', $userRoles ?? []) ||
-               in_array('admin', $userRoles ?? []) ||
-               in_array('doctor', $userRoles ?? []) ||
-               in_array('nurse', $userRoles ?? []);
+        return in_array($effectiveRole, ['admin', 'hospital_admin', 'doctor'], true);
     }
 }

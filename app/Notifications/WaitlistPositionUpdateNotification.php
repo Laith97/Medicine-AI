@@ -29,11 +29,7 @@ class WaitlistPositionUpdateNotification extends Notification implements ShouldB
         $this->oldPosition = $oldPosition;
         $this->newPosition = $newPosition;
 
-        // Use realtime queue for instant processing
-        $this->onQueue('realtime');
 
-        // Ensure notification is broadcast immediately
-        $this->delay(0);
     }
 
     /**

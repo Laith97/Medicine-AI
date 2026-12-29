@@ -11,10 +11,10 @@
                 <p class="text-muted">{{ $payer->name }} ({{ $payer->payer_id }})</p>
             </div>
             <div class="btn-group">
-                <a href="{{ route('admin.payers.rules.create', $payer) }}" class="btn btn-primary">
+                <a href="{{ \App\Support\SafeRoute::to('admin.payers.rules.create', $payer) }}" class="btn btn-primary">
                     <i class="fas fa-plus me-2"></i>Add Rule
                 </a>
-                <a href="{{ route('admin.payers.show', $payer) }}" class="btn btn-outline-secondary">
+                <a href="{{ \App\Support\SafeRoute::to('admin.payers.show', $payer) }}" class="btn btn-outline-secondary">
                     <i class="fas fa-arrow-left me-2"></i>Back to Payer
                 </a>
             </div>
@@ -56,7 +56,7 @@
                                 <i class="fas fa-search me-2"></i>Filter
                             </button>
                             @if(request()->hasAny(['search', 'rule_type', 'priority']))
-                                <a href="{{ route('admin.payers.rules.index', $payer) }}" class="btn btn-outline-secondary">
+                                <a href="{{ \App\Support\SafeRoute::to('admin.payers.rules.index', $payer) }}" class="btn btn-outline-secondary">
                                     <i class="fas fa-times me-2"></i>Clear
                                 </a>
                             @endif
@@ -71,10 +71,10 @@
             <div class="card-header d-flex justify-content-between align-items-center">
                 <h5 class="mb-0">Rules ({{ $rules->total() }})</h5>
                 <div class="btn-group">
-                    <a href="{{ route('admin.payers.rules.export', $payer) }}" class="btn btn-sm btn-outline-info">
+                    <a href="{{ \App\Support\SafeRoute::to('admin.payers.rules.export', $payer) }}" class="btn btn-sm btn-outline-info">
                         <i class="fas fa-download me-1"></i>Export
                     </a>
-                    <a href="{{ route('admin.payers.rules.import', $payer) }}" class="btn btn-sm btn-outline-success">
+                    <a href="{{ \App\Support\SafeRoute::to('admin.payers.rules.import', $payer) }}" class="btn btn-sm btn-outline-success">
                         <i class="fas fa-upload me-1"></i>Import
                     </a>
                 </div>
@@ -128,11 +128,11 @@
                                         </td>
                                         <td>
                                             <div class="btn-group" role="group">
-                                                <a href="{{ route('admin.payers.rules.show', [$payer, $rule]) }}"
+                                                <a href="{{ \App\Support\SafeRoute::to('admin.payers.rules.show', [$payer, $rule]) }}"
                                                    class="btn btn-sm btn-outline-primary">
                                                     <i class="fas fa-eye"></i>
                                                 </a>
-                                                <a href="{{ route('admin.payers.rules.edit', [$payer, $rule]) }}"
+                                                <a href="{{ \App\Support\SafeRoute::to('admin.payers.rules.edit', [$payer, $rule]) }}"
                                                    class="btn btn-sm btn-outline-secondary">
                                                     <i class="fas fa-edit"></i>
                                                 </a>
@@ -140,7 +140,7 @@
                                                         onclick="testRule({{ $rule->id }})">
                                                     <i class="fas fa-play"></i>
                                                 </button>
-                                                <form action="{{ route('admin.payers.rules.destroy', [$payer, $rule]) }}"
+                                                <form action="{{ \App\Support\SafeRoute::to('admin.payers.rules.destroy', [$payer, $rule]) }}"
                                                       method="POST" class="d-inline"
                                                       onsubmit="return confirm('Are you sure you want to delete this rule?')">
                                                     @csrf
@@ -166,7 +166,7 @@
                         <i class="fas fa-cogs fa-3x text-muted mb-3"></i>
                         <h5 class="text-muted">No rules found</h5>
                         <p class="text-muted">Get started by adding your first rule for this payer.</p>
-                        <a href="{{ route('admin.payers.rules.create', $payer) }}" class="btn btn-primary">
+                        <a href="{{ \App\Support\SafeRoute::to('admin.payers.rules.create', $payer) }}" class="btn btn-primary">
                             <i class="fas fa-plus me-2"></i>Add First Rule
                         </a>
                     </div>
@@ -213,7 +213,7 @@
 <script>
 function testRule(ruleId) {
     $('#testRuleModal').modal('show');
-    $('#testRuleForm').attr('action', `{{ route('admin.payers.rules.test', [$payer, 'RULE_ID']) }}`.replace('RULE_ID', ruleId));
+    $('#testRuleForm').attr('action', `{{ \App\Support\SafeRoute::to('admin.payers.rules.test', [$payer, 'RULE_ID']) }}`.replace('RULE_ID', ruleId));
 }
 
 $('#testRuleForm').on('submit', function(e) {
@@ -225,7 +225,8 @@ $('#testRuleForm').on('submit', function(e) {
         method: 'POST',
         body: formData,
         headers: {
-            'X-Requested-With': 'XMLHttpRequest'
+            'X-Requested-With': 'XMLHttpRequest',
+            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || ''
         }
     })
     .then(response => response.json())

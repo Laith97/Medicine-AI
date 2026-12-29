@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Doctor;
 
 use App\Http\Controllers\Controller;
 use App\Models\DoctorBlogPost;
+use App\Support\HtmlSanitizer;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
@@ -47,6 +48,8 @@ class BlogController extends Controller
         $data = $request->only([
             'title', 'short_description', 'content', 'is_published'
         ]);
+
+        $data['content'] = HtmlSanitizer::clean($request->input('content', ''));
 
         $doctor = $this->getEffectiveDoctor();
         $data['doctor_id'] = $doctor->id;
@@ -113,6 +116,7 @@ class BlogController extends Controller
             'title', 'short_description', 'content', 'is_published'
         ]);
 
+        $data['content'] = HtmlSanitizer::clean($request->input('content', ''));
         $data['is_published'] = $request->boolean('is_published');
 
         // Handle SEO meta data

@@ -52,18 +52,18 @@ class PatientInsurance extends Model
         'termination_date',
         'copay_info',
         'deductible_info',
+        'card_path',
         'version',
     ];
 
     protected $casts = [
         'effective_date' => 'date',
         'termination_date' => 'date',
-        'copay_info' => 'array',
-        'deductible_info' => 'array',
     ];
 
     protected $hidden = [
         'policy_number',
+        'policy_number_hash',
         'subscriber_id',
     ];
 
@@ -81,8 +81,10 @@ class PatientInsurance extends Model
     {
         if ($value) {
             $this->attributes['policy_number'] = Crypt::encryptString($value);
+            $this->attributes['policy_number_hash'] = hash_hmac('sha256', (string) $value, (string) config('app.key'));
         } else {
             $this->attributes['policy_number'] = null;
+            $this->attributes['policy_number_hash'] = null;
         }
     }
 

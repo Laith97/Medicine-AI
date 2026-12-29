@@ -49,38 +49,41 @@
     @stack('styles')
 
     <!-- Structured Data -->
+    @php
+        $structuredData = [
+            '@context' => 'https://schema.org',
+            '@type' => 'MedicalBusiness',
+            'name' => $doctor->user->name ?? '',
+            'description' => $landingPage->page_description ?? 'Professional medical services',
+            'url' => request()->url(),
+            'telephone' => $doctor->phone ?? '',
+            'email' => $doctor->user->email ?? '',
+            'priceRange' => '$',
+        ];
+        if ($doctor->specialty) {
+            $structuredData['medicalSpecialty'] = $doctor->specialty->name;
+        }
+        if ($doctor->user->profile_photo_path) {
+            $structuredData['image'] = Storage::disk('public')->url($doctor->user->profile_photo_path);
+        }
+        if ($doctor->address) {
+            $structuredData['address'] = [
+                '@type' => 'PostalAddress',
+                'streetAddress' => $doctor->address,
+            ];
+        }
+        $openingHours = [];
+        if ($doctor->availability) {
+            foreach ($doctor->availability as $day => $hours) {
+                if (!empty($hours['is_available'])) {
+                    $openingHours[] = ucfirst($day) . ' ' . ($hours['start_time'] ?? '') . '-' . ($hours['end_time'] ?? '');
+                }
+            }
+        }
+        $structuredData['openingHours'] = $openingHours;
+    @endphp
     <script type="application/ld+json">
-    {
-        "@context": "https://schema.org",
-        "@type": "MedicalBusiness",
-        "name": "{{ $doctor->user->name }}",
-        "description": "{{ $landingPage->page_description ?? 'Professional medical services' }}",
-        @if($doctor->specialty)
-        "medicalSpecialty": "{{ $doctor->specialty->name }}",
-        @endif
-        @if($doctor->user->profile_photo_path)
-        "image": "{{ Storage::disk('public')->url($doctor->user->profile_photo_path) }}",
-        @endif
-        "url": "{{ request()->url() }}",
-        "telephone": "{{ $doctor->phone ?? '' }}",
-        "email": "{{ $doctor->user->email }}",
-        @if($doctor->address)
-        "address": {
-            "@type": "PostalAddress",
-            "streetAddress": "{{ $doctor->address }}"
-        },
-        @endif
-        "priceRange": "$",
-        "openingHours": [
-            @if($doctor->availability)
-                @foreach($doctor->availability as $day => $hours)
-                    @if($hours['is_available'])
-                    "{{ ucfirst($day) }} {{ $hours['start_time'] }}-{{ $hours['end_time'] }}"{{ !$loop->last ? ',' : '' }}
-                    @endif
-                @endforeach
-            @endif
-        ]
-    }
+    {!! json_encode($structuredData, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!}
     </script>
 
     <!-- Analytics -->
@@ -95,10 +98,11 @@
     </script>
     @endif
 
-    <!-- Custom CSS from page builder -->
-    @if(isset($landingPage->custom_css) && $landingPage->custom_css)
+    <!-- Custom CSS from page builder (sanitized) -->
+    @php $safeCustomCss = $landingPage->custom_css_stylesheet ?? ''; @endphp
+    @if($safeCustomCss !== '')
     <style>
-        {!! $landingPage->custom_css !!}
+        {!! $safeCustomCss !!}
     </style>
     @endif
 </head>

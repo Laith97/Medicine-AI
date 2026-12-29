@@ -15,21 +15,24 @@ class HepAssignmentPolicy
      */
     public function view(User $user, HepAssignment $assignment): bool
     {
+        if ($user->isAdmin()) {
+            return true;
+        }
+
         // Patients can view their own assignments
         if ($user->isPatient()) {
-            return $assignment->patient_id === $user->id;
+            return (int) $assignment->patient_id === (int) $user->id;
         }
 
-        // Doctors can view assignments they created
-        if ($user->isDoctor()) {
-            return $assignment->assigned_by === $user->id ||
-                   $assignment->hepProgram->doctor->user_id === $user->id;
+        if ($user->isHospitalAdmin() && $user->hospital_id) {
+            return (int) $assignment->hepProgram?->doctor?->user?->hospital_id === (int) $user->hospital_id;
         }
 
-        // Sub-users can view assignments from their parent doctor
-        if ($user->isSubUser() && $user->parentUser) {
-            return $assignment->assigned_by === $user->parentUser->id ||
-                   $assignment->hepProgram->doctor->user_id === $user->parentUser->id;
+        // Doctors and their sub-users can view assignments they created or own
+        $effectiveDoctorUserId = $user->getEffectiveDoctorUser()?->id;
+        if ($effectiveDoctorUserId) {
+            return (int) $assignment->assigned_by === (int) $effectiveDoctorUserId
+                || (int) $assignment->hepProgram?->doctor?->user_id === (int) $effectiveDoctorUserId;
         }
 
         return false;
@@ -40,21 +43,20 @@ class HepAssignmentPolicy
      */
     public function update(User $user, HepAssignment $assignment): bool
     {
+        if ($user->isAdmin()) {
+            return true;
+        }
+
         // Patients can update their own progress (not assignment details)
         if ($user->isPatient()) {
-            return $assignment->patient_id === $user->id;
+            return (int) $assignment->patient_id === (int) $user->id;
         }
 
-        // Doctors can update assignments they created
-        if ($user->isDoctor()) {
-            return $assignment->assigned_by === $user->id ||
-                   $assignment->hepProgram->doctor->user_id === $user->id;
-        }
-
-        // Sub-users can update assignments from their parent doctor
-        if ($user->isSubUser() && $user->parentUser) {
-            return $assignment->assigned_by === $user->parentUser->id ||
-                   $assignment->hepProgram->doctor->user_id === $user->parentUser->id;
+        // Doctors and their sub-users can update assignments they created or own
+        $effectiveDoctorUserId = $user->getEffectiveDoctorUser()?->id;
+        if ($effectiveDoctorUserId) {
+            return (int) $assignment->assigned_by === (int) $effectiveDoctorUserId
+                || (int) $assignment->hepProgram?->doctor?->user_id === (int) $effectiveDoctorUserId;
         }
 
         return false;
@@ -65,14 +67,13 @@ class HepAssignmentPolicy
      */
     public function delete(User $user, HepAssignment $assignment): bool
     {
-        // Only doctors who created the assignment can delete it
-        if ($user->isDoctor()) {
-            return $assignment->assigned_by === $user->id;
+        if ($user->isAdmin()) {
+            return true;
         }
 
-        // Sub-users can delete assignments from their parent doctor
-        if ($user->isSubUser() && $user->parentUser) {
-            return $assignment->assigned_by === $user->parentUser->id;
+        $effectiveDoctorUserId = $user->getEffectiveDoctorUser()?->id;
+        if ($effectiveDoctorUserId) {
+            return (int) $assignment->assigned_by === (int) $effectiveDoctorUserId;
         }
 
         return false;
@@ -83,7 +84,6 @@ class HepAssignmentPolicy
      */
     public function viewProgress(User $user, HepAssignment $assignment): bool
     {
-        // Same logic as view
         return $this->view($user, $assignment);
     }
 
@@ -92,15 +92,18 @@ class HepAssignmentPolicy
      */
     public function export(User $user, HepAssignment $assignment): bool
     {
-        // Patients can export their own data
-        if ($user->isPatient()) {
-            return $assignment->patient_id === $user->id;
+        if ($user->isAdmin()) {
+            return true;
         }
 
-        // Doctors can export data for their assignments
-        if ($user->isDoctor()) {
-            return $assignment->assigned_by === $user->id ||
-                   $assignment->hepProgram->doctor->user_id === $user->id;
+        if ($user->isPatient()) {
+            return (int) $assignment->patient_id === (int) $user->id;
+        }
+
+        $effectiveDoctorUserId = $user->getEffectiveDoctorUser()?->id;
+        if ($effectiveDoctorUserId) {
+            return (int) $assignment->assigned_by === (int) $effectiveDoctorUserId
+                || (int) $assignment->hepProgram?->doctor?->user_id === (int) $effectiveDoctorUserId;
         }
 
         return false;

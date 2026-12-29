@@ -6,9 +6,11 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\BatchCheckEligibilityRequest;
 use App\Http\Requests\CheckEligibilityRequest;
 use App\Jobs\ProcessEligibilityBatch;
+use App\Models\Appointment;
 use App\Models\EligibilityCheck;
 use App\Models\PatientData;
 use App\Models\PatientInsurance;
+use App\Models\User;
 use App\Services\EligibilityServiceFactory;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -31,8 +33,17 @@ class EligibilityController extends Controller
      */
     public function check(CheckEligibilityRequest $request): JsonResponse
     {
+        $patientInsurance = PatientInsurance::with(['patient.user', 'patient.assignedPatient.primaryDoctor'])
+            ->findOrFail($request->patient_insurance_id);
+
+        if (!$patientInsurance->patient || !$this->canAccessPatientData($request->user(), $patientInsurance->patient)) {
+            return response()->json([
+                'success' => false,
+                'error' => 'Unauthorized access to patient insurance record.',
+            ], Response::HTTP_FORBIDDEN);
+        }
+
         try {
-            $patientInsurance = PatientInsurance::findOrFail($request->patient_insurance_id);
 
             // Clear cache if force refresh requested
             if ($request->boolean('force_refresh')) {
@@ -72,11 +83,24 @@ class EligibilityController extends Controller
      * @param int $patientId
      * @return JsonResponse
      */
-    public function getStatus(int $patientId): JsonResponse
+    public function getStatus(Request $request, int $patientId): JsonResponse
     {
-        try {
-            $patient = PatientData::findOrFail($patientId);
+        $patient = PatientData::with(['user', 'assignedPatient.primaryDoctor'])->find($patientId);
+        if (!$patient) {
+            return response()->json([
+                'success' => false,
+                'error' => 'Patient record not found.',
+            ], Response::HTTP_NOT_FOUND);
+        }
 
+        if (!$this->canAccessPatientData($request->user(), $patient)) {
+            return response()->json([
+                'success' => false,
+                'error' => 'Unauthorized access to patient eligibility status.',
+            ], Response::HTTP_FORBIDDEN);
+        }
+
+        try {
             $patientInsurances = $patient->patientInsurances()->with('insuranceProvider')->get();
 
             $eligibilityStatuses = [];
@@ -128,12 +152,36 @@ class EligibilityController extends Controller
      */
     public function batchCheck(BatchCheckEligibilityRequest $request): JsonResponse
     {
+        $user = $request->user();
+        $insuranceIds = collect($request->checks)->pluck('patient_insurance_id')->filter()->unique()->values();
+        if ($insuranceIds->isNotEmpty()) {
+            $insurances = PatientInsurance::with(['patient.user', 'patient.assignedPatient.primaryDoctor'])
+                ->whereIn('id', $insuranceIds)
+                ->get();
+
+            if ($insurances->count() !== $insuranceIds->count()) {
+                return response()->json([
+                    'success' => false,
+                    'error' => 'One or more patient insurance records were not found.',
+                ], Response::HTTP_NOT_FOUND);
+            }
+
+            foreach ($insurances as $insurance) {
+                if (!$insurance->patient || !$this->canAccessPatientData($user, $insurance->patient)) {
+                    return response()->json([
+                        'success' => false,
+                        'error' => 'Unauthorized access to one or more patient insurance records.',
+                    ], Response::HTTP_FORBIDDEN);
+                }
+            }
+        }
+
         try {
             $batchId = uniqid('batch_');
+            Cache::put("eligibility_batch_owner:{$batchId}", Auth::id(), now()->addHours(24));
 
-            // Dispatch job to queue
-            ProcessEligibilityBatch::dispatch($request->checks, Auth::id(), $batchId)
-                ->onQueue('eligibility');
+            // Dispatch job to active default queue
+            ProcessEligibilityBatch::dispatch($request->checks, Auth::id(), $batchId);
 
             Log::info('Batch eligibility check queued', [
                 'batch_id' => $batchId,
@@ -169,6 +217,15 @@ class EligibilityController extends Controller
      */
     public function getBatchResults(Request $request, string $batchId): JsonResponse
     {
+        $ownerId = Cache::get("eligibility_batch_owner:{$batchId}");
+        $user = $request->user();
+        if ($ownerId !== null && !$user->isAdmin() && (int) $ownerId !== (int) $user->id) {
+            return response()->json([
+                'success' => false,
+                'error' => 'Unauthorized access to batch results.',
+            ], Response::HTTP_FORBIDDEN);
+        }
+
         $results = Cache::get("eligibility_batch:{$batchId}");
 
         if (!$results) {
@@ -181,5 +238,40 @@ class EligibilityController extends Controller
             'success' => true,
             'data' => $results,
         ]);
+    }
+
+    /**
+     * Check whether the authenticated user can access a PatientData record.
+     */
+    private function canAccessPatientData(User $user, PatientData $patientData): bool
+    {
+        if ($user->isAdmin()) {
+            return true;
+        }
+
+        $effectiveDoctorUserId = $user->getEffectiveDoctorUser()?->id ?? $user->id;
+        $effectiveDoctor = $user->getEffectiveDoctor();
+
+        if ($user->isHospitalAdmin() && $user->hospital_id) {
+            return (int) $patientData->user?->hospital_id === (int) $user->hospital_id
+                || (int) $patientData->assignedPatient?->hospital_id === (int) $user->hospital_id
+                || (int) $patientData->assignedPatient?->primaryDoctor?->hospital_id === (int) $user->hospital_id;
+        }
+
+        if ($effectiveDoctor || $user->isDoctor()) {
+            if ((int) $patientData->user_id === (int) $effectiveDoctorUserId) {
+                return true;
+            }
+            if ($patientData->assigned_patient_id) {
+                if ((int) $patientData->assignedPatient?->primary_doctor_id === (int) $effectiveDoctorUserId) {
+                    return true;
+                }
+                if ($effectiveDoctor && Appointment::where('patient_id', $patientData->assigned_patient_id)->where('doctor_id', $effectiveDoctor->id)->exists()) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 }

@@ -25,11 +25,7 @@ class WaitlistAutoBookedNotification extends Notification implements ShouldBroad
     {
         $this->appointment = $appointment;
 
-        // Use realtime queue for instant processing
-        $this->onQueue('realtime');
 
-        // Ensure notification is broadcast immediately
-        $this->delay(0);
     }
 
     /**

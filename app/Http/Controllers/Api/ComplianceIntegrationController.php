@@ -32,6 +32,10 @@ class ComplianceIntegrationController extends Controller
      */
     public function exportAuditTrail(Request $request): JsonResponse
     {
+        if (!$this->isAuthorizedAdmin($request)) {
+            return $this->forbiddenResponse();
+        }
+
         $validator = Validator::make($request->all(), [
             'start_date' => 'required|date',
             'end_date' => 'required|date|after_or_equal:start_date',
@@ -89,6 +93,10 @@ class ComplianceIntegrationController extends Controller
      */
     public function generateAuditReport(Request $request): JsonResponse
     {
+        if (!$this->isAuthorizedAdmin($request)) {
+            return $this->forbiddenResponse();
+        }
+
         $validator = Validator::make($request->all(), [
             'start_date' => 'required|date',
             'end_date' => 'required|date|after_or_equal:start_date',
@@ -137,6 +145,10 @@ class ComplianceIntegrationController extends Controller
      */
     public function getComplianceAnalytics(Request $request): JsonResponse
     {
+        if (!$this->isAuthorizedAdmin($request)) {
+            return $this->forbiddenResponse();
+        }
+
         $validator = Validator::make($request->all(), [
             'start_date' => 'required|date',
             'end_date' => 'required|date|after_or_equal:start_date',
@@ -175,6 +187,10 @@ class ComplianceIntegrationController extends Controller
      */
     public function sendSOAPData(Request $request): JsonResponse
     {
+        if (!$this->isAuthorizedAdmin($request)) {
+            return $this->forbiddenResponse();
+        }
+
         $validator = Validator::make($request->all(), [
             'client_name' => 'required|string',
             'data_type' => 'required|in:compliance_data,audit_trail,health_data',
@@ -265,6 +281,10 @@ class ComplianceIntegrationController extends Controller
      */
     public function registerSOAPClient(Request $request): JsonResponse
     {
+        if (!$this->isAuthorizedAdmin($request)) {
+            return $this->forbiddenResponse();
+        }
+
         $validator = Validator::make($request->all(), [
             'client_name' => 'required|string',
             'endpoint' => 'required|url',
@@ -277,6 +297,13 @@ class ComplianceIntegrationController extends Controller
                 'success' => false,
                 'message' => 'Validation failed',
                 'errors' => $validator->errors(),
+            ], 422);
+        }
+
+        if (!$this->webhookService->isSafeOutboundUrl((string) $request->endpoint)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'URL must be a public HTTP/HTTPS endpoint and cannot target internal or private network addresses.',
             ], 422);
         }
 
@@ -318,6 +345,10 @@ class ComplianceIntegrationController extends Controller
      */
     public function registerWebhook(Request $request): JsonResponse
     {
+        if (!$this->isAuthorizedAdmin($request)) {
+            return $this->forbiddenResponse();
+        }
+
         $validator = Validator::make($request->all(), [
             'webhook_name' => 'required|string',
             'url' => 'required|url',
@@ -334,6 +365,13 @@ class ComplianceIntegrationController extends Controller
                 'success' => false,
                 'message' => 'Validation failed',
                 'errors' => $validator->errors(),
+            ], 422);
+        }
+
+        if (!$this->webhookService->isSafeOutboundUrl((string) $request->url)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'URL must be a public HTTP/HTTPS endpoint and cannot target internal or private network addresses.',
             ], 422);
         }
 
@@ -380,6 +418,10 @@ class ComplianceIntegrationController extends Controller
      */
     public function testWebhook(Request $request): JsonResponse
     {
+        if (!$this->isAuthorizedAdmin($request)) {
+            return $this->forbiddenResponse();
+        }
+
         $validator = Validator::make($request->all(), [
             'webhook_name' => 'required|string',
         ]);
@@ -415,9 +457,10 @@ class ComplianceIntegrationController extends Controller
     public function processIncomingWebhook(Request $request): JsonResponse
     {
         try {
+            $rawBody = $request->getContent();
             $payload = $request->all();
             $signature = $request->header('X-Webhook-Signature');
-            $source = $request->header('X-Webhook-Source', 'external');
+            $source = (string) $request->header('X-Webhook-Source', 'external');
 
             if (!$signature) {
                 return response()->json([
@@ -426,14 +469,19 @@ class ComplianceIntegrationController extends Controller
                 ], 401);
             }
 
-            $result = $this->webhookService->processIncomingWebhook($payload, $signature, $source);
+            $result = $this->webhookService->processIncomingWebhook($payload, (string) $signature, $source, $rawBody);
+
+            if (!($result['success'] ?? false)) {
+                $statusCode = (int) ($result['status_code'] ?? 400);
+                unset($result['status_code']);
+                return response()->json($result, $statusCode);
+            }
 
             return response()->json($result);
         } catch (\Exception $e) {
             return response()->json([
                 'success' => false,
                 'message' => 'Failed to process incoming webhook',
-                'error' => $e->getMessage(),
             ], 500);
         }
     }
@@ -441,8 +489,12 @@ class ComplianceIntegrationController extends Controller
     /**
      * Get registered SOAP clients.
      */
-    public function getSOAPClients(): JsonResponse
+    public function getSOAPClients(Request $request): JsonResponse
     {
+        if (!$this->isAuthorizedAdmin($request)) {
+            return $this->forbiddenResponse();
+        }
+
         try {
             $clients = $this->soapService->getSOAPClients();
 
@@ -455,7 +507,6 @@ class ComplianceIntegrationController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Failed to get SOAP clients',
-                'error' => $e->getMessage(),
             ], 500);
         }
     }
@@ -463,8 +514,12 @@ class ComplianceIntegrationController extends Controller
     /**
      * Get registered webhooks.
      */
-    public function getWebhooks(): JsonResponse
+    public function getWebhooks(Request $request): JsonResponse
     {
+        if (!$this->isAuthorizedAdmin($request)) {
+            return $this->forbiddenResponse();
+        }
+
         try {
             $webhooks = $this->webhookService->getWebhooks();
 
@@ -477,8 +532,21 @@ class ComplianceIntegrationController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Failed to get webhooks',
-                'error' => $e->getMessage(),
             ], 500);
         }
+    }
+
+    private function isAuthorizedAdmin(Request $request): bool
+    {
+        $user = $request->user();
+        return $user !== null && $user->hasAnyRole(['admin', 'hospital_admin']);
+    }
+
+    private function forbiddenResponse(): JsonResponse
+    {
+        return response()->json([
+            'success' => false,
+            'message' => 'Unauthorized: admin or hospital_admin role required.',
+        ], 403);
     }
 }

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\User;
 use App\Models\Notification;
+use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Http;
 
@@ -19,7 +20,7 @@ class PushNotificationService
     /**
      * Send push notification to a user
      */
-    public function sendPushNotification(User $user, Notification $notification, array $options = []): bool
+    public function sendPushNotification(User $user, Notification|DatabaseNotification $notification, array $options = []): bool
     {
         try {
             // Check if user has push notification tokens/subscriptions
@@ -63,7 +64,7 @@ class PushNotificationService
     /**
      * Send push notification for critical updates
      */
-    public function sendCriticalPushNotification(User $user, Notification $notification): bool
+    public function sendCriticalPushNotification(User $user, Notification|DatabaseNotification $notification): bool
     {
         return $this->sendPushNotification($user, $notification, [
             'priority' => 'high',
@@ -76,7 +77,7 @@ class PushNotificationService
     /**
      * Send push notification for appointment status changes
      */
-    public function sendAppointmentStatusPushNotification(User $user, Notification $notification): bool
+    public function sendAppointmentStatusPushNotification(User $user, Notification|DatabaseNotification $notification): bool
     {
         $isCritical = $this->isCriticalAppointmentStatus($notification);
 
@@ -130,7 +131,7 @@ class PushNotificationService
     /**
      * Build push notification payload
      */
-    protected function buildPushPayload(Notification $notification, array $options = []): array
+    protected function buildPushPayload(Notification|DatabaseNotification $notification, array $options = []): array
     {
         $data = $notification->data;
 
@@ -158,14 +159,18 @@ class PushNotificationService
     /**
      * Get notification actions for interactive notifications
      */
-    protected function getNotificationActions(Notification $notification): array
+    protected function getNotificationActions(Notification|DatabaseNotification $notification): array
     {
         $actions = [];
 
-        if ($notification->hasLink()) {
+        $hasLink = method_exists($notification, 'hasLink')
+            ? $notification->hasLink()
+            : !empty($notification->data['link']);
+
+        if ($hasLink) {
             $actions[] = [
                 'action' => 'view',
-                'title' => $notification->link_text,
+                'title' => $notification->link_text ?? ($notification->data['link_text'] ?? 'View'),
                 'icon' => '/icons/view.png',
             ];
         }
@@ -297,7 +302,7 @@ class PushNotificationService
     /**
      * Check if appointment status notification is critical
      */
-    protected function isCriticalAppointmentStatus(Notification $notification): bool
+    protected function isCriticalAppointmentStatus(Notification|DatabaseNotification $notification): bool
     {
         $criticalStatuses = ['cancelled', 'no_show'];
         $status = $notification->data['new_status'] ?? '';

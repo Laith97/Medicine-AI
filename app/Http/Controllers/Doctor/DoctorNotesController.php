@@ -412,17 +412,27 @@ class DoctorNotesController extends Controller
             ]);
 
             // Use OpenAI Whisper API for transcription with auto-language detection
-            $response = Http::withToken(config('services.openai.key'))
-                ->attach('file', fopen($tempFile, 'r'), 'audio.webm')
-                ->post('https://api.openai.com/v1/audio/transcriptions', [
-                    'model' => 'whisper-1',
-                    // Remove language parameter to enable auto-detection
-                    'response_format' => 'text',
-                    'prompt' => 'This is a medical consultation recording. Please transcribe accurately including medical terminology, symptoms, diagnoses, and treatment plans.'
-                ]);
-
-            // Clean up temporary file
-            unlink($tempFile);
+            $fileHandle = null;
+            try {
+                $fileHandle = fopen($tempFile, 'r');
+                $response = Http::timeout(60)
+                    ->connectTimeout(15)
+                    ->withToken(config('services.openai.key'))
+                    ->attach('file', $fileHandle, 'audio.webm')
+                    ->post('https://api.openai.com/v1/audio/transcriptions', [
+                        'model' => 'whisper-1',
+                        // Remove language parameter to enable auto-detection
+                        'response_format' => 'text',
+                        'prompt' => 'This is a medical consultation recording. Please transcribe accurately including medical terminology, symptoms, diagnoses, and treatment plans.'
+                    ]);
+            } finally {
+                if (is_resource($fileHandle)) {
+                    fclose($fileHandle);
+                }
+                if (file_exists($tempFile)) {
+                    @unlink($tempFile);
+                }
+            }
 
             if ($response->successful()) {
                 $rawTranscript = $response->body();
@@ -462,18 +472,17 @@ class DoctorNotesController extends Controller
         } catch (\Exception $e) {
             Log::error('Transcription Exception', [
                 'error' => $e->getMessage(),
-                'trace' => $e->getTraceAsString(),
                 'user_id' => Auth::id()
             ]);
 
             // Clean up temporary file if it exists
             if (isset($tempFile) && file_exists($tempFile)) {
-                unlink($tempFile);
+                @unlink($tempFile);
             }
 
             return response()->json([
                 'success' => false,
-                'message' => 'Transcription failed: ' . $e->getMessage()
+                'message' => 'Transcription failed. Please try again.'
             ], 500);
         }
     }

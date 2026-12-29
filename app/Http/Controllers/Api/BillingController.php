@@ -7,11 +7,13 @@ use App\Http\Requests\GetCodeSuggestionsRequest;
 use App\Http\Requests\PredictDenialRequest;
 use App\Http\Requests\SuggestCodesRequest;
 use App\Models\Claim;
-use App\Services\CodeSuggestionService;
+use App\Models\User;
 use App\Services\ClaimDenialPredictionService;
+use App\Services\CodeSuggestionService;
 use App\Services\UnderpaymentDetectionService;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\Log;
 
 class BillingController extends Controller
 {
@@ -35,7 +37,7 @@ class BillingController extends Controller
         $suggestions = $this->codeSuggestionService->suggestCodes($clinicalText);
 
         if (isset($suggestions['error'])) {
-            return response()->json(['error' => $suggestions['error']], 500);
+            return response()->json(['error' => $suggestions['error']], 503);
         }
 
         return response()->json([
@@ -61,13 +63,17 @@ class BillingController extends Controller
             ], 404);
         }
 
+        if (!$this->canAccessClaim($claim, $request->user())) {
+            return response()->json(['error' => 'Unauthorized'], 403);
+        }
+
         // Predict denial risk
         $prediction = $this->denialPredictionService->predictDenialRisk($claim);
 
-        if (isset($prediction['error'])) {
+        if (isset($prediction['error']) || !isset($prediction['denial_risk']) || !is_numeric($prediction['denial_risk'])) {
             return response()->json([
-                'error' => 'Prediction failed: ' . $prediction['error']
-            ], 500);
+                'error' => 'Prediction failed: ' . ($prediction['error'] ?? 'service unavailable')
+            ], 503);
         }
 
         return response()->json($prediction);
@@ -87,10 +93,12 @@ class BillingController extends Controller
             ], 404);
         }
 
+        if (!$this->canAccessClaim($claim, $request->user())) {
+            return response()->json(['error' => 'Unauthorized'], 403);
+        }
+
         // Get underpayment data
         $underpaymentData = $this->underpaymentDetectionService->getUnderpaymentData($claim);
-
-        // Check if it's flagged as underpayment
         $isUnderpayment = $this->underpaymentDetectionService->isUnderpayment($claim);
 
         return response()->json([
@@ -109,16 +117,20 @@ class BillingController extends Controller
     public function getCodeSuggestions(GetCodeSuggestionsRequest $request): JsonResponse
     {
         try {
-            // For now, just use the description - the service expects a string
             $suggestions = $this->codeSuggestionService->suggestCodes($request->description);
+
+            if (isset($suggestions['error'])) {
+                return response()->json(['error' => $suggestions['error']], 503);
+            }
 
             return response()->json([
                 'icd10_codes' => $suggestions['suggested_icd10'] ?? [],
                 'cpt_codes' => $suggestions['suggested_cpt'] ?? [],
             ]);
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
+            Log::error('Code suggestion request failed', ['error' => $e->getMessage()]);
             return response()->json([
-                'error' => 'Failed to generate code suggestions: ' . $e->getMessage()
+                'error' => 'Failed to generate code suggestions'
             ], 500);
         }
     }
@@ -139,26 +151,76 @@ class BillingController extends Controller
             ], 404);
         }
 
+        if (!$this->canAccessClaim($claim, $request->user())) {
+            return response()->json(['error' => 'Unauthorized'], 403);
+        }
+
         try {
-            // Use the actual denial prediction service
             $prediction = $this->denialPredictionService->predictDenialRisk($claim);
 
-            if (isset($prediction['error'])) {
+            if (isset($prediction['error']) || !isset($prediction['denial_risk']) || !is_numeric($prediction['denial_risk'])) {
                 return response()->json([
-                    'error' => 'Prediction failed: ' . $prediction['error']
-                ], 500);
+                    'error' => 'Prediction failed: ' . ($prediction['error'] ?? 'service unavailable')
+                ], 503);
             }
 
+            $risk = (float) $prediction['denial_risk'];
+
             return response()->json([
-                'risk_probability' => $prediction['denial_risk'],
+                'risk_probability' => $risk,
                 'explanations' => $prediction['top_factors'] ?? [],
-                'risk_level' => $this->getRiskLevel($prediction['denial_risk']),
+                'risk_level' => $this->getRiskLevel($risk),
             ]);
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
+            Log::error('Denial prediction request failed', [
+                'claim_id' => $claim->claim_id,
+                'error' => $e->getMessage(),
+            ]);
             return response()->json([
-                'error' => 'Failed to predict denial risk: ' . $e->getMessage()
+                'error' => 'Failed to predict denial risk'
             ], 500);
         }
+    }
+
+    /**
+     * Verify that the authenticated user is allowed to access the claim's billing data.
+     */
+    private function canAccessClaim(Claim $claim, ?User $user): bool
+    {
+        if (!$user) {
+            return false;
+        }
+
+        $effectiveRole = method_exists($user, 'getEffectiveRole') ? $user->getEffectiveRole() : $user->role;
+
+        if ($user->role === 'admin' || $effectiveRole === 'admin') {
+            return true;
+        }
+
+        if ($user->role === 'hospital_admin' && $user->hospital_id !== null) {
+            if ($claim->hospital_id !== null && (int) $claim->hospital_id === (int) $user->hospital_id) {
+                return true;
+            }
+
+            $claim->loadMissing('doctor');
+            return $claim->doctor !== null && (int) $claim->doctor->hospital_id === (int) $user->hospital_id;
+        }
+
+        if ($effectiveRole === 'doctor' || $user->role === 'doctor' || $user->is_sub_user) {
+            $effectiveDoctor = method_exists($user, 'getEffectiveDoctorUser')
+                ? $user->getEffectiveDoctorUser()
+                : $user;
+
+            return $effectiveDoctor !== null
+                && $claim->doctor_id !== null
+                && (int) $claim->doctor_id === (int) $effectiveDoctor->id;
+        }
+
+        if ($user->role === 'patient') {
+            return $claim->patient_id !== null && (int) $claim->patient_id === (int) $user->id;
+        }
+
+        return false;
     }
 
     /**

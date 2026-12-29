@@ -45,8 +45,8 @@ class ManualReminderMail extends Mailable
 
         return new Envelope(
             subject: $subject,
-            from: new Address(env('MAIL_FROM_ADDRESS', 'info@medcuraai.com'), 'MedCura AI'),
-            replyTo: [new Address(env('MAIL_FROM_ADDRESS', 'info@medcuraai.com'), 'MedCura AI Support')],
+            from: new Address(config('mail.from.address', 'info@medcuraai.com'), 'MedCura AI'),
+            replyTo: [new Address(config('mail.from.address', 'info@medcuraai.com'), 'MedCura AI Support')],
             using: [
                 function ($message) {
                     $message->getHeaders()
@@ -57,7 +57,7 @@ class ManualReminderMail extends Mailable
                         ->addTextHeader('X-Entity-ID', 'MedCura-AI-' . uniqid());
                     
                     // Set return path properly
-                    $message->returnPath(env('MAIL_FROM_ADDRESS', 'info@medcuraai.com'));
+                    $message->returnPath(config('mail.from.address', 'info@medcuraai.com'));
                 },
             ],
         );

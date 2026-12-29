@@ -412,4 +412,30 @@ class MonitoringController extends Controller
 
         return $data;
     }
+
+    /**
+     * Health check endpoint.
+     */
+    public function health(): JsonResponse
+    {
+        return response()->json($this->metricsService->healthCheck());
+    }
+
+    /**
+     * Prometheus metrics endpoint (restricted to admin or bearer token).
+     */
+    public function prometheusMetrics(Request $request)
+    {
+        $configuredToken = (string) config('monitoring.metrics_token');
+        $bearerToken = (string) $request->bearerToken();
+        $hasValidToken = $configuredToken !== '' && $bearerToken !== '' && hash_equals($configuredToken, $bearerToken);
+        $isAdmin = $request->user()?->isAdmin() === true;
+
+        if (!$hasValidToken && !$isAdmin) {
+            return response()->json(['error' => 'Forbidden'], 403);
+        }
+
+        return response($this->metricsService->generateMetrics(), 200)
+            ->header('Content-Type', 'text/plain; version=0.0.4; charset=utf-8');
+    }
 }

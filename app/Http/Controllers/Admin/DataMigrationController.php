@@ -10,7 +10,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
-use PhpOffice\PhpSpreadsheet\IOFactory;
 
 class DataMigrationController extends Controller
 {
@@ -140,7 +139,12 @@ class DataMigrationController extends Controller
             fclose($handle);
         } else {
             // Excel file
-            $spreadsheet = IOFactory::load($filePath);
+            if (!class_exists(\PhpOffice\PhpSpreadsheet\IOFactory::class)) {
+                return redirect()->route('admin.data-migration.index')
+                    ->with('error', 'Excel preview requires phpoffice/phpspreadsheet. Please upload a CSV file instead.');
+            }
+
+            $spreadsheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($filePath);
             $sheet = $spreadsheet->getActiveSheet();
             $headers = $sheet->rangeToArray('A1:' . $sheet->getHighestColumn() . '1')[0];
             $headers = array_map('trim', $headers);

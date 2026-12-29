@@ -16,20 +16,12 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use OpenAI\Laravel\Facades\OpenAI;
-use App\Models\Patient;
 use Illuminate\Support\Facades\Storage;
 use App\Helpers\OpenAIHelper;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use App\Notifications\VoiceTranscriptionCompletedNotification;
 use App\Notifications\SystemAlertNotification;
-use App\Jobs\ProcessVoiceTranscriptionJob;
-use Google\Cloud\Speech\V1\SpeechClient;
-use Google\Cloud\Speech\V1\RecognitionConfig;
-use Google\Cloud\Speech\V1\AudioEncoding;
-use Google\Cloud\Speech\V1\SpeechAdaptation;
-use Google\Cloud\Speech\V1\PhraseSet;
-use Google\Cloud\Speech\V1\RecognitionAudio;
 
 class VoiceAssistantController extends Controller
 {
@@ -3580,13 +3572,13 @@ INSTRUCTIONS:
                     throw new \Exception('Invalid audio file path');
                 }
 
-                // Check if Google Cloud SDK is available
-                if (!class_exists('\Google\Cloud\Speech\V1\SpeechClient')) {
-                    throw new \Exception('Google Cloud Speech SDK not installed');
+                // Check if Google Cloud Speech v1 SDK is available (composer currently bundles v2)
+                if (!class_exists(\Google\Cloud\Speech\V1\SpeechClient::class)) {
+                    throw new \RuntimeException('Google Cloud Speech v1 client is not installed; configure Google Speech v2 recognizer or use Whisper/AssemblyAI fallback.');
                 }
 
                 // Check if Google Cloud credentials are available
-                $credentialsPath = env('GOOGLE_CLOUD_CREDENTIALS');
+                $credentialsPath = config('services.google.cloud.credentials') ?? config('services.google.cloud_credentials');
                 if (!$credentialsPath || !file_exists($credentialsPath)) {
                     throw new \Exception('Google Cloud credentials not configured');
                 }
@@ -4517,17 +4509,27 @@ If a category has no information, return empty string "" for that key.'
             try {
                 $tmpPath = $file->getPathname();
                 if (file_exists($tmpPath)) {
-                    $cmd = 'ffprobe -v quiet -print_format json -show_format -show_streams ' . escapeshellarg($tmpPath) . ' 2>/dev/null';
-                    $json = @shell_exec($cmd);
-                    if ($json) {
-                        $data = json_decode($json, true);
-                        if (!empty($data['format']['duration']) && is_numeric($data['format']['duration'])) {
-                            return round((float) $data['format']['duration'], 2);
-                        }
-                        if (!empty($data['streams'])) {
-                            foreach ($data['streams'] as $s) {
-                                if (!empty($s['duration']) && is_numeric($s['duration'])) {
-                                    return round((float) $s['duration'], 2);
+                    $ffprobe = (string) config('services.ffmpeg.ffprobe_binary', 'ffprobe');
+                    $process = new \Symfony\Component\Process\Process(
+                        [$ffprobe, '-v', 'quiet', '-print_format', 'json', '-show_format', '-show_streams', $tmpPath],
+                        null,
+                        null,
+                        null,
+                        10
+                    );
+                    $process->run();
+                    if ($process->isSuccessful()) {
+                        $json = trim($process->getOutput());
+                        if ($json !== '') {
+                            $data = json_decode($json, true);
+                            if (!empty($data['format']['duration']) && is_numeric($data['format']['duration'])) {
+                                return round((float) $data['format']['duration'], 2);
+                            }
+                            if (!empty($data['streams'])) {
+                                foreach ($data['streams'] as $s) {
+                                    if (!empty($s['duration']) && is_numeric($s['duration'])) {
+                                        return round((float) $s['duration'], 2);
+                                    }
                                 }
                             }
                         }

@@ -100,7 +100,7 @@
                     <button class="btn btn-info" data-bs-toggle="modal" data-bs-target="#generateInvoicesModal">
                         <i class="fas fa-calendar-plus"></i> Generate Monthly
                     </button>
-                    <a href="{{ route('admin.invoices.create') }}" class="btn btn-primary">
+                    <a href="{{ \App\Support\SafeRoute::to('admin.invoices.create') }}" class="btn btn-primary">
                         <i class="fas fa-plus"></i> Create Invoice
                     </a>
                 </div>
@@ -174,7 +174,7 @@
             <div class="collapse mb-4" id="filterCollapse">
                 <div class="card">
                     <div class="card-body">
-                        <form method="GET" action="{{ route('admin.invoices.index') }}">
+                        <form method="GET" action="{{ \App\Support\SafeRoute::to('admin.invoices.index') }}">
                             <div class="row">
                                 <div class="col-md-2">
                                     <label for="user_id" class="form-label">Doctor</label>
@@ -208,8 +208,8 @@
                                 </div>
                                 <div class="col-md-4 d-flex align-items-end">
                                     <button type="submit" class="btn btn-primary me-2">Apply Filters</button>
-                                    <a href="{{ route('admin.invoices.index') }}" class="btn btn-outline-secondary me-2">Clear</a>
-                                    <a href="{{ route('admin.invoices.export', request()->query()) }}" class="btn btn-success">
+                                    <a href="{{ \App\Support\SafeRoute::to('admin.invoices.index') }}" class="btn btn-outline-secondary me-2">Clear</a>
+                                    <a href="{{ \App\Support\SafeRoute::to('admin.invoices.export', request()->query()) }}" class="btn btn-success">
                                         <i class="fas fa-download"></i> Export CSV
                                     </a>
                                 </div>
@@ -292,11 +292,11 @@
                                             <td>{{ $invoice->created_at->format('M d, Y') }}</td>
                                             <td>
                                                 <div class="btn-group" role="group">
-                                                    <a href="{{ route('admin.invoices.show', $invoice) }}" class="btn btn-sm btn-outline-primary">
+                                                    <a href="{{ \App\Support\SafeRoute::to('admin.invoices.show', $invoice) }}" class="btn btn-sm btn-outline-primary">
                                                         <i class="fas fa-eye"></i>
                                                     </a>
                                                     @if(!$invoice->isPaid() && $invoice->status !== 'void')
-                                                        <form method="POST" action="{{ route('admin.invoices.mark-paid', $invoice) }}" class="d-inline">
+                                                        <form method="POST" action="{{ \App\Support\SafeRoute::to('admin.invoices.mark-paid', $invoice) }}" class="d-inline">
                                                             @csrf
                                                             <button type="submit" class="btn btn-sm btn-success" 
                                                                     onclick="return confirm('Mark this invoice as paid?')">
@@ -304,7 +304,7 @@
                                                             </button>
                                                         </form>
                                                     @endif
-                                                    <a href="{{ route('admin.invoices.pdf', $invoice) }}" class="btn btn-sm btn-outline-secondary">
+                                                    <a href="{{ \App\Support\SafeRoute::to('admin.invoices.pdf', $invoice) }}" class="btn btn-sm btn-outline-secondary">
                                                         <i class="fas fa-download"></i>
                                                     </a>
                                                 </div>
@@ -342,7 +342,7 @@
 <div class="modal fade" id="generateInvoicesModal" tabindex="-1">
     <div class="modal-dialog">
         <div class="modal-content">
-            <form method="POST" action="{{ route('admin.invoices.generate-monthly') }}">
+            <form method="POST" action="{{ \App\Support\SafeRoute::to('admin.invoices.generate-monthly') }}">
                 @csrf
                 <div class="modal-header">
                     <h5 class="modal-title">Generate Monthly Invoices</h5>

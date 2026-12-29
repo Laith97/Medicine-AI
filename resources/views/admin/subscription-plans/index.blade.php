@@ -108,10 +108,10 @@
                     <p class="mb-0 opacity-75">Manage subscription plans for users</p>
                 </div>
                 <div>
-                    <a href="{{ route('admin.user-pricing.index') }}" class="btn btn-success me-2">
+                    <a href="{{ \App\Support\SafeRoute::to('admin.user-pricing.index') }}" class="btn btn-success me-2">
                         <i class="bi bi-currency-dollar me-2"></i>User Pricing
                     </a>
-                    <a href="{{ route('admin.subscription-plans.create') }}" class="btn btn-light">
+                    <a href="{{ \App\Support\SafeRoute::to('admin.subscription-plans.create') }}" class="btn btn-light">
                         <i class="bi bi-plus-circle me-2"></i>Create New Plan
                     </a>
                 </div>
@@ -134,7 +134,7 @@
                     </p>
                     <hr>
                     <p class="mb-0">
-                        <strong>Recommended:</strong> Use the <a href="{{ route('admin.user-pricing.index') }}" class="alert-link"><i class="fas fa-dollar-sign"></i> User Pricing</a> page instead.
+                        <strong>Recommended:</strong> Use the <a href="{{ \App\Support\SafeRoute::to('admin.user-pricing.index') }}" class="alert-link"><i class="fas fa-dollar-sign"></i> User Pricing</a> page instead.
                     </p>
                 </div>
             </div>
@@ -178,15 +178,15 @@
                                         <i class="bi bi-three-dots"></i>
                                     </button>
                                     <ul class="dropdown-menu">
-                                        <li><a class="dropdown-item" href="{{ route('admin.subscription-plans.show', $plan) }}">
+                                        <li><a class="dropdown-item" href="{{ \App\Support\SafeRoute::to('admin.subscription-plans.show', $plan) }}">
                                             <i class="bi bi-eye me-2"></i>View Details
                                         </a></li>
-                                        <li><a class="dropdown-item" href="{{ route('admin.subscription-plans.edit', $plan) }}">
+                                        <li><a class="dropdown-item" href="{{ \App\Support\SafeRoute::to('admin.subscription-plans.edit', $plan) }}">
                                             <i class="bi bi-pencil me-2"></i>Edit
                                         </a></li>
                                         <li><hr class="dropdown-divider"></li>
                                         <li>
-                                            <form action="{{ route('admin.subscription-plans.toggle-active', $plan) }}" method="POST" class="d-inline">
+                                            <form action="{{ \App\Support\SafeRoute::to('admin.subscription-plans.toggle-active', $plan) }}" method="POST" class="d-inline">
                                                 @csrf
                                                 <button type="submit" class="dropdown-item">
                                                     <i class="bi bi-{{ $plan->is_active ? 'pause' : 'play' }} me-2"></i>
@@ -196,7 +196,7 @@
                                         </li>
                                         @if($plan->monthlyInvoiceSettings()->count() == 0)
                                             <li>
-                                                <form action="{{ route('admin.subscription-plans.destroy', $plan) }}" method="POST" class="d-inline" 
+                                                <form action="{{ \App\Support\SafeRoute::to('admin.subscription-plans.destroy', $plan) }}" method="POST" class="d-inline"
                                                       onsubmit="return confirm('Are you sure you want to delete this plan?')">
                                                     @csrf
                                                     @method('DELETE')
@@ -251,7 +251,7 @@
                 </div>
                 <h4 class="text-muted">No Subscription Plans</h4>
                 <p class="text-muted">Create your first subscription plan to get started.</p>
-                <a href="{{ route('admin.subscription-plans.create') }}" class="btn btn-primary">
+                <a href="{{ \App\Support\SafeRoute::to('admin.subscription-plans.create') }}" class="btn btn-primary">
                     <i class="bi bi-plus-circle me-2"></i>Create First Plan
                 </a>
             </div>

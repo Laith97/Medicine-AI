@@ -18,9 +18,4 @@ class WebSocketController extends Controller
 
         return response()->json(['status' => 'Notification sent']);
     }
-    
-    public function testPage()
-    {
-        return view('websocket-test');
-    }
 }

@@ -32,6 +32,14 @@ class LandingPageController extends Controller
     }
 
     /**
+     * Redirect edit route to the landing page management interface.
+     */
+    public function edit()
+    {
+        return redirect()->route('doctor.landing-page.index');
+    }
+
+    /**
      * Update the landing page settings
      */
     public function update(Request $request)
@@ -105,7 +113,20 @@ class LandingPageController extends Controller
         }
 
         if ($request->has('custom_css')) {
-            $landingPage->custom_css = $request->custom_css;
+            $rawCss = $request->input('custom_css', []);
+            if (is_array($rawCss)) {
+                $sanitizedCss = [];
+                array_walk_recursive($rawCss, function ($item, $key) use (&$sanitizedCss) {
+                    if (is_string($item)) {
+                        $clean = preg_replace('/(expression\s*\(|javascript\s*:|vbscript\s*:|@import\b)/i', '', $item) ?? '';
+                        $clean = str_replace(['<', '<!--', '-->'], '', $clean);
+                        $sanitizedCss[$key] = trim($clean);
+                    }
+                });
+                $landingPage->custom_css = $sanitizedCss;
+            } else {
+                $landingPage->custom_css = [];
+            }
         }
 
         if ($request->has('fonts_config')) {
@@ -205,12 +226,11 @@ class LandingPageController extends Controller
             abort(404, 'Landing page not found.');
         }
 
-        // Check if user owns this landing page or is admin
-        if (auth()->check()) {
-            $effectiveDoctor = auth()->user()->getEffectiveDoctor();
-            if ($effectiveDoctor && $effectiveDoctor->id !== $landingPage->doctor_id && !auth()->user()->isAdmin()) {
-                abort(403, 'Unauthorized access.');
-            }
+        // Fail-closed authorization: only the owning doctor (or effective doctor) or admin may preview
+        $user = auth()->user();
+        $effectiveDoctor = $user?->getEffectiveDoctor();
+        if (!$user || (!$user->isAdmin() && (!$effectiveDoctor || (int) $effectiveDoctor->id !== (int) $landingPage->doctor_id))) {
+            abort(403, 'Unauthorized access.');
         }
 
         // Get language from request or use default

@@ -1,7 +1,7 @@
 import React from 'react';
 import { useDroppable } from '@dnd-kit/core';
 import { SortableWidget } from './SortableWidget';
-import { Widget } from '../../types/dashboard';
+import { Widget, WidgetType } from '../../types/dashboard';
 
 interface DashboardGridProps {
   widgets: Widget[];
@@ -9,6 +9,7 @@ interface DashboardGridProps {
   onWidgetSelect: (widget: Widget) => void;
   onWidgetUpdate: (widgetId: string, updates: Partial<Widget>) => void;
   onWidgetDelete: (widgetId: string) => void;
+  onAddWidget?: (type: WidgetType) => void;
 }
 
 const DashboardGrid: React.FC<DashboardGridProps> = ({
@@ -17,6 +18,7 @@ const DashboardGrid: React.FC<DashboardGridProps> = ({
   onWidgetSelect,
   onWidgetUpdate,
   onWidgetDelete,
+  onAddWidget,
 }) => {
   const { setNodeRef } = useDroppable({
     id: 'dashboard-grid',
@@ -53,7 +55,11 @@ const DashboardGrid: React.FC<DashboardGridProps> = ({
               }
             </p>
             {isEditMode && (
-              <button className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500">
+              <button
+                type="button"
+                onClick={() => onAddWidget?.('kpi')}
+                className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
+              >
                 <i className="fas fa-plus mr-2"></i>
                 Add Your First Widget
               </button>

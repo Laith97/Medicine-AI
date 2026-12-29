@@ -150,7 +150,7 @@
 
 <!-- Settings Form -->
 <div class="settings-card">
-            <form method="POST" action="{{ route('admin.system-settings.update') }}">
+            <form method="POST" action="{{ \App\Support\SafeRoute::to('admin.system-settings.update') }}">
                 @csrf
                 
                 <div class="setting-item">

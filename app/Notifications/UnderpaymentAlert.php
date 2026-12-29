@@ -25,7 +25,6 @@ class UnderpaymentAlert extends Notification implements ShouldQueue, ShouldBroad
     public function __construct(array $alertData)
     {
         $this->alertData = $alertData;
-        $this->onQueue('realtime');
         $this->delay(0);
     }
 
@@ -97,24 +96,6 @@ class UnderpaymentAlert extends Notification implements ShouldQueue, ShouldBroad
             'threshold_percentage' => $this->alertData['threshold_percentage'] ?? 0,
             'message' => "Claim {$this->alertData['claim_number']} has underpayment of \${$this->alertData['variance']}",
         ];
-    }
-
-    /**
-     * Get the channels the notification should broadcast on.
-     *
-     * @return array
-     */
-    public function broadcastOn()
-    {
-        // Use the notifiable property that Laravel sets when sending
-        $notifiableId = isset($this->notifiable) ? $this->notifiable->id : null;
-        if (!$notifiableId && isset($this->alertData['user_id'])) {
-            $notifiableId = $this->alertData['user_id'];
-        }
-        if (!$notifiableId && isset($this->alertData['userId'])) {
-            $notifiableId = $this->alertData['userId'];
-        }
-        return [new PrivateChannel('App.User.' . ($notifiableId ?? 'default'))];
     }
 
     /**

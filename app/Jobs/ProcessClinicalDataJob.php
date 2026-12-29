@@ -14,8 +14,10 @@ class ProcessClinicalDataJob implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
-    public $tries = 3;
-    public $timeout = 300; // 5 minutes timeout
+    public int $tries = 3;
+    public array $backoff = [30, 120, 300];
+    public int $timeout = 300; // 5 minutes timeout
+    public bool $deleteWhenMissingModels = true;
 
     protected $patient;
 
@@ -37,7 +39,9 @@ class ProcessClinicalDataJob implements ShouldQueue
      */
     public function handle(RiskCalculationEngine $engine)
     {
-        \Log::info("Processing data for patient: {$this->patient->name}");
+        \Log::info('Processing clinical data for patient', [
+            'patient_id' => $this->patient->id,
+        ]);
         $engine->processPatientData($this->patient);
     }
 
@@ -49,9 +53,9 @@ class ProcessClinicalDataJob implements ShouldQueue
      */
     public function failed(\Throwable $exception)
     {
-        \Log::error('ProcessClinicalDataJob failed for patient ID: ' . $this->patient->id, [
+        \Log::error('ProcessClinicalDataJob failed', [
+            'patient_id' => $this->patient->id ?? null,
             'exception' => $exception->getMessage(),
-            'patient' => $this->patient->toArray()
         ]);
     }
 }

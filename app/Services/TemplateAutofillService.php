@@ -3,9 +3,9 @@
 namespace App\Services;
 
 use App\Models\DocumentTemplate;
-use App\Models\Patient;
 use App\Models\User;
 use App\Models\Appointment;
+use Carbon\Carbon;
 use App\Models\Diagnosis;
 use App\Models\Prescription;
 use App\Services\AuditLoggingService;
@@ -30,7 +30,7 @@ class TemplateAutofillService
      */
     public function autofillTemplate(
         DocumentTemplate $template,
-        Patient $patient,
+        User $patient,
         User $user,
         array $additionalContext = []
     ): array {
@@ -90,7 +90,7 @@ class TemplateAutofillService
     /**
      * Gather comprehensive patient data for autofill
      */
-    protected function gatherPatientData(Patient $patient, array $additionalContext = []): array
+    protected function gatherPatientData(User $patient, array $additionalContext = []): array
     {
         $data = [
             'patient' => $this->extractPatientInfo($patient),
@@ -136,16 +136,31 @@ class TemplateAutofillService
     /**
      * Extract basic patient information
      */
-    protected function extractPatientInfo(Patient $patient): array
+    protected function extractPatientInfo(User $patient): array
     {
+        $fullName = trim(($patient->first_name ?? '') . ' ' . ($patient->last_name ?? ''));
+        if ($fullName === '') {
+            $fullName = trim((string) ($patient->name ?? ''));
+        }
+        $nameParts = preg_split('/\s+/', $fullName, 2) ?: [];
+        $firstName = $patient->first_name ?? ($nameParts[0] ?? '');
+        $lastName = $patient->last_name ?? ($nameParts[1] ?? '');
+
+        $dob = null;
+        if (!empty($patient->date_of_birth)) {
+            $dob = $patient->date_of_birth instanceof \DateTimeInterface
+                ? Carbon::instance($patient->date_of_birth)
+                : Carbon::parse($patient->date_of_birth);
+        }
+
         return [
-            'first_name' => $patient->first_name,
-            'last_name' => $patient->last_name,
-            'full_name' => $patient->first_name . ' ' . $patient->last_name,
-            'date_of_birth' => $patient->date_of_birth?->format('Y-m-d'),
-            'age' => $patient->date_of_birth?->age,
+            'first_name' => $firstName,
+            'last_name' => $lastName,
+            'full_name' => $fullName,
+            'date_of_birth' => $dob?->format('Y-m-d'),
+            'age' => $dob?->age,
             'gender' => $patient->gender,
-            'medical_record_number' => $patient->medical_record_number,
+            'medical_record_number' => $patient->medical_record_number ?? null,
             'patient_id' => $patient->id,
         ];
     }
@@ -153,7 +168,7 @@ class TemplateAutofillService
     /**
      * Extract patient demographics
      */
-    protected function extractDemographics(Patient $patient): array
+    protected function extractDemographics(User $patient): array
     {
         return [
             'address' => $patient->address ?? '',
@@ -171,7 +186,7 @@ class TemplateAutofillService
     /**
      * Extract medical history
      */
-    protected function extractMedicalHistory(Patient $patient): array
+    protected function extractMedicalHistory(User $patient): array
     {
         // This would typically come from a medical history relationship
         // For now, return basic structure
@@ -186,7 +201,7 @@ class TemplateAutofillService
     /**
      * Extract current medical conditions
      */
-    protected function extractCurrentConditions(Patient $patient): array
+    protected function extractCurrentConditions(User $patient): array
     {
         // Get active diagnoses
         $activeDiagnoses = $patient->diagnoses()
@@ -210,7 +225,7 @@ class TemplateAutofillService
     /**
      * Extract current medications
      */
-    protected function extractMedications(Patient $patient): array
+    protected function extractMedications(User $patient): array
     {
         $activePrescriptions = $patient->prescriptions()
             ->where('status', 'active')
@@ -233,7 +248,7 @@ class TemplateAutofillService
     /**
      * Extract allergies
      */
-    protected function extractAllergies(Patient $patient): array
+    protected function extractAllergies(User $patient): array
     {
         // This would come from an allergies relationship
         return [
@@ -246,7 +261,7 @@ class TemplateAutofillService
     /**
      * Extract insurance information
      */
-    protected function extractInsuranceInfo(Patient $patient): array
+    protected function extractInsuranceInfo(User $patient): array
     {
         $insurance = $patient->patientInsurance ?? $patient->insurance;
         if (!$insurance) {
@@ -266,7 +281,7 @@ class TemplateAutofillService
     /**
      * Extract emergency contacts
      */
-    protected function extractEmergencyContacts(Patient $patient): array
+    protected function extractEmergencyContacts(User $patient): array
     {
         // This would come from emergency contacts relationship
         return [
@@ -503,7 +518,7 @@ class TemplateAutofillService
     /**
      * Validate filled data against template requirements
      */
-    protected function validateFilledData(array $filledData, DocumentTemplate $template, Patient $patient): array
+    protected function validateFilledData(array $filledData, DocumentTemplate $template, User $patient): array
     {
         $placeholders = $template->placeholders ?? [];
         $violations = [];
@@ -530,7 +545,7 @@ class TemplateAutofillService
     /**
      * Check HIPAA compliance of filled data
      */
-    protected function checkHipaaCompliance(array $filledData, Patient $patient): array
+    protected function checkHipaaCompliance(array $filledData, User $patient): array
     {
         $violations = [];
 
@@ -549,7 +564,7 @@ class TemplateAutofillService
     /**
      * Generate missing content with AI assistance
      */
-    protected function generateMissingContent(array $filledData, DocumentTemplate $template, Patient $patient, User $user): array
+    protected function generateMissingContent(array $filledData, DocumentTemplate $template, User $patient, User $user): array
     {
         $placeholders = $template->placeholders ?? [];
         $missingContent = [];
@@ -602,16 +617,24 @@ class TemplateAutofillService
     protected function generatePlaceholderContent(
         string $key,
         array $config,
-        Patient $patient,
+        User $patient,
         DocumentTemplate $template,
         User $user
     ): ?string {
+        $patientName = trim(($patient->first_name ?? '') . ' ' . ($patient->last_name ?? '')) ?: ($patient->name ?? 'Unknown');
+        $dob = null;
+        if (!empty($patient->date_of_birth)) {
+            $dob = $patient->date_of_birth instanceof \DateTimeInterface
+                ? Carbon::instance($patient->date_of_birth)
+                : Carbon::parse($patient->date_of_birth);
+        }
+
         $contextData = [
             'placeholder_key' => $key,
             'placeholder_type' => $config['type'],
             'template_type' => $template->template_type,
-            'patient_name' => $patient->first_name . ' ' . $patient->last_name,
-            'patient_age' => $patient->date_of_birth?->age,
+            'patient_name' => $patientName,
+            'patient_age' => $dob?->age,
             'patient_gender' => $patient->gender,
         ];
 
@@ -627,7 +650,7 @@ class TemplateAutofillService
     /**
      * Get autofill suggestions for a template
      */
-    public function getAutofillSuggestions(DocumentTemplate $template, Patient $patient): array
+    public function getAutofillSuggestions(DocumentTemplate $template, User $patient): array
     {
         $patientData = $this->gatherPatientData($patient);
         $placeholders = $template->placeholders ?? [];

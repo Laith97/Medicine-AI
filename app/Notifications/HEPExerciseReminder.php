@@ -247,17 +247,6 @@ class HEPExerciseReminder extends Notification implements ShouldQueue, ShouldBro
         }
     }
 
-    /**
-     * Get the channels the notification should broadcast on.
-     *
-     * @return array
-     */
-    public function broadcastOn(): array
-    {
-        // Use assignment's patient_id directly since notifiable may be null during queue processing
-        $userId = $this->assignment->patient_id ?? $this->notifiable?->id ?? 'default';
-        return [new PrivateChannel('App.User.' . $userId)];
-    }
 
     /**
      * Get the broadcast event name.

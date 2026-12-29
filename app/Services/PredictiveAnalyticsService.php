@@ -9,6 +9,7 @@ use Rubix\ML\Datasets\Labeled;
 use Rubix\ML\Datasets\Unlabeled;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 
 class PredictiveAnalyticsService
@@ -41,14 +42,40 @@ class PredictiveAnalyticsService
 
     public function trainModels(): array
     {
-        $appointments = Appointment::with(['patient'])
-            ->whereNotNull('patient_id')
-            ->where('appointment_date', '<', now())
+        $baseQuery = Appointment::whereNotNull('patient_id')
+            ->where('appointment_date', '<', now());
+
+        $totalCount = (clone $baseQuery)->count();
+        if ($totalCount < 10) {
+            Log::warning('ML training skipped: not enough historical data', ['count' => $totalCount]);
+            return ['status' => 'skipped', 'reason' => 'insufficient_data', 'count' => $totalCount];
+        }
+
+        // Bound memory and eager-load patient relations used by FeatureExtractor
+        $appointments = (clone $baseQuery)
+            ->with(['patient.patientData'])
+            ->orderByDesc('appointment_date')
+            ->limit(5000)
             ->get();
 
-        if ($appointments->count() < 10) {
-            Log::warning('ML training skipped: not enough historical data', ['count' => $appointments->count()]);
-            return ['status' => 'skipped', 'reason' => 'insufficient_data', 'count' => $appointments->count()];
+        // Prefetch critical-diagnosis patient IDs once (avoids N+1 exists() per appointment)
+        $patientIds = $appointments->pluck('patient_id')->filter()->unique()->values();
+        $criticalPatientIds = [];
+        if ($patientIds->isNotEmpty()) {
+            $criticalPatientIds = \App\Models\Diagnosis::whereIn('patient_id', $patientIds)
+                ->where(function ($q) {
+                    $q->where('requires_hospitalization', true)
+                        ->orWhere('severity', 'critical');
+                })
+                ->distinct()
+                ->pluck('patient_id')
+                ->flip()
+                ->all();
+        }
+
+        // Reset per-patient caches before a training pass
+        if (method_exists($this->featureExtractor, 'clearCache')) {
+            $this->featureExtractor->clearCache();
         }
 
         $noShowSamples = []; $noShowLabels = [];
@@ -65,7 +92,7 @@ class PredictiveAnalyticsService
             $noShowSamples[] = $features;
 
             // Production hospitalization label: prefer explicit flag, fallback to diagnosis severity
-            $hospLabel = $this->resolveHospitalizationLabel($appt, $patient);
+            $hospLabel = $this->resolveHospitalizationLabel($appt, $patient, $criticalPatientIds);
             $hospLabels[] = $hospLabel;
             $hospSamples[] = $features;
         }
@@ -80,13 +107,17 @@ class PredictiveAnalyticsService
         return $results;
     }
 
-    private function resolveHospitalizationLabel(Appointment $appt, User $patient): string
+    private function resolveHospitalizationLabel(Appointment $appt, User $patient, ?array $criticalPatientIds = null): string
     {
         // 1) Explicit ground truth if available
         if (!is_null($appt->was_hospitalized)) return $appt->was_hospitalized ? '1' : '0';
-        // 2) Diagnosis severity critical / requires_hospitalization
-        $hasCritical = \App\Models\Diagnosis::where('patient_id', $patient->id)
-            ->where(function($q){ $q->where('requires_hospitalization', true)->orWhere('severity','critical'); })->exists();
+        // 2) Diagnosis severity critical / requires_hospitalization (prefetched set avoids N+1)
+        if ($criticalPatientIds !== null) {
+            $hasCritical = isset($criticalPatientIds[(int) $patient->id]);
+        } else {
+            $hasCritical = \App\Models\Diagnosis::where('patient_id', $patient->id)
+                ->where(function($q){ $q->where('requires_hospitalization', true)->orWhere('severity','critical'); })->exists();
+        }
         if ($hasCritical) return '1';
         // 3) Fallback to chronic proxy (for backward compat, but weighted lower)
         return $this->featureExtractor->hasHighRiskCondition($patient) ? '1' : '0';
@@ -131,10 +162,12 @@ class PredictiveAnalyticsService
         $path = $type === 'no_show' ? $this->getNoShowModelPath() : $this->getHospitalizationModelPath();
         $fullPath = storage_path($path);
         @mkdir(dirname($fullPath), 0755, true);
-        // Atomic write
+        // Atomic write with HMAC-SHA256 signature for safe deserialization
+        $serialized = serialize($classifier);
         $tmp = $fullPath.'.tmp';
-        file_put_contents($tmp, serialize($classifier));
+        file_put_contents($tmp, $serialized);
         rename($tmp, $fullPath);
+        file_put_contents($fullPath.'.sig', hash_hmac('sha256', $serialized, (string) config('app.key')));
 
         $meta = [
             'version' => self::MODEL_VERSION,
@@ -234,12 +267,39 @@ class PredictiveAnalyticsService
         ];
     }
 
+    private function loadVerifiedClassifier(string $relativePath): ?\Rubix\ML\Estimator
+    {
+        $storageRoot = realpath(storage_path());
+        $realPath = realpath(storage_path($relativePath));
+
+        if ($storageRoot === false || $realPath === false || !str_starts_with($realPath, $storageRoot . DIRECTORY_SEPARATOR)) {
+            return null;
+        }
+
+        $sigPath = $realPath . '.sig';
+        if (!is_file($sigPath)) {
+            Log::warning('ML model rejected: missing HMAC signature', ['path' => $relativePath]);
+            return null;
+        }
+
+        $raw = file_get_contents($realPath);
+        $expectedSig = trim((string) file_get_contents($sigPath));
+        $actualSig = hash_hmac('sha256', (string) $raw, (string) config('app.key'));
+
+        if ($raw === false || $expectedSig === '' || !hash_equals($expectedSig, $actualSig)) {
+            Log::warning('ML model rejected: invalid HMAC signature', ['path' => $relativePath]);
+            return null;
+        }
+
+        $clf = @unserialize($raw);
+        return $clf instanceof \Rubix\ML\Estimator ? $clf : null;
+    }
+
     private function predictNoShowRisk(array $features): float
     {
         try {
-            $path = storage_path($this->getNoShowModelPath());
-            if (!file_exists($path)) return 0.0;
-            $clf = unserialize(file_get_contents($path));
+            $clf = $this->loadVerifiedClassifier($this->getNoShowModelPath());
+            if (!$clf) return 0.0;
             $ds = new Unlabeled([$features]);
             if (method_exists($clf,'proba')) {
                 $p = $clf->proba($ds);
@@ -255,9 +315,8 @@ class PredictiveAnalyticsService
     private function predictHospitalizationRisk(array $features): float
     {
         try {
-            $path = storage_path($this->getHospitalizationModelPath());
-            if (!file_exists($path)) return 0.0;
-            $clf = unserialize(file_get_contents($path));
+            $clf = $this->loadVerifiedClassifier($this->getHospitalizationModelPath());
+            if (!$clf) return 0.0;
             $ds = new Unlabeled([$features]);
             if (method_exists($clf,'proba')) {
                 $p = $clf->proba($ds);
@@ -271,19 +330,49 @@ class PredictiveAnalyticsService
 
     public function checkTrainingDataAdequacy(): array
     {
-        $appts = Appointment::whereNotNull('patient_id')->where('appointment_date','<',now())->get();
-        $total = $appts->count();
-        $noShow=0; $hosp=0;
-        $hasWasHospColumn = \Illuminate\Support\Facades\Schema::hasColumn('appointments', 'was_hospitalized');
-        foreach ($appts as $a){
-            if (in_array($a->status,['missed','no_show'],true)) $noShow++;
-            // production ground truth - safe if column missing pre-migrate
-            $counted = false;
-            if ($hasWasHospColumn) {
-                try { if (!is_null($a->was_hospitalized) && $a->was_hospitalized) { $hosp++; $counted=true; } } catch (\Exception $e) {}
-            }
-            if (!$counted && $a->patient && $this->featureExtractor->hasHospitalizationHistory($a->patient)) $hosp++;
+        $base = Appointment::whereNotNull('patient_id')->where('appointment_date', '<', now());
+        $total = (clone $base)->count();
+        $noShow = (clone $base)->whereIn('status', ['missed', 'no_show'])->count();
+
+        $hasWasHospColumn = Schema::hasColumn('appointments', 'was_hospitalized');
+        $hosp = 0;
+        if ($hasWasHospColumn) {
+            $hosp = (clone $base)->where('was_hospitalized', true)->count();
         }
+
+        $remaining = $hasWasHospColumn
+            ? (clone $base)->where(function ($q) {
+                $q->whereNull('was_hospitalized')->orWhere('was_hospitalized', false);
+            })
+            : (clone $base);
+
+        // Aggregate diagnosis-based risk flags via subquery (no full-table hydration or N+1)
+        $hasRequiresHosp = Schema::hasColumn('diagnoses', 'requires_hospitalization');
+        $hasSeverity = Schema::hasColumn('diagnoses', 'severity');
+        $hasDiagnosisText = Schema::hasColumn('diagnoses', 'diagnosis_text');
+
+        if ($hasRequiresHosp || $hasSeverity || $hasDiagnosisText) {
+            $highRiskConditions = $this->featureExtractor->getHighRiskConditionsList();
+            $riskPatientSubquery = \App\Models\Diagnosis::query()
+                ->select('patient_id')
+                ->whereNotNull('patient_id')
+                ->where(function ($q) use ($hasRequiresHosp, $hasSeverity, $hasDiagnosisText, $highRiskConditions) {
+                    if ($hasRequiresHosp) {
+                        $q->where('requires_hospitalization', true);
+                    }
+                    if ($hasSeverity) {
+                        $q->orWhere('severity', 'critical');
+                    }
+                    if ($hasDiagnosisText) {
+                        foreach ($highRiskConditions as $condition) {
+                            $q->orWhere('diagnosis_text', 'LIKE', '%' . $condition . '%');
+                        }
+                    }
+                });
+
+            $hosp += (clone $remaining)->whereIn('patient_id', $riskPatientSubquery)->count();
+        }
+
         $adequate = $total >= self::MIN_APPOINTMENTS
             && ($noShow / max(1,$total)) >= self::MIN_NO_SHOW_RATE
             && ($hosp / max(1,$total)) >= self::MIN_HOSPITALIZATION_RATE

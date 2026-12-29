@@ -24,10 +24,20 @@ class FDADrugValidator
     public function validateMedication(string $medicationName, ?int $patientAge = null, ?string $patientGender = null): array
     {
         $cacheKey = $this->getCacheKey($medicationName, $patientAge, $patientGender);
-        
-        return Cache::remember($cacheKey, self::CACHE_TTL, function () use ($medicationName, $patientAge, $patientGender) {
-            return $this->performFDAValidation($medicationName, $patientAge, $patientGender);
-        });
+
+        $cached = Cache::get($cacheKey);
+        if ($cached !== null) {
+            return $cached;
+        }
+
+        $result = $this->performFDAValidation($medicationName, $patientAge, $patientGender);
+
+        // Never cache transient FDA API outages for 24 hours
+        if (($result['validation_status'] ?? null) !== 'unavailable') {
+            Cache::put($cacheKey, $result, self::CACHE_TTL);
+        }
+
+        return $result;
     }
 
     /**
@@ -211,8 +221,9 @@ class FDADrugValidator
             foreach ($fdaData['contraindications'] as $contra) {
                 $contraindicationText = is_array($contra) ? implode(' ', $contra) : $contra;
                 
-                // Check for pregnancy contraindications
-                if ($patientGender === 'female' && $patientAge !== null) {
+                // Check for pregnancy contraindications (case-insensitive gender check)
+                $normalizedGender = $patientGender !== null ? strtolower(trim($patientGender)) : null;
+                if ($normalizedGender === 'female' && $patientAge !== null) {
                     if ($patientAge >= 12 && $patientAge <= 50) { // Reproductive age range
                         if (stripos($contraindicationText, 'pregnancy') !== false || 
                             stripos($contraindicationText, 'pregnant') !== false || 
@@ -326,7 +337,8 @@ class FDADrugValidator
     private function getCacheKey(string $medicationName, ?int $patientAge, ?string $patientGender): string
     {
         $baseKey = "fda_" . md5(strtolower($medicationName));
-        $demographicKey = $patientAge . "_" . ($patientGender ?? 'unknown');
+        $normalizedGender = strtolower(trim($patientGender ?? 'unknown'));
+        $demographicKey = $patientAge . "_" . $normalizedGender;
         
         return $baseKey . "_" . md5($demographicKey);
     }

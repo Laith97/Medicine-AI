@@ -2,189 +2,104 @@
 
 namespace App\Services;
 
-use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 
 class EmailService
 {
-    private $fallbackConfigs = [
-        // Primary: Hostinger SMTP (working configuration)
-        'hostinger' => [
-            'driver' => 'smtp',
-            'host' => 'smtp.hostinger.com',
-            'port' => 587,
-            'encryption' => 'tls',
-            'username' => 'info@medcuraai.com',
-            'password' => '!SWeG>1wI',
-        ],
-        // Fallback 1: System sendmail
-        'sendmail' => [
-            'driver' => 'sendmail',
-            'path' => '/usr/sbin/sendmail -bs',
-        ],
-        // Fallback 2: Gmail SMTP (if needed)
-        'gmail' => [
-            'driver' => 'smtp',
-            'host' => 'smtp.gmail.com',
-            'port' => 587,
-            'encryption' => 'tls',
-        ],
-    ];
-
     public function sendEmail($to, $subject, $view, $data = [])
     {
-        $attempts = 0;
-        $maxAttempts = 3;
-        $lastError = null;
+        $originalMailConfig = config('mail');
+        $activeMailer = (string) config('mail.default', 'smtp');
 
-        foreach ($this->fallbackConfigs as $configName => $config) {
-            if ($attempts >= $maxAttempts) {
-                break;
-            }
-
+        // Always respect Laravel's configured array/log mailers (and testing env) without opening SMTP sockets
+        if (in_array($activeMailer, ['array', 'log'], true) || app()->environment('testing')) {
             try {
-                $attempts++;
-                Log::info("Attempting to send email using: $configName (attempt $attempts)", [
-                    'to' => $to,
-                    'subject' => $subject,
-                    'view' => $view
-                ]);
-
-                // Temporarily set mail configuration
-                $this->setMailConfig($config);
-
-                // Clear any cached config
-                app()->forgetInstance('mailer');
-
-                // Send email with anti-spam headers
-                Mail::send($view, $data, function ($message) use ($to, $subject) {
-                    $message->to($to);
-                    $message->subject($subject);
-                    $message->from(config('mail.from.address'), config('mail.from.name'));
-                    
-                    // Add anti-spam headers
-                    $message->getHeaders()
-                        ->addTextHeader('X-Mailer', 'MedCura AI System')
-                        ->addTextHeader('X-Priority', '3')
-                        ->addTextHeader('List-Unsubscribe', '<mailto:unsubscribe@medcuraai.com>')
-                        ->addTextHeader('X-Auto-Response-Suppress', 'OOF, DR, RN, NRN');
-                    
-                    // Set return path properly
-                    $message->returnPath(config('mail.from.address'));
-                });
-
-                Log::info("Email sent successfully using: $configName to: $to");
+                $this->dispatchMail($to, $subject, $view, $data);
                 return true;
-
-            } catch (\Exception $e) {
-                $lastError = $e->getMessage();
-                Log::warning("Failed to send email using $configName: " . $lastError, [
+            } catch (\Throwable $e) {
+                Log::warning('Failed to send email using configured mailer', [
+                    'mailer' => $activeMailer,
                     'to' => $to,
                     'view' => $view,
-                    'error_trace' => $e->getTraceAsString()
+                    'error' => $e->getMessage(),
                 ]);
-                
-                // Reset mail config for next attempt
-                $this->resetMailConfig();
-                continue;
+                return false;
             }
         }
 
-        // All methods failed, log final error
-        Log::error("Failed to send email after $attempts attempts. Last error: $lastError", [
+        // Build mailer attempts from config only (never hardcoded credentials or raw environment calls)
+        $attempts = [
+            $activeMailer => null,
+        ];
+
+        $sendmailPath = config('mail.mailers.sendmail.path');
+        if ($activeMailer !== 'sendmail' && !empty($sendmailPath) && is_executable(explode(' ', $sendmailPath)[0])) {
+            $attempts['sendmail'] = $sendmailPath;
+        }
+
+        $lastError = null;
+        try {
+            foreach ($attempts as $mailerName => $path) {
+                try {
+                    if ($mailerName === 'sendmail' && $path !== null) {
+                        Config::set('mail.default', 'sendmail');
+                        Config::set('mail.mailers.sendmail.path', $path);
+                        app()->forgetInstance('mailer');
+                    }
+
+                    $this->dispatchMail($to, $subject, $view, $data);
+                    Log::info('Email sent successfully', [
+                        'mailer' => $mailerName,
+                        'to' => $to,
+                        'view' => $view,
+                    ]);
+                    return true;
+                } catch (\Throwable $e) {
+                    $lastError = $e->getMessage();
+                    Log::warning('Failed to send email attempt', [
+                        'mailer' => $mailerName,
+                        'to' => $to,
+                        'view' => $view,
+                        'error' => $lastError,
+                    ]);
+                    Config::set('mail', $originalMailConfig);
+                    app()->forgetInstance('mailer');
+                }
+            }
+        } finally {
+            Config::set('mail', $originalMailConfig);
+            app()->forgetInstance('mailer');
+        }
+
+        Log::error('Failed to send email after all configured attempts', [
             'to' => $to,
             'subject' => $subject,
-            'view' => $view
+            'view' => $view,
+            'last_error' => $lastError,
         ]);
-        
-        // Try basic PHP mail as last resort
-        return $this->fallbackPHPMail($to, $subject, $data);
-    }
-
-    private function setMailConfig($config)
-    {
-        if ($config['driver'] === 'smtp') {
-            Config::set('mail.default', 'smtp');
-            Config::set('mail.mailers.smtp.host', $config['host']);
-            Config::set('mail.mailers.smtp.port', $config['port']);
-            Config::set('mail.mailers.smtp.encryption', $config['encryption']);
-            
-            if (isset($config['username'])) {
-                Config::set('mail.mailers.smtp.username', $config['username']);
-                Config::set('mail.mailers.smtp.password', $config['password']);
-            }
-        } elseif ($config['driver'] === 'sendmail') {
-            Config::set('mail.default', 'sendmail');
-            Config::set('mail.mailers.sendmail.path', $config['path']);
-        }
-    }
-
-    private function resetMailConfig()
-    {
-        // Reset to original config
-        Config::set('mail.default', env('MAIL_MAILER', 'smtp'));
-        Config::set('mail.mailers.smtp.host', env('MAIL_HOST'));
-        Config::set('mail.mailers.smtp.port', env('MAIL_PORT'));
-        Config::set('mail.mailers.smtp.username', env('MAIL_USERNAME'));
-        Config::set('mail.mailers.smtp.password', env('MAIL_PASSWORD'));
-        Config::set('mail.mailers.smtp.encryption', env('MAIL_ENCRYPTION'));
-    }
-
-    private function fallbackPHPMail($to, $subject, $data)
-    {
-        try {
-            $message = "New message from MedCura AI contact form:\n\n";
-            if (isset($data['name'])) {
-                $message .= "Name: " . $data['name'] . "\n";
-                $message .= "Email: " . $data['email'] . "\n";
-                $message .= "Phone: " . ($data['phone'] ?? 'Not provided') . "\n";
-                $message .= "Service: " . ($data['service'] ?? 'Not specified') . "\n";
-                $message .= "Subject: " . ($data['subject'] ?? 'No subject') . "\n";
-                $message .= "Message: " . ($data['message'] ?? 'No message') . "\n";
-            } else {
-                $message .= $data['message'] ?? 'No content provided';
-            }
-
-            $headers = "From: info@medcuraai.com\r\n";
-            $headers .= "Reply-To: " . ($data['email'] ?? 'info@medcuraai.com') . "\r\n";
-            $headers .= "X-Mailer: PHP/" . phpversion();
-
-            if (mail($to, $subject, $message, $headers)) {
-                Log::info("Fallback PHP mail sent to: $to");
-                return true;
-            }
-        } catch (\Exception $e) {
-            Log::error("Even PHP mail failed: " . $e->getMessage());
-        }
 
         return false;
     }
 
-    public function testEmailConfiguration()
+    private function dispatchMail($to, $subject, $view, $data = []): void
     {
-        $testResults = [];
-        
-        foreach ($this->fallbackConfigs as $configName => $config) {
-            try {
-                $this->setMailConfig($config);
-                
-                // Test by sending a simple message
-                $result = $this->sendEmail(
-                    'laythfares99@gmail.com',
-                    'Email Configuration Test - ' . ucfirst($configName),
-                    'emails.test',
-                    ['config' => $configName, 'timestamp' => now()]
-                );
-                
-                $testResults[$configName] = $result ? 'SUCCESS' : 'FAILED';
-                
-            } catch (\Exception $e) {
-                $testResults[$configName] = 'ERROR: ' . $e->getMessage();
+        $fromAddress = config('mail.from.address');
+        $fromName = config('mail.from.name', config('app.name'));
+
+        Mail::send($view, $data, function ($message) use ($to, $subject, $fromAddress, $fromName) {
+            $message->to($to);
+            $message->subject($subject);
+            if ($fromAddress) {
+                $message->from($fromAddress, $fromName);
+                $message->returnPath($fromAddress);
             }
-        }
-        
-        $this->resetMailConfig();
-        return $testResults;
+
+            $message->getHeaders()
+                ->addTextHeader('X-Mailer', 'MedCura AI System')
+                ->addTextHeader('X-Priority', '3')
+                ->addTextHeader('X-Auto-Response-Suppress', 'OOF, DR, RN, NRN');
+        });
     }
 }

@@ -24,8 +24,6 @@ class ReviewSubmittedNotification extends Notification implements ShouldBroadcas
     {
         $this->review = $review;
 
-        // Use realtime queue for instant processing
-        $this->onQueue('realtime');
     }
 
     /**
@@ -118,15 +116,6 @@ class ReviewSubmittedNotification extends Notification implements ShouldBroadcas
         ]);
     }
 
-    /**
-     * Get the channels the notification should broadcast on.
-     *
-     * @return array
-     */
-    public function broadcastOn(): array
-    {
-        return [new PrivateChannel('App.User.' . ($this->notifiable?->id ?? 'default'))];
-    }
 
     /**
      * Get the broadcast event name.

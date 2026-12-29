@@ -35,6 +35,17 @@ class ClaimSubmissionService
         DB::beginTransaction();
 
         try {
+            // Lock claim rows to prevent concurrent duplicate submissions
+            $lockedClaims = Claim::whereIn('id', $claims->pluck('id'))
+                ->lockForUpdate()
+                ->get();
+
+            if ($lockedClaims->contains(fn ($c) => !empty($c->clearinghouse_submission_id))) {
+                throw new \RuntimeException('One or more claims have already been submitted to a clearinghouse.');
+            }
+
+            $claims = $lockedClaims;
+
             // Evaluate claims against payer rules before submission
             $ruleEvaluationResults = $this->evaluateClaimsAgainstRules($claims);
 
@@ -62,9 +73,9 @@ class ClaimSubmissionService
                 'submission_type' => $submissionType,
                 'status' => 'pending',
                 'claim_count' => $claims->count(),
-                'total_amount' => $claims->sum('total_amount'),
+                'total_amount' => $claims->sum(fn ($c) => $c->expected_amount ?? $c->total_amount ?? 0),
                 'metadata' => [
-                    'hospital_id' => $claims->first()->hospital_id ?? null,
+                    'hospital_id' => $claims->first()?->hospital_id ?? $claims->first()?->doctor?->hospital_id ?? null,
                     'user_id' => Auth::check() ? Auth::id() : null,
                     'claim_ids' => $claims->pluck('id')->toArray(),
                     'rule_evaluation_results' => $ruleEvaluationResults->toArray(),
@@ -586,15 +597,17 @@ class ClaimSubmissionService
      */
     protected function isRetryableException(\Exception $e): bool
     {
-        $retryableExceptions = [
-            \Illuminate\Http\Client\ConnectionException::class,
-            \Illuminate\Http\Client\RequestTimeoutException::class,
-        ];
+        if ($e instanceof \Illuminate\Http\Client\ConnectionException) {
+            return true;
+        }
 
-        foreach ($retryableExceptions as $exceptionClass) {
-            if ($e instanceof $exceptionClass) {
+        if ($e instanceof \Illuminate\Http\Client\RequestException) {
+            $status = $e->response?->status();
+            if (in_array($status, [408, 429, 500, 502, 503, 504], true)) {
                 return true;
             }
+            $message = strtolower($e->getMessage());
+            return str_contains($message, 'timeout') || str_contains($message, 'connection');
         }
 
         return false;
@@ -615,7 +628,7 @@ class ClaimSubmissionService
      */
     protected function encryptEdiContent(string $ediContent): string
     {
-        $encryptionKey = config('app.edi_encryption_key', env('EDI_ENCRYPTION_KEY'));
+        $encryptionKey = config('app.edi_encryption_key');
 
         if (!$encryptionKey) {
             Log::warning('EDI encryption key not configured, storing unencrypted');

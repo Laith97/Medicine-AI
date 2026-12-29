@@ -11,13 +11,7 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-// Invoice management commands
-Artisan::command('invoices:generate-monthly', function () {
-    $this->info('Generating monthly invoices...');
-    CreateMonthlyInvoices::dispatch();
-    $this->info('Monthly invoice generation job dispatched.');
-})->purpose('Generate monthly invoices for all users');
-
+// Invoice management commands (invoices:generate-monthly is provided by App\Console\Commands\GenerateMonthlyInvoices)
 Artisan::command('invoices:send-notifications', function () {
     $this->info('Sending invoice notifications...');
     SendInvoiceNotifications::dispatch();

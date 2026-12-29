@@ -43,24 +43,30 @@ class NotificationController extends Controller
             ->orderBy('created_at', 'desc')
             ->paginate(15);
 
-        // Get appointment notifications
+        // Get appointment notifications (scoped strictly to current user)
         $appointmentNotifications = $user->notifications()
-            ->whereJsonContains('data->type', 'appointment_booked')
-            ->orWhere('type', 'LIKE', '%Appointment%')
+            ->where(function ($q) {
+                $q->whereJsonContains('data->type', 'appointment_booked')
+                  ->orWhere('type', 'LIKE', '%Appointment%');
+            })
             ->orderBy('created_at', 'desc')
             ->paginate(15);
 
-        // Get diagnosis notifications
+        // Get diagnosis notifications (scoped strictly to current user)
         $diagnosisNotifications = $user->notifications()
-            ->whereJsonContains('data->type', 'diagnosis')
-            ->orWhere('type', 'LIKE', '%Diagnosis%')
+            ->where(function ($q) {
+                $q->whereJsonContains('data->type', 'diagnosis')
+                  ->orWhere('type', 'LIKE', '%Diagnosis%');
+            })
             ->orderBy('created_at', 'desc')
             ->paginate(15);
 
-        // Get system notifications
+        // Get system notifications (scoped strictly to current user)
         $systemNotifications = $user->notifications()
-            ->whereJsonContains('data->type', 'system')
-            ->orWhere('type', 'LIKE', '%System%')
+            ->where(function ($q) {
+                $q->whereJsonContains('data->type', 'system')
+                  ->orWhere('type', 'LIKE', '%System%');
+            })
             ->orderBy('created_at', 'desc')
             ->paginate(15);
 

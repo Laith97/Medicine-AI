@@ -26,6 +26,10 @@ class DoctorKioskConfig extends Model
         'additional_settings',
     ];
 
+    protected $hidden = [
+        'kiosk_token',
+    ];
+
     protected $casts = [
         'auto_approve_appointments' => 'boolean',
         'require_payment_upfront' => 'boolean',

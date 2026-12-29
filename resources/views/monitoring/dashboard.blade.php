@@ -284,7 +284,7 @@ $(document).ready(function() {
         const notes = $('#notes').val();
 
         $.ajax({
-            url: `/api/monitoring/alerts/${alertId}/acknowledge`,
+            url: `/api/system-monitoring/alerts/${alertId}/acknowledge`,
             method: 'POST',
             data: {
                 notes: notes,

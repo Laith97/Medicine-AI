@@ -88,7 +88,6 @@ class DrugInteractionService
         }
 
         // Preload contraindications
-        $contraindications = \App\Models\DrugContraindication::all();
     }
 
     /**

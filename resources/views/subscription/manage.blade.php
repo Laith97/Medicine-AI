@@ -1056,7 +1056,7 @@
                                 <div class="d-grid gap-2">
                                     @if($status === 'active')
                                         {{-- AI Ask temporarily disabled --}}
-                                        {{-- <a href="{{ route('ai.ask-ai') }}" class="btn btn-sm btn-success">
+                                        {{-- <a href="{{ \App\Support\SafeRoute::to('ai.ask-ai') }}" class="btn btn-sm btn-success">
                                             <i class="fas fa-robot me-1"></i>Ask AI
                                         </a> --}}
                                         <a href="{{ route('doctor.cases.overview') }}" class="btn btn-sm btn-info">
@@ -1071,7 +1071,7 @@
                                             <i class="fas fa-refresh me-1"></i>Renew
                                         </button>
                                         {{-- AI Ask temporarily disabled --}}
-                                        {{-- <a href="{{ route('ai.ask-ai') }}" class="btn btn-sm btn-outline-success">
+                                        {{-- <a href="{{ \App\Support\SafeRoute::to('ai.ask-ai') }}" class="btn btn-sm btn-outline-success">
                                             <i class="fas fa-robot me-1"></i>Ask AI (Limited Time)
                                         </a> --}}
                                     @endif

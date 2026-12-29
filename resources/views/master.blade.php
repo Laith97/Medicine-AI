@@ -17,9 +17,9 @@
     <meta http-equiv="Expires" content="0">
  @auth
     <meta name="user-id" content="{{ Auth::id() }}">
-    <meta name="notification-sound-enabled" content="{{ env('NOTIFICATION_SOUND_ENABLED', 'true') }}">
-    <meta name="notification-toast-enabled" content="{{ env('NOTIFICATION_TOAST_ENABLED', 'true') }}">
-    <meta name="notification-badge-enabled" content="{{ env('NOTIFICATION_BADGE_ENABLED', 'true') }}">
+    <meta name="notification-sound-enabled" content="{{ config('app.notifications.sound_enabled', true) ? 'true' : 'false' }}">
+    <meta name="notification-toast-enabled" content="{{ config('app.notifications.toast_enabled', true) ? 'true' : 'false' }}">
+    <meta name="notification-badge-enabled" content="{{ config('app.notifications.badge_enabled', true) ? 'true' : 'false' }}">
     <script>
         window.userRole = '{{ Auth::user()->role ?? 'user' }}';
         window.userId = {{ Auth::id() ?? 'null' }};
@@ -1451,7 +1451,7 @@ body .dropdown .dropdown-menu.show,
                         <div class="top-bar-logo d-flex d-lg-none">
                             <a href="{{ url('/') }}" class="d-flex align-items-center text-decoration-none">
                                 <img style="width:auto;height:48px;max-width:180px;object-fit:contain;" class="logo-default"
-                                      src="{{ asset('demos/medical/images/logo-medical.png') }}?v={{ time() }}&cache={{ rand(1000,9999) }}"
+                                      src="{{ asset('demos/medical/images/logo-medical.png') }}?v=2"
                                       alt="MedCura AI">
                             </a>
                         </div>
@@ -1460,7 +1460,7 @@ body .dropdown .dropdown-menu.show,
                         <div class="top-bar-logo d-flex">
                             <a href="{{ url('/') }}" class="d-flex align-items-center text-decoration-none">
                                 <img style="width:auto;height:48px;max-width:180px;object-fit:contain;" class="logo-default"
-                                      src="{{ asset('demos/medical/images/logo-medical.png') }}?v={{ time() }}&cache={{ rand(1000,9999) }}"
+                                      src="{{ asset('demos/medical/images/logo-medical.png') }}?v=2"
                                       alt="MedCura AI">
                             </a>
                         </div>
@@ -1836,7 +1836,7 @@ body .dropdown .dropdown-menu.show,
                     @auth
                         <li class="mb-2"><a href="{{ route('dashboard') }}" class="text-muted text-decoration-none hover-link">Dashboard</a></li>
                         {{-- AI Ask temporarily disabled --}}
-                        {{-- <li class="mb-2"><a href="{{ route('ai.ask-ai') }}" class="text-muted text-decoration-none hover-link">AI Assistant</a></li> --}}
+                        {{-- <li class="mb-2"><a href="{{ \App\Support\SafeRoute::to('ai.ask-ai') }}" class="text-muted text-decoration-none hover-link">AI Assistant</a></li> --}}
                         <li class="mb-2"><a href="{{ route('doctor.cases.overview') }}" class="text-muted text-decoration-none hover-link">Cases Overview</a></li>
                         <li class="mb-2"><a href="{{ route('settings') }}" class="text-muted text-decoration-none hover-link">Settings</a></li>
                     @else
@@ -1980,14 +1980,10 @@ body .dropdown .dropdown-menu.show,
     <!-- Notification System Styles -->
     @include('notifications._styles')
 
-    <!-- Notification Manager Script -->
-    <script src="{{ asset('js/notification-manager.js?v=' . time()) }}"></script>
+    <!-- Notification Manager Script (UnifiedNotificationSystem handles toasts; Alpine handles dropdown) -->
 
     <!-- Notification Sound System -->
-    <script src="{{ asset('sounds/notification-sound.js?v=' . time()) }}"></script>
-
-    <!-- Notification Accessibility Test Script -->
-    <script src="{{ asset('js/notification-accessibility-test.js?v=' . time()) }}"></script>
+    <script src="{{ asset('sounds/notification-sound.js') }}"></script>
 
 {{-- Modals --}}
 @stack('modals')
@@ -2956,31 +2952,8 @@ function showAjaxError(message) {
 </script>
 
 @auth
-<!-- Meta tags for notification system -->
-<meta name="notification-sound-enabled" content="true">
-<meta name="notification-toast-enabled" content="true">
-
-<!-- Notification Scripts -->
-<script src="{{ asset('sounds/notification-sound.js') }}"></script>
-
-<!-- Debug Tools (only in development) -->
-@if(config('app.debug'))
-<meta name="app-debug" content="true">
-<script src="{{ asset('js/notification-debug.js') }}"></script>
-<script src="{{ asset('js/notification-diagnostics.js') }}"></script>
-<script src="{{ asset('js/pusher-raw-debug.js') }}"></script>
-<script src="{{ asset('js/laravel-notification-catcher.js') }}"></script>
-<script src="{{ asset('js/appointment-notification-debug.js') }}"></script>
-<script src="{{ asset('js/backend-diagnosis.js') }}"></script>
-@endif
-
+<!-- Notification state meta tags are in <head>; sound script loaded once above -->
 @endauth
-
-<!-- WebSocket Test Scripts (only in development) -->
-@if(config('app.debug'))
-<script src="{{ asset('js/websocket-test.js') }}"></script>
-<script src="{{ asset('js/pusher-connection-test.js') }}"></script>
-@endif
 
 <script>
 // Prevent notification API calls immediately after login

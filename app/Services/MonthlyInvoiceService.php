@@ -9,6 +9,7 @@ use App\Notifications\InvoiceCreated;
 use App\Notifications\InvoiceOverdue;
 use App\Notifications\InvoiceDueSoon;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
@@ -33,48 +34,48 @@ class MonthlyInvoiceService
             'errors' => [],
         ];
 
-        // Get all users with active subscription settings
-        $users = User::whereHas('monthlyInvoiceSetting', function ($query) {
+        // Process users with active subscription settings in bounded chunks
+        User::whereHas('monthlyInvoiceSetting', function ($query) {
             $query->where('is_active', true)
                   ->where(function ($q) {
                       $q->where('monthly_price', '>', 0)
                         ->orWhere('yearly_price', '>', 0);
                   });
-        })->with('monthlyInvoiceSetting')->get();
+        })->with('monthlyInvoiceSetting')->chunkById(200, function ($users) use ($date, $month, $year, &$results) {
+            foreach ($users as $user) {
+                try {
+                    $setting = $user->monthlyInvoiceSetting;
 
-        foreach ($users as $user) {
-            try {
-                $setting = $user->monthlyInvoiceSetting;
-                
-                // Determine if user should get an invoice this period
-                $shouldCreateInvoice = $this->shouldCreateInvoiceForUser($user, $date);
-                
-                if (!$shouldCreateInvoice) {
-                    $results['skipped']++;
-                    continue;
+                    // Determine if user should get an invoice this period
+                    $shouldCreateInvoice = $this->shouldCreateInvoiceForUser($user, $date);
+
+                    if (!$shouldCreateInvoice) {
+                        $results['skipped']++;
+                        continue;
+                    }
+
+                    // Check if invoice already exists for this period
+                    $existingInvoice = $user->getMonthlyInvoices($month, $year)->first();
+
+                    if ($existingInvoice) {
+                        $results['skipped']++;
+                        continue;
+                    }
+
+                    $this->createInvoiceForUser($user, $month, $year);
+                    $results['created']++;
+
+                } catch (\Exception $e) {
+                    $results['errors'][] = "User {$user->id}: " . $e->getMessage();
+                    Log::error('Failed to create invoice', [
+                        'user_id' => $user->id,
+                        'month' => $month,
+                        'year' => $year,
+                        'error' => $e->getMessage()
+                    ]);
                 }
-
-                // Check if invoice already exists for this period
-                $existingInvoice = $user->getMonthlyInvoices($month, $year)->first();
-                
-                if ($existingInvoice) {
-                    $results['skipped']++;
-                    continue;
-                }
-
-                $this->createInvoiceForUser($user, $month, $year);
-                $results['created']++;
-                
-            } catch (\Exception $e) {
-                $results['errors'][] = "User {$user->id}: " . $e->getMessage();
-                Log::error('Failed to create invoice', [
-                    'user_id' => $user->id,
-                    'month' => $month,
-                    'year' => $year,
-                    'error' => $e->getMessage()
-                ]);
             }
-        }
+        });
 
         return $results;
     }
@@ -94,7 +95,24 @@ class MonthlyInvoiceService
         // This represents the current active billing cycle the user chose
         // TODO: In the future, we could add a 'billing_cycle' field to track monthly vs yearly
         
-        return $setting->billing_amount > 0;
+        if ((float) $setting->billing_amount <= 0) {
+            return false;
+        }
+
+        // Respect yearly billing cycle: do not re-bill yearly subscribers within 12 months
+        $isYearly = (float) ($setting->yearly_price ?? 0) > 0
+            && abs((float) $setting->billing_amount - (float) $setting->yearly_price) < 0.01;
+        if ($isYearly) {
+            $hasRecentYearlyInvoice = $user->stripeInvoices()
+                ->where('invoice_type', 'yearly')
+                ->where('created_at', '>=', $date->copy()->subYear()->addDay())
+                ->exists();
+            if ($hasRecentYearlyInvoice) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -124,12 +142,6 @@ class MonthlyInvoiceService
             throw new \Exception('User does not have active subscription configured');
         }
 
-        // Check if invoice already exists
-        $existingInvoice = $user->getMonthlyInvoices($month, $year)->first();
-        if ($existingInvoice) {
-            throw new \Exception('Invoice already exists for this period');
-        }
-
         // Calculate due date based on billing cycle
         if ($billingCycle === 'yearly') {
             $dueDate = Carbon::createFromDate($year, $month, 1)->addYear()->startOfMonth();
@@ -145,32 +157,45 @@ class MonthlyInvoiceService
             ? 'Annual service fee for ' . Carbon::createFromDate($year, $month, 1)->format('Y')
             : 'Monthly service fee for ' . Carbon::createFromDate($year, $month, 1)->format('F Y');
 
-        $invoice = StripeInvoice::create([
-            'user_id' => $user->id,
-            'stripe_invoice_id' => $invoicePrefix . '_' . $user->id . '_' . $year . '_' . str_pad($month, 2, '0', STR_PAD_LEFT) . '_' . Str::random(8),
-            'invoice_type' => $billingCycle,
-            'invoice_month' => $month,
-            'invoice_year' => $year,
-            'amount_due' => $setting->billing_amount,
-            'amount_paid' => 0,
-            'status' => 'open',
-            'due_date' => $dueDate,
-            'grace_period_ends_at' => $gracePeriodEndsAt,
-            'currency' => 'usd',
-            'description' => $periodDescription,
-            'auto_generated' => true,
-            'line_items' => [
-                [
-                    'description' => $billingCycle === 'yearly' ? 'Annual service fee' : 'Monthly service fee',
-                    'amount' => $setting->billing_amount,
-                    'quantity' => 1,
-                ]
-            ],
-            'metadata' => [
-                'type' => 'monthly_invoice',
-                'period' => $year . '-' . str_pad($month, 2, '0', STR_PAD_LEFT),
-            ],
-        ]);
+        $invoice = DB::transaction(function () use ($user, $setting, $month, $year, $billingCycle, $dueDate, $gracePeriodEndsAt, $invoicePrefix, $periodDescription) {
+            // Check if invoice already exists under lock
+            $exists = StripeInvoice::where('user_id', $user->id)
+                ->where('invoice_month', $month)
+                ->where('invoice_year', $year)
+                ->whereIn('invoice_type', ['monthly', 'yearly'])
+                ->lockForUpdate()
+                ->exists();
+            if ($exists) {
+                throw new \Exception('Invoice already exists for this period');
+            }
+
+            return StripeInvoice::create([
+                'user_id' => $user->id,
+                'stripe_invoice_id' => $invoicePrefix . '_' . $user->id . '_' . $year . '_' . str_pad($month, 2, '0', STR_PAD_LEFT) . '_' . Str::random(8),
+                'invoice_type' => $billingCycle,
+                'invoice_month' => $month,
+                'invoice_year' => $year,
+                'amount_due' => $setting->billing_amount,
+                'amount_paid' => 0,
+                'status' => 'open',
+                'due_date' => $dueDate,
+                'grace_period_ends_at' => $gracePeriodEndsAt,
+                'currency' => 'usd',
+                'description' => $periodDescription,
+                'auto_generated' => true,
+                'line_items' => [
+                    [
+                        'description' => $billingCycle === 'yearly' ? 'Annual service fee' : 'Monthly service fee',
+                        'amount' => $setting->billing_amount,
+                        'quantity' => 1,
+                    ]
+                ],
+                'metadata' => [
+                    'type' => 'monthly_invoice',
+                    'period' => $year . '-' . str_pad($month, 2, '0', STR_PAD_LEFT),
+                ],
+            ]);
+        });
 
         // Send notification
         $this->sendInvoiceCreatedNotification($user, $invoice);
@@ -189,47 +214,47 @@ class MonthlyInvoiceService
             'errors' => [],
         ];
 
-        // Get all monthly invoices that are past grace period
-        $overdueInvoices = StripeInvoice::monthly()
+        // Process overdue monthly invoices in bounded chunks
+        StripeInvoice::monthly()
             ->pastGracePeriod()
             ->with(['user', 'user.monthlyInvoiceSetting'])
-            ->get();
+            ->chunkById(200, function ($overdueInvoices) use (&$results) {
+                foreach ($overdueInvoices as $invoice) {
+                    try {
+                        $user = $invoice->user;
+                        $setting = $user->monthlyInvoiceSetting;
 
-        foreach ($overdueInvoices as $invoice) {
-            try {
-                $user = $invoice->user;
-                $setting = $user->monthlyInvoiceSetting;
+                        if (!$setting) {
+                            continue;
+                        }
 
-                if (!$setting) {
-                    continue;
+                        // Restrict user if not already restricted
+                        if (!$setting->is_restricted) {
+                            $setting->restrictAccess();
+                            $results['restricted']++;
+
+                            Log::info('User restricted due to overdue invoice', [
+                                'user_id' => $user->id,
+                                'invoice_id' => $invoice->id,
+                            ]);
+                        }
+
+                        // Send reminder if needed
+                        if ($invoice->needsReminder()) {
+                            $this->sendOverdueReminder($user, $invoice);
+                            $invoice->markReminderSent();
+                            $results['reminders_sent']++;
+                        }
+
+                    } catch (\Exception $e) {
+                        $results['errors'][] = "Invoice {$invoice->id}: " . $e->getMessage();
+                        Log::error('Failed to process overdue invoice', [
+                            'invoice_id' => $invoice->id,
+                            'error' => $e->getMessage()
+                        ]);
+                    }
                 }
-
-                // Restrict user if not already restricted
-                if (!$setting->is_restricted) {
-                    $setting->restrictAccess();
-                    $results['restricted']++;
-                    
-                    Log::info('User restricted due to overdue invoice', [
-                        'user_id' => $user->id,
-                        'invoice_id' => $invoice->id,
-                    ]);
-                }
-
-                // Send reminder if needed
-                if ($invoice->needsReminder()) {
-                    $this->sendOverdueReminder($user, $invoice);
-                    $invoice->markReminderSent();
-                    $results['reminders_sent']++;
-                }
-
-            } catch (\Exception $e) {
-                $results['errors'][] = "Invoice {$invoice->id}: " . $e->getMessage();
-                Log::error('Failed to process overdue invoice', [
-                    'invoice_id' => $invoice->id,
-                    'error' => $e->getMessage()
-                ]);
-            }
-        }
+            });
 
         return $results;
     }
@@ -244,31 +269,31 @@ class MonthlyInvoiceService
             'errors' => [],
         ];
 
-        // Get all users who are currently restricted
-        $restrictedUsers = User::whereHas('monthlyInvoiceSetting', function ($query) {
+        // Process currently restricted users in bounded chunks (hasUnpaidMonthlyInvoices uses exists())
+        User::whereHas('monthlyInvoiceSetting', function ($query) {
             $query->where('is_restricted', true);
-        })->with(['monthlyInvoiceSetting', 'stripeInvoices'])->get();
+        })->with(['monthlyInvoiceSetting'])->chunkById(200, function ($restrictedUsers) use (&$results) {
+            foreach ($restrictedUsers as $user) {
+                try {
+                    // Check if user has any unpaid monthly invoices
+                    if (!$user->hasUnpaidMonthlyInvoices()) {
+                        $setting = $user->monthlyInvoiceSetting;
+                        $setting->unrestrictAccess();
+                        $results['unrestricted']++;
 
-        foreach ($restrictedUsers as $user) {
-            try {
-                // Check if user has any unpaid monthly invoices
-                if (!$user->hasUnpaidMonthlyInvoices()) {
-                    $setting = $user->monthlyInvoiceSetting;
-                    $setting->unrestrictAccess();
-                    $results['unrestricted']++;
-                    
-                    Log::info('User unrestricted - all invoices paid', [
+                        Log::info('User unrestricted - all invoices paid', [
+                            'user_id' => $user->id,
+                        ]);
+                    }
+                } catch (\Exception $e) {
+                    $results['errors'][] = "User {$user->id}: " . $e->getMessage();
+                    Log::error('Failed to process user restrictions', [
                         'user_id' => $user->id,
+                        'error' => $e->getMessage()
                     ]);
                 }
-            } catch (\Exception $e) {
-                $results['errors'][] = "User {$user->id}: " . $e->getMessage();
-                Log::error('Failed to process user restrictions', [
-                    'user_id' => $user->id,
-                    'error' => $e->getMessage()
-                ]);
             }
-        }
+        });
 
         return $results;
     }

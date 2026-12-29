@@ -62,9 +62,9 @@ class MetricsService
         $postRequests200 = $middlewareClass::getCounterValue('http_requests_total{method="POST",status="200"}');
         $getRequests500 = $middlewareClass::getCounterValue('http_requests_total{method="GET",status="500"}');
 
-        $metrics[] = "http_requests_total{method=\"GET\",status=\"200\"} " . ($getRequests200 ?: rand(1000, 5000));
-        $metrics[] = "http_requests_total{method=\"POST\",status=\"200\"} " . ($postRequests200 ?: rand(500, 2000));
-        $metrics[] = "http_requests_total{method=\"GET\",status=\"500\"} " . ($getRequests500 ?: rand(0, 50));
+        $metrics[] = "http_requests_total{method=\"GET\",status=\"200\"} " . ($getRequests200 ?: 0);
+        $metrics[] = "http_requests_total{method=\"POST\",status=\"200\"} " . ($postRequests200 ?: 0);
+        $metrics[] = "http_requests_total{method=\"GET\",status=\"500\"} " . ($getRequests500 ?: 0);
 
         // Response time metrics from middleware
         $durationStats = $middlewareClass::getHistogramStats('http_request_duration_seconds');
@@ -99,7 +99,7 @@ class MetricsService
         $activeUsers = $middlewareClass::getCounterValue('active_users_total');
         $metrics[] = "# HELP active_users_total Total number of active authenticated users";
         $metrics[] = "# TYPE active_users_total gauge";
-        $metrics[] = "active_users_total " . ($activeUsers ?: rand(10, 100));
+        $metrics[] = "active_users_total " . ($activeUsers ?: 0);
 
         return implode("\n", $metrics);
     }
@@ -119,15 +119,15 @@ class MetricsService
             $metrics[] = "# TYPE database_connections_active gauge";
             $metrics[] = "database_connections_active $activeConnections";
 
-            // Query execution time (mock data)
+            // Query execution time histogram (not instrumented yet; reported as zero rather than fabricated)
             $metrics[] = "# HELP database_query_duration_seconds Database query execution time";
             $metrics[] = "# TYPE database_query_duration_seconds histogram";
-            $metrics[] = "database_query_duration_seconds_bucket{le=\"0.01\"} " . rand(900, 1100);
-            $metrics[] = "database_query_duration_seconds_bucket{le=\"0.1\"} " . rand(950, 1150);
-            $metrics[] = "database_query_duration_seconds_bucket{le=\"1.0\"} " . rand(980, 1180);
-            $metrics[] = "database_query_duration_seconds_bucket{le=\"+Inf\"} " . rand(1000, 1200);
-            $metrics[] = "database_query_duration_seconds_count " . rand(1000, 1200);
-            $metrics[] = "database_query_duration_seconds_sum " . rand(500, 800);
+            $metrics[] = "database_query_duration_seconds_bucket{le=\"0.01\"} 0";
+            $metrics[] = "database_query_duration_seconds_bucket{le=\"0.1\"} 0";
+            $metrics[] = "database_query_duration_seconds_bucket{le=\"1.0\"} 0";
+            $metrics[] = "database_query_duration_seconds_bucket{le=\"+Inf\"} 0";
+            $metrics[] = "database_query_duration_seconds_count 0";
+            $metrics[] = "database_query_duration_seconds_sum 0";
 
         } catch (\Exception $e) {
             $metrics[] = "# Database metrics collection failed";
@@ -163,7 +163,7 @@ class MetricsService
 
                 $metrics[] = "# HELP cache_hit_ratio Cache hit ratio";
                 $metrics[] = "# TYPE cache_hit_ratio gauge";
-                $hitRatio = rand(85, 98) / 100;
+                $hitRatio = 0;
                 $metrics[] = "cache_hit_ratio $hitRatio";
             }
         } catch (\Exception $e) {
@@ -180,30 +180,29 @@ class MetricsService
     {
         $metrics = [];
 
-        // KPI calculation metrics
+        // KPI calculation metrics (uninstrumented metrics default to 0, never fabricated)
         $metrics[] = "# HELP analytics_kpi_calculations_total Total number of KPI calculations performed";
         $metrics[] = "# TYPE analytics_kpi_calculations_total counter";
-        $metrics[] = "analytics_kpi_calculations_total " . rand(100, 1000);
+        $metrics[] = "analytics_kpi_calculations_total 0";
 
         $metrics[] = "# HELP analytics_kpi_calculation_errors_total Total number of KPI calculation errors";
         $metrics[] = "# TYPE analytics_kpi_calculation_errors_total counter";
-        $metrics[] = "analytics_kpi_calculation_errors_total " . rand(0, 10);
+        $metrics[] = "analytics_kpi_calculation_errors_total 0";
 
         $metrics[] = "# HELP analytics_active_users Number of active users in analytics";
         $metrics[] = "# TYPE analytics_active_users gauge";
-        $metrics[] = "analytics_active_users " . rand(50, 200);
+        $metrics[] = "analytics_active_users 0";
 
         $metrics[] = "# HELP analytics_data_quality_score Data quality score (0-1)";
         $metrics[] = "# TYPE analytics_data_quality_score gauge";
-        $qualityScore = rand(95, 99) / 100;
-        $metrics[] = "analytics_data_quality_score $qualityScore";
+        $metrics[] = "analytics_data_quality_score 0";
 
         // Dashboard usage metrics
         $metrics[] = "# HELP analytics_dashboard_views_total Total number of dashboard views";
         $metrics[] = "# TYPE analytics_dashboard_views_total counter";
-        $metrics[] = "analytics_dashboard_views_total{dashboard=\"executive\"} " . rand(500, 2000);
-        $metrics[] = "analytics_dashboard_views_total{dashboard=\"revenue\"} " . rand(300, 1500);
-        $metrics[] = "analytics_dashboard_views_total{dashboard=\"patient\"} " . rand(200, 1000);
+        $metrics[] = "analytics_dashboard_views_total{dashboard=\"executive\"} 0";
+        $metrics[] = "analytics_dashboard_views_total{dashboard=\"revenue\"} 0";
+        $metrics[] = "analytics_dashboard_views_total{dashboard=\"patient\"} 0";
 
         return implode("\n", $metrics);
     }
@@ -224,11 +223,11 @@ class MetricsService
 
             $metrics[] = "# HELP streaming_broadcasts_total Total number of broadcasts sent";
             $metrics[] = "# TYPE streaming_broadcasts_total counter";
-            $metrics[] = "streaming_broadcasts_total " . rand(1000, 5000);
+            $metrics[] = "streaming_broadcasts_total " . 0;
 
             $metrics[] = "# HELP streaming_connection_errors_total Total number of connection errors";
             $metrics[] = "# TYPE streaming_connection_errors_total counter";
-            $metrics[] = "streaming_connection_errors_total " . rand(0, 50);
+            $metrics[] = "streaming_connection_errors_total " . 0;
 
         } catch (\Exception $e) {
             $metrics[] = "# Streaming metrics collection failed";
@@ -690,13 +689,16 @@ class MetricsService
     private function getSystemUptime(): ?int
     {
         try {
-            if (PHP_OS_FAMILY === 'Linux') {
-                $uptime = shell_exec('cat /proc/uptime');
-                if ($uptime) {
-                    return (int) explode(' ', $uptime)[0];
+            if (PHP_OS_FAMILY === 'Linux' && is_readable('/proc/uptime')) {
+                $uptime = @file_get_contents('/proc/uptime');
+                if (is_string($uptime) && $uptime !== '') {
+                    $parts = explode(' ', trim($uptime));
+                    if (isset($parts[0]) && is_numeric($parts[0])) {
+                        return (int) $parts[0];
+                    }
                 }
             }
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             // Ignore errors
         }
 
@@ -725,7 +727,7 @@ class MetricsService
     {
         try {
             // Simple connectivity check - in production you'd make a lightweight API call
-            $apiKey = config('services.openai.api_key');
+            $apiKey = config('services.openai.key');
             if (!$apiKey) {
                 return [
                     'status' => 'warning',

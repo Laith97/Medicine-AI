@@ -710,7 +710,11 @@ function testEndpoints() {
         if (data.success) {
             resultDiv.innerHTML = '<div class="endpoint-test-result success">All endpoints are reachable!</div>';
         } else {
-            resultDiv.innerHTML = `<div class="endpoint-test-result error">Endpoint test failed: ${data.message}</div>`;
+            resultDiv.innerHTML = '';
+            const errorDiv = document.createElement('div');
+            errorDiv.className = 'endpoint-test-result error';
+            errorDiv.textContent = 'Endpoint test failed: ' + (data.message || 'Unknown error');
+            resultDiv.appendChild(errorDiv);
         }
     })
     .catch(error => {

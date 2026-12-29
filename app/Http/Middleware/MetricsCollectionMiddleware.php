@@ -10,48 +10,63 @@ use Symfony\Component\HttpFoundation\Response;
 
 class MetricsCollectionMiddleware
 {
+    private const STATE_CACHE_KEY = 'metrics.http.state';
+    private const MAX_HISTOGRAM_SAMPLES = 200;
+
     /**
-     * Handle an incoming request and collect metrics
+     * Handle an incoming request and collect lightweight metrics.
+     *
+     * Collection is disabled by default (config monitoring.metrics.enabled) and,
+     * when enabled, uses sampling plus a single cache read/write per request to
+     * avoid adding database-cache load to every web/API request.
      */
     public function handle(Request $request, Closure $next): Response
     {
+        if (! config('monitoring.metrics.enabled', false)) {
+            return $next($request);
+        }
+
+        // Never instrument health probes
+        if ($request->is('health', 'up', 'api/health')) {
+            return $next($request);
+        }
+
+        // Sampling (e.g. 10% of requests by default)
+        $sampleRate = (float) config('monitoring.metrics.sample_rate', 0.1);
+        if ($sampleRate <= 0) {
+            return $next($request);
+        }
+        if ($sampleRate < 1 && (mt_rand(1, 10000) / 10000) > $sampleRate) {
+            return $next($request);
+        }
+
         $startTime = microtime(true);
         $startMemory = memory_get_usage();
 
         $response = $next($request);
 
-        $endTime = microtime(true);
-        $endMemory = memory_get_usage();
+        $durationMs = (microtime(true) - $startTime) * 1000;
+        $memoryUsed = memory_get_usage() - $startMemory;
 
-        // Calculate metrics
-        $duration = ($endTime - $startTime) * 1000; // Convert to milliseconds
-        $memoryUsed = $endMemory - $startMemory;
+        $this->collectRequestMetrics($request, $response, $durationMs, $memoryUsed);
 
-        // Collect request metrics
-        $this->collectRequestMetrics($request, $response, $duration, $memoryUsed);
-
-        // Log slow requests
-        if ($duration > 1000) { // More than 1 second
+        // Log slow requests without query strings, IPs, or user agents
+        if (config('monitoring.metrics.log_slow_requests', true) && $durationMs > 2000) {
             Log::warning('Slow request detected', [
                 'method' => $request->method(),
-                'url' => $request->fullUrl(),
-                'duration_ms' => round($duration, 2),
+                'path' => $request->path(),
+                'duration_ms' => round($durationMs, 2),
                 'memory_kb' => round($memoryUsed / 1024, 2),
                 'status_code' => $response->getStatusCode(),
-                'user_agent' => $request->userAgent(),
-                'ip' => $request->ip(),
             ]);
         }
 
-        // Log error responses
         if ($response->getStatusCode() >= 500) {
             Log::error('Server error response', [
                 'method' => $request->method(),
-                'url' => $request->fullUrl(),
+                'path' => $request->path(),
                 'status_code' => $response->getStatusCode(),
-                'duration_ms' => round($duration, 2),
-                'user_agent' => $request->userAgent(),
-                'ip' => $request->ip(),
+                'duration_ms' => round($durationMs, 2),
             ]);
         }
 
@@ -59,139 +74,119 @@ class MetricsCollectionMiddleware
     }
 
     /**
-     * Collect request metrics for monitoring
+     * Collect request metrics in a single cache key (one read + one write).
      */
-    private function collectRequestMetrics(Request $request, Response $response, float $duration, int $memoryUsed): void
+    private function collectRequestMetrics(Request $request, Response $response, float $durationMs, int $memoryUsed): void
     {
         try {
             $method = $request->method();
             $statusCode = $response->getStatusCode();
-            $route = $request->route() ? $request->route()->getName() : 'unknown';
+            $route = $request->route() ? ($request->route()->getName() ?? 'unnamed') : 'unknown';
 
-            // Increment request counters
-            $this->incrementCounter("http_requests_total{method=\"$method\",status=\"$statusCode\"}");
+            $state = Cache::get(self::STATE_CACHE_KEY, ['counters' => [], 'histograms' => []]);
+            if (! is_array($state)) {
+                $state = ['counters' => [], 'histograms' => []];
+            }
+            $state['counters'] ??= [];
+            $state['histograms'] ??= [];
 
-            // Record response time histograms
-            $this->recordHistogram('http_request_duration_seconds', $duration / 1000); // Convert to seconds
+            // Increment counters
+            $httpKey = "http_requests_total{method=\"$method\",status=\"$statusCode\"}";
+            $state['counters'][$httpKey] = (int) ($state['counters'][$httpKey] ?? 0) + 1;
 
-            // Record memory usage
-            $this->recordHistogram('http_request_memory_bytes', $memoryUsed);
-
-            // Track active users (rough estimate)
             if ($request->user()) {
-                $this->incrementCounter('active_users_total');
+                $state['counters']['active_users_total'] = (int) ($state['counters']['active_users_total'] ?? 0) + 1;
             }
 
-            // Track API usage by route
             if (str_starts_with($request->path(), 'api/')) {
-                $this->incrementCounter("api_requests_total{route=\"$route\",method=\"$method\"}");
+                $apiKey = "api_requests_total{route=\"$route\",method=\"$method\"}";
+                $state['counters'][$apiKey] = (int) ($state['counters'][$apiKey] ?? 0) + 1;
             }
 
-            // Clean up old metrics periodically (every 1000 requests)
-            $requestCount = Cache::increment('metrics_request_count');
-            if ($requestCount % 1000 === 0) {
-                $this->cleanupOldMetrics();
+            // Bound counter cardinality (prevent unbounded growth from wildcard routes)
+            if (count($state['counters']) > 500) {
+                $state['counters'] = array_slice($state['counters'], -400, null, true);
             }
 
-        } catch (\Exception $e) {
-            // Don't let metrics collection break the application
-            Log::error('Metrics collection failed', [
-                'error' => $e->getMessage(),
-                'request' => $request->fullUrl(),
-            ]);
+            // Record histograms (bounded sample window)
+            $this->addHistogramSample($state['histograms'], 'http_request_duration_seconds', $durationMs / 1000);
+            $this->addHistogramSample($state['histograms'], 'http_request_memory_bytes', (float) max(0, $memoryUsed));
+
+            Cache::put(self::STATE_CACHE_KEY, $state, now()->addHours(24));
+        } catch (\Throwable $e) {
+            // Never let metrics collection break requests
+            Log::warning('Metrics collection failed', ['error' => $e->getMessage()]);
         }
     }
 
-    /**
-     * Increment a counter metric
-     */
-    private function incrementCounter(string $metricKey): void
+    private function addHistogramSample(array &$histograms, string $metricName, float $value): void
     {
-        $current = Cache::get($metricKey, 0);
-        Cache::put($metricKey, $current + 1, now()->addHours(24));
-    }
-
-    /**
-     * Record a histogram value
-     */
-    private function recordHistogram(string $metricName, float $value): void
-    {
-        $key = "histogram_{$metricName}";
-        $histogram = Cache::get($key, [
+        $entry = $histograms[$metricName] ?? [
             'count' => 0,
-            'sum' => 0,
+            'sum' => 0.0,
+            'min' => $value,
+            'max' => $value,
             'values' => [],
-        ]);
+        ];
 
-        $histogram['count']++;
-        $histogram['sum'] += $value;
-        $histogram['values'][] = $value;
+        $entry['count'] = (int) ($entry['count'] ?? 0) + 1;
+        $entry['sum'] = (float) ($entry['sum'] ?? 0) + $value;
+        $entry['min'] = min((float) ($entry['min'] ?? $value), $value);
+        $entry['max'] = max((float) ($entry['max'] ?? $value), $value);
 
-        // Keep only last 1000 values for memory efficiency
-        if (count($histogram['values']) > 1000) {
-            array_shift($histogram['values']);
+        $values = is_array($entry['values'] ?? null) ? $entry['values'] : [];
+        $values[] = $value;
+        if (count($values) > self::MAX_HISTOGRAM_SAMPLES) {
+            $values = array_slice($values, -self::MAX_HISTOGRAM_SAMPLES);
         }
+        $entry['values'] = $values;
 
-        Cache::put($key, $histogram, now()->addHours(24));
+        $histograms[$metricName] = $entry;
     }
 
     /**
-     * Clean up old metrics to prevent memory bloat
-     */
-    private function cleanupOldMetrics(): void
-    {
-        try {
-            // Simple cleanup - just reset counters periodically
-            // In production, implement proper cleanup based on your cache store
-            $oldMetrics = [
-                'http_requests_total',
-                'active_users_total',
-                'api_requests_total',
-            ];
-
-            foreach ($oldMetrics as $metric) {
-                // Reset counters that are too old (simplified approach)
-                $key = $metric . '_reset_time';
-                $lastReset = Cache::get($key);
-                if (!$lastReset || now()->diffInHours($lastReset) > 24) {
-                    Cache::put($key, now(), now()->addDays(7));
-                    // Don't actually reset - let them expire naturally
-                }
-            }
-        } catch (\Exception $e) {
-            Log::warning('Metrics cleanup failed', ['error' => $e->getMessage()]);
-        }
-    }
-
-    /**
-     * Get histogram statistics
+     * Get histogram statistics.
      */
     public static function getHistogramStats(string $metricName): array
     {
-        $key = "histogram_{$metricName}";
-        $histogram = Cache::get($key, ['count' => 0, 'sum' => 0, 'values' => []]);
+        $empty = ['count' => 0, 'avg' => 0, 'p50' => 0, 'p95' => 0, 'p99' => 0];
 
-        if (empty($histogram['values'])) {
-            return ['count' => 0, 'avg' => 0, 'p50' => 0, 'p95' => 0, 'p99' => 0];
+        if (! config('monitoring.metrics.enabled', false)) {
+            return $empty;
         }
 
-        sort($histogram['values']);
-        $count = count($histogram['values']);
+        $state = Cache::get(self::STATE_CACHE_KEY, []);
+        $entry = $state['histograms'][$metricName] ?? null;
+
+        if (! is_array($entry) || empty($entry['values'])) {
+            return $empty;
+        }
+
+        $values = $entry['values'];
+        sort($values);
+        $count = count($values);
 
         return [
-            'count' => $histogram['count'],
-            'avg' => $histogram['sum'] / $histogram['count'],
-            'p50' => $histogram['values'][intval($count * 0.5)] ?? 0,
-            'p95' => $histogram['values'][intval($count * 0.95)] ?? 0,
-            'p99' => $histogram['values'][intval($count * 0.99)] ?? 0,
+            'count' => (int) ($entry['count'] ?? $count),
+            'sum' => (float) ($entry['sum'] ?? 0),
+            'avg' => $entry['sum'] / max(1, (int) ($entry['count'] ?? $count)),
+            'p50' => $values[intval($count * 0.5)] ?? 0,
+            'p95' => $values[intval($count * 0.95)] ?? 0,
+            'p99' => $values[min($count - 1, intval($count * 0.99))] ?? 0,
         ];
     }
 
     /**
-     * Get counter value
+     * Get counter value.
      */
     public static function getCounterValue(string $metricKey): int
     {
-        return Cache::get($metricKey, 0);
+        if (! config('monitoring.metrics.enabled', false)) {
+            return 0;
+        }
+
+        $state = Cache::get(self::STATE_CACHE_KEY, []);
+
+        return (int) ($state['counters'][$metricKey] ?? 0);
     }
 }

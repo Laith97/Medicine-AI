@@ -3,7 +3,6 @@
 namespace App\Providers;
 
 use Illuminate\Broadcasting\BroadcastManager;
-use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\Route;
@@ -16,9 +15,6 @@ class BroadcastServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        // Exclude broadcasting auth from CSRF verification
-        VerifyCsrfToken::except(['broadcasting/auth', 'broadcasting/auth/*', 'pusher/auth']);
-
         // Register channel authorization callbacks FIRST
         require base_path('routes/channels.php');
 

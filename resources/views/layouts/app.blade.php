@@ -11,7 +11,7 @@
 	<meta name="pusher-cluster" content="{{ config('broadcasting.connections.pusher.options.cluster', 'ap2') }}">
 	<!-- Notification meta tags -->
 	<meta name="user-id" content="{{ Auth::id() }}">
-	<meta name="notification-sound-enabled" content="{{ config('app.env') === 'local' ? 'true' : 'true' }}">
+	<meta name="notification-sound-enabled" content="{{ config('app.notifications.sound_enabled', true) ? 'true' : 'false' }}">
 	<meta name="notification-toast-enabled" content="{{ config('app.env') === 'local' ? 'true' : 'true' }}">
 
     <!-- Font Imports -->

@@ -241,10 +241,13 @@ class ClaimWorkflowAutomationService
                 $clearinghouseProvider = $task->task_data['clearinghouse_provider'];
 
                 // Find appropriate clearinghouse account
-                $account = ClearinghouseAccount::where('hospital_id', $claim->hospital_id)
-                    ->where('provider', $clearinghouseProvider)
-                    ->where('is_active', true)
-                    ->first();
+                $hospitalId = $claim?->hospital_id ?? $claim?->doctor?->hospital_id;
+                $account = $hospitalId
+                    ? ClearinghouseAccount::where('hospital_id', $hospitalId)
+                        ->where('provider', $clearinghouseProvider)
+                        ->where('is_active', true)
+                        ->first()
+                    : null;
 
                 if ($account) {
                     // Submit the claim

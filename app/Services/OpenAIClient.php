@@ -57,48 +57,65 @@ class OpenAIClient
      */
     public function transcribeAndDiarizeWithGPT4o(string $audioPath, string $language = 'ar')
     {
+        $wavPath = null;
+        $activeAudioPath = $audioPath;
+
         try {
-            // Determine format based on extension
-            $extension = pathinfo($audioPath, PATHINFO_EXTENSION);
-            $isConverted = false;
-            $originalPath = $audioPath;
+            $extension = strtolower((string) pathinfo($audioPath, PATHINFO_EXTENSION));
 
             // gpt-4o-audio-preview is very specific about formats. webm is often problematic.
             // Convert to wav if it's not already wav or mp3
-            if (!in_array(strtolower($extension), ['wav', 'mp3'])) {
-                Log::info("GPT-4o Audio: Converting $extension to wav for compatibility", ['path' => $audioPath]);
-                $wavPath = str_replace('.' . $extension, '_converted.wav', $audioPath);
-                
-                try {
-                    // Use ffmpeg to convert to wav (16kHz, mono, pcm_s16le is standard and safe)
-                    $command = "ffmpeg -i " . escapeshellarg($audioPath) . " -ar 16000 -ac 1 -c:a pcm_s16le " . escapeshellarg($wavPath) . " 2>&1";
-                    exec($command, $output, $returnCode);
+            if (!in_array($extension, ['wav', 'mp3'], true)) {
+                Log::info('GPT-4o Audio: Converting audio to wav for compatibility', ['extension' => $extension]);
+                $wavPath = dirname($audioPath) . DIRECTORY_SEPARATOR . pathinfo($audioPath, PATHINFO_FILENAME) . '_converted.wav';
 
-                    if ($returnCode === 0 && file_exists($wavPath)) {
-                        $audioPath = $wavPath;
+                try {
+                    $ffmpeg = (string) config('services.ffmpeg.binary', 'ffmpeg');
+                    $timeout = max(5, (int) config('services.ffmpeg.timeout', 60));
+
+                    $process = new \Symfony\Component\Process\Process(
+                        [$ffmpeg, '-y', '-i', $audioPath, '-ar', '16000', '-ac', '1', '-c:a', 'pcm_s16le', $wavPath],
+                        null,
+                        null,
+                        null,
+                        $timeout
+                    );
+                    $process->run();
+
+                    if ($process->isSuccessful() && file_exists($wavPath) && filesize($wavPath) > 0) {
+                        $activeAudioPath = $wavPath;
                         $extension = 'wav';
-                        $isConverted = true;
-                        Log::info("GPT-4o Audio: Conversion successful", ['new_path' => $audioPath]);
+                        Log::info('GPT-4o Audio: Conversion successful');
                     } else {
-                        Log::error("GPT-4o Audio: Conversion failed", [
-                            'return_code' => $returnCode,
-                            'output' => implode("\n", is_array($output) ? $output : [])
+                        Log::error('GPT-4o Audio: Conversion failed', [
+                            'return_code' => $process->getExitCode(),
                         ]);
                     }
-                } catch (\Exception $e) {
-                    Log::error("GPT-4o Audio: Conversion exception", ['error' => $e->getMessage()]);
+                } catch (\Throwable $e) {
+                    Log::error('GPT-4o Audio: Conversion exception', ['error' => $e->getMessage()]);
                 }
             }
 
-            $audioData = base64_encode(file_get_contents($audioPath));
-            $format = $extension === 'webm' ? 'wav' : $extension; // Safely map common types
+            if (!in_array($extension, ['wav', 'mp3'], true)) {
+                Log::error('GPT-4o Audio: Unsupported audio format for GPT-4o audio input');
+                return null;
+            }
+
+            $audioContents = @file_get_contents($activeAudioPath);
+            if ($audioContents === false) {
+                Log::error('GPT-4o Audio: Failed to read audio file');
+                return null;
+            }
+
+            $audioData = base64_encode($audioContents);
+            $format = $extension;
 
             $response = $this->client->post('/chat/completions', [
                 'model' => 'gpt-4o-audio-preview',
                 'modalities' => ['text'],
                 'messages' => [
                     [
-                        'role' => 'system', 
+                        'role' => 'system',
                         'content' => 'You are a medical transcription assistant. Listen to the audio and:
 1. Transcribe accurately in ' . ($language === 'ar' ? 'Arabic' : 'the detected language') . '
 2. Identify different speakers (Speaker 1, Speaker 2, etc.)
@@ -108,7 +125,7 @@ class OpenAIClient
 IMPORTANT: Return ONLY the JSON array, no other text.'
                     ],
                     [
-                        'role' => 'user', 
+                        'role' => 'user',
                         'content' => [
                             [
                                 'type' => 'input_audio',
@@ -126,27 +143,22 @@ IMPORTANT: Return ONLY the JSON array, no other text.'
                 ]
             ]);
 
-            // Cleanup converted file if created
-            if ($isConverted && file_exists($audioPath)) {
-                unlink($audioPath);
-            }
-
             if ($response->successful()) {
                 $content = $response->json('choices.0.message.content');
-                
+
                 // Try to parse as JSON array
                 $decoded = json_decode($content, true);
-                
+
                 if (is_array($decoded) && count($decoded) > 0) {
                     // Check if it's already formatted segments
                     if (isset($decoded[0]['speaker_tag']) || isset($decoded[0]['text'])) {
-                        Log::info("GPT-4o Audio: Transcription successful", ['segment_count' => count($decoded)]);
+                        Log::info('GPT-4o Audio: Transcription successful', ['segment_count' => count($decoded)]);
                         return $decoded;
                     }
                 }
-                
+
                 // If not JSON or wrong format, treat as plain text and create a single segment
-                Log::info("GPT-4o Audio: Plain text transcription, creating single segment", ['length' => strlen($content)]);
+                Log::info('GPT-4o Audio: Plain text transcription, creating single segment', ['length' => strlen((string) $content)]);
                 return [[
                     'speaker_tag' => 1,
                     'text' => $content,
@@ -159,13 +171,13 @@ IMPORTANT: Return ONLY the JSON array, no other text.'
                 'body' => $response->body()
             ]);
             return null;
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             Log::error('OpenAI GPT-4o Audio exception', ['error' => $e->getMessage()]);
-            // Cleanup on exception
-            if (isset($isConverted) && $isConverted && isset($audioPath) && file_exists($audioPath)) {
-                unlink($audioPath);
-            }
             return null;
+        } finally {
+            if ($wavPath !== null && file_exists($wavPath)) {
+                @unlink($wavPath);
+            }
         }
     }
 
@@ -184,7 +196,9 @@ IMPORTANT: Return ONLY the JSON array, no other text.'
                 $params['language'] = $language;
             }
 
-            $response = Http::withHeaders([
+            $response = Http::timeout(60)
+                ->connectTimeout(15)
+                ->withHeaders([
                     'Authorization' => 'Bearer ' . config('services.openai.key')
                 ])
                 ->attach('file', file_get_contents($audioPath), basename($audioPath))
@@ -210,10 +224,12 @@ IMPORTANT: Return ONLY the JSON array, no other text.'
      */
     public function uploadFile(UploadedFile $file)
     {
+        $jsonlFilePath = null;
+        $handle = null;
+
         try {
             // Step 1: Get the file path
             $filePath = $file->getRealPath();
-            $fileName = $file->getClientOriginalName();
             
             // Step 2: Read the file and prepare the data in prompt-completion format
             $names = file($filePath, FILE_IGNORE_NEW_LINES);  // Read file lines into an array
@@ -227,42 +243,45 @@ IMPORTANT: Return ONLY the JSON array, no other text.'
                 ]);
             }
             
-            // Step 4: Create a temporary .jsonl file to upload
-            $jsonlFilePath = storage_path('app/temp_file.jsonl');
-            file_put_contents($jsonlFilePath, implode("\n", $jsonlData)); // Write data to the .jsonl file
+            // Step 4: Create a unique temporary .jsonl file to avoid race conditions
+            $jsonlFilePath = storage_path('app/temp_file_' . Str::uuid()->toString() . '.jsonl');
+            file_put_contents($jsonlFilePath, implode("\n", $jsonlData));
     
             // Step 5: Upload the .jsonl file to OpenAI for fine-tuning
-            $response = Http::withToken(config('services.openai.key'))
-                ->attach('file', fopen($jsonlFilePath, 'r'), 'fine_tuning_data.jsonl')
+            $handle = fopen($jsonlFilePath, 'r');
+            $response = Http::timeout(60)
+                ->connectTimeout(15)
+                ->withToken(config('services.openai.key'))
+                ->attach('file', $handle, 'fine_tuning_data.jsonl')
                 ->post('https://api.openai.com/v1/files', [
                     'purpose' => 'fine-tune',
                 ]);
-            
-            // Log the response for debugging
-            \Log::error('Upload Response', [
-                'status' => $response->status(),
-                'body' => $response->body(),
-            ]);
     
             // Step 6: Handle the API response
             if ($response->successful()) {
-                // Clean up the temporary file
-                unlink($jsonlFilePath); // Delete the temporary .jsonl file
-                
-                // Return the file ID for further processing
                 return $response->json('id');
             } else {
-                // Return error details if the upload fails
+                Log::error('OpenAI Upload Error', [
+                    'status' => $response->status(),
+                    'body' => $response->body(),
+                ]);
+
                 return response()->json([
                     'error' => 'Upload failed',
                     'status' => $response->status(),
-                    'response' => $response->json(),
                 ], $response->status());
             }
     
         } catch (\Exception $e) {
-            \Log::error('Upload Exception', ['error' => $e->getMessage()]);
+            Log::error('Upload Exception', ['error' => $e->getMessage()]);
             return response()->json(['error' => 'File upload failed.'], 500);
+        } finally {
+            if (is_resource($handle)) {
+                fclose($handle);
+            }
+            if ($jsonlFilePath && file_exists($jsonlFilePath)) {
+                @unlink($jsonlFilePath);
+            }
         }
     }
     
@@ -277,29 +296,34 @@ IMPORTANT: Return ONLY the JSON array, no other text.'
     public function createThreadWithMessage(string $prompt, array $fileIds = [])
     {
         try {
+            $message = [
+                'role' => 'user',
+                'content' => $prompt,
+            ];
+
+            // Assistants v2 requires `attachments` instead of deprecated v1 `file_ids`
+            if (!empty($fileIds)) {
+                $message['attachments'] = array_map(
+                    fn ($id) => ['file_id' => $id, 'tools' => [['type' => 'file_search']]],
+                    array_values($fileIds)
+                );
+            }
+
             $response = $this->client->post('/threads', [
-                'messages' => [
-                    [
-                        'role' => 'user',
-                        'content' => $prompt,
-                        'file_ids' => $fileIds,
-                    ],
-                ],
+                'messages' => [$message],
             ]);
     
             if ($response->successful()) {
                 return $response->json('id');
             } else {
-                // Return or log full details including raw response
-                \Log::error('OpenAI upload error', [
+                Log::error('OpenAI create thread error', [
                     'status' => $response->status(),
-                    'body' => $response->body(), // This will show the actual error message
+                    'body' => $response->body(),
                 ]);
                 
                 return response()->json([
                     'error' => 'Upload failed',
                     'status' => $response->status(),
-                    'body' => $response->body(), // 👈 Return raw body directly
                 ], $response->status());
             }
             
@@ -311,23 +335,22 @@ IMPORTANT: Return ONLY the JSON array, no other text.'
     
 
     /**
-     * Start a run with assistant, thread, and file(s).
+     * Start a run with assistant and thread (Assistants v2).
      */
     public function startRun(string $threadId, array $fileIds = [])
     {
         try {
-            // Ensure $fileIds are provided (they should be passed from the controller)
-            if (empty($fileIds)) {
-                return response()->json(['error' => 'No file IDs provided.'], 422);
+            $assistantId = config('services.openai.assistant_id');
+            if (empty($assistantId)) {
+                Log::error('OpenAI assistant_id is not configured');
+                return null;
             }
-    
-            // Prepare the request data
+
             $data = [
+                'assistant_id' => $assistantId,
                 'instructions' => 'Analyze the uploaded file and the prompt.',
-                'file_ids' => $fileIds,
             ];
     
-            // Make the API request
             $response = $this->client->post("/threads/{$threadId}/runs", $data);
     
             if ($response->successful()) {

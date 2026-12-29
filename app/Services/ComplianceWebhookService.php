@@ -12,10 +12,80 @@ class ComplianceWebhookService
     protected array $webhookEndpoints = [];
 
     /**
+     * Validate that an outbound URL uses HTTP/HTTPS and resolves strictly to public IP addresses (SSRF protection).
+     */
+    public function isSafeOutboundUrl(string $url): bool
+    {
+        $parts = parse_url($url);
+        if (!is_array($parts)) {
+            return false;
+        }
+
+        $scheme = strtolower((string) ($parts['scheme'] ?? ''));
+        if (!in_array($scheme, ['http', 'https'], true)) {
+            return false;
+        }
+
+        if (isset($parts['user']) || isset($parts['pass'])) {
+            return false;
+        }
+
+        $host = strtolower(trim((string) ($parts['host'] ?? ''), '[]'));
+        if ($host === '') {
+            return false;
+        }
+
+        if (
+            $host === 'localhost'
+            || $host === '0.0.0.0'
+            || str_ends_with($host, '.localhost')
+            || str_ends_with($host, '.local')
+            || str_ends_with($host, '.internal')
+        ) {
+            return false;
+        }
+
+        $ips = [];
+        if (filter_var($host, FILTER_VALIDATE_IP) !== false) {
+            $ips[] = $host;
+        } else {
+            $ipv4 = @gethostbynamel($host);
+            if (is_array($ipv4)) {
+                $ips = array_merge($ips, $ipv4);
+            }
+            $aaaa = @dns_get_record($host, DNS_AAAA);
+            if (is_array($aaaa)) {
+                foreach ($aaaa as $record) {
+                    if (!empty($record['ipv6'])) {
+                        $ips[] = $record['ipv6'];
+                    }
+                }
+            }
+        }
+
+        if (empty($ips)) {
+            return false;
+        }
+
+        foreach ($ips as $ip) {
+            if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
      * Register a webhook endpoint.
      */
     public function registerWebhook(string $name, array $config): void
     {
+        $url = (string) ($config['url'] ?? '');
+        if (!$this->isSafeOutboundUrl($url)) {
+            throw new \InvalidArgumentException('Unsafe or disallowed webhook URL.');
+        }
+
         $this->webhookEndpoints[$name] = array_merge([
             'url' => '',
             'secret' => '',
@@ -175,6 +245,19 @@ class ComplianceWebhookService
      */
     protected function sendWebhook(string $name, array $config, array $payload): array
     {
+        if (!$this->isSafeOutboundUrl((string) ($config['url'] ?? ''))) {
+            Log::warning('Blocked unsafe outbound webhook URL', [
+                'webhook' => $name,
+                'event_type' => $payload['event_type'] ?? 'unknown',
+            ]);
+            return [
+                'success' => false,
+                'webhook' => $name,
+                'error' => 'Blocked unsafe webhook URL',
+                'attempts' => 0,
+            ];
+        }
+
         $signature = $this->generateSignature($payload, $config['secret']);
 
         $headers = array_merge($config['headers'], [
@@ -259,7 +342,7 @@ class ComplianceWebhookService
     /**
      * Process incoming webhook from external system.
      */
-    public function processIncomingWebhook(array $payload, string $signature, string $source): array
+    public function processIncomingWebhook(array $payload, string $signature, string $source, ?string $rawBody = null): array
     {
         // Find the webhook configuration for this source
         $config = collect($this->webhookEndpoints)->first(function ($config) use ($source) {
@@ -269,14 +352,17 @@ class ComplianceWebhookService
         if (!$config) {
             return [
                 'success' => false,
+                'status_code' => 401,
                 'error' => 'Unknown webhook source',
             ];
         }
 
-        // Verify signature
-        if (!$this->verifySignature(json_encode($payload), $signature, $config['secret'])) {
+        // Verify signature against exact raw request body when provided
+        $signedPayload = $rawBody !== null ? $rawBody : (string) json_encode($payload, JSON_UNESCAPED_SLASHES);
+        if (!$this->verifySignature($signedPayload, $signature, (string) ($config['secret'] ?? ''))) {
             return [
                 'success' => false,
+                'status_code' => 401,
                 'error' => 'Invalid signature',
             ];
         }

@@ -7,7 +7,6 @@ use App\Models\Appointment;
 use App\Models\WorkflowTask;
 use App\Models\HepAssignment;
 use App\Models\HepProgram;
-use App\Models\Patient;
 use App\Models\Doctor;
 use App\Models\StripeInvoice;
 use App\Models\Kiosk;

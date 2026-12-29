@@ -786,22 +786,37 @@ document.addEventListener('DOMContentLoaded', function() {
                     if (modal) modal.hide();
                     const alert = document.createElement('div');
                     alert.className = 'alert alert-success alert-dismissible fade show';
-                    alert.innerHTML = `${data.message}<button type="button" class="btn-close" data-bs-dismiss="alert"></button>`;
+                    alert.appendChild(document.createTextNode(data.message || 'Program assigned successfully'));
+                    const closeBtn = document.createElement('button');
+                    closeBtn.type = 'button';
+                    closeBtn.className = 'btn-close';
+                    closeBtn.setAttribute('data-bs-dismiss', 'alert');
+                    alert.appendChild(closeBtn);
                     const container = document.querySelector('.dashboard-container');
                     container.insertBefore(alert, container.firstChild);
                     setTimeout(() => window.location.reload(), 1200);
                 } else if (data && !data.success) {
                     const alert = document.createElement('div');
                     alert.className = 'alert alert-danger alert-dismissible fade show';
-                    alert.innerHTML = `Error: ${data.message || 'Failed to assign program'}<button type="button" class="btn-close" data-bs-dismiss="alert"></button>`;
+                    alert.appendChild(document.createTextNode('Error: ' + (data.message || 'Failed to assign program')));
+                    const closeBtn = document.createElement('button');
+                    closeBtn.type = 'button';
+                    closeBtn.className = 'btn-close';
+                    closeBtn.setAttribute('data-bs-dismiss', 'alert');
+                    alert.appendChild(closeBtn);
                     document.querySelector('.dashboard-container').insertBefore(alert, document.querySelector('.dashboard-container').firstChild);
                 }
             })
             .catch(error => {
-                console.error('Error:', error);
+                console.error('Program assignment failed');
                 const alert = document.createElement('div');
                 alert.className = 'alert alert-danger alert-dismissible fade show';
-                alert.innerHTML = `An error occurred while assigning the program<button type="button" class="btn-close" data-bs-dismiss="alert"></button>`;
+                alert.appendChild(document.createTextNode('An error occurred while assigning the program'));
+                const closeBtn = document.createElement('button');
+                closeBtn.type = 'button';
+                closeBtn.className = 'btn-close';
+                closeBtn.setAttribute('data-bs-dismiss', 'alert');
+                alert.appendChild(closeBtn);
                 document.querySelector('.dashboard-container').insertBefore(alert, document.querySelector('.dashboard-container').firstChild);
             });
         });

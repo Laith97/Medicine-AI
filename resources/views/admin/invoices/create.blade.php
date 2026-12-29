@@ -28,7 +28,7 @@
         <div class="col-12">
             <div class="d-flex justify-content-between align-items-center mb-4">
                 <h1 class="h3 mb-0">Create Manual Invoice</h1>
-                <a href="{{ route('admin.invoices.index') }}" class="btn btn-outline-secondary">
+                <a href="{{ \App\Support\SafeRoute::to('admin.invoices.index') }}" class="btn btn-outline-secondary">
                     <i class="fas fa-arrow-left"></i> Back to Invoices
                 </a>
             </div>
@@ -40,7 +40,7 @@
                             <h5 class="card-title mb-0">Invoice Information</h5>
                         </div>
                         <div class="card-body">
-                            <form method="POST" action="{{ route('admin.invoices.store') }}" id="invoiceForm">
+                            <form method="POST" action="{{ \App\Support\SafeRoute::to('admin.invoices.store') }}" id="invoiceForm">
                                 @csrf
                                 
                                 <div class="row mb-3">
@@ -129,7 +129,7 @@
                                 </div>
 
                                 <div class="d-flex justify-content-end gap-2">
-                                    <a href="{{ route('admin.invoices.index') }}" class="btn btn-secondary">Cancel</a>
+                                    <a href="{{ \App\Support\SafeRoute::to('admin.invoices.index') }}" class="btn btn-secondary">Cancel</a>
                                     <button type="submit" class="btn btn-primary">
                                         <i class="fas fa-save"></i> Create Invoice
                                     </button>

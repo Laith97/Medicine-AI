@@ -26,7 +26,7 @@
                         </div>
                     @endif
 
-                    <form method="POST" action="{{ route('notification.preferences.update') }}">
+                    <form method="POST" action="{{ route('notifications.preferences.update') }}">
                         @csrf
 
                         <div class="mb-4">

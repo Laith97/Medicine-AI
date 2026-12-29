@@ -15,6 +15,7 @@ class UnifiedNotificationSystem {
         this.pusher = null;
         this.channel = null;
         this.toastContainer = null;
+        this.ownsPusher = false;
         this.soundEnabled = document.querySelector('meta[name="notification-sound-enabled"]')?.getAttribute('content') === 'true';
         this.initialized = false;
 
@@ -52,20 +53,25 @@ class UnifiedNotificationSystem {
                 this.channel = window.Echo.connector.pusher.channel(`private-App.User.${this.userId}`);
             }
         } else {
-            const pusherKey = document.querySelector('meta[name="pusher-key"]')?.getAttribute('content') || import.meta.env.VITE_PUSHER_APP_KEY || '57bd15962a354114cb5e';
-            const pusherCluster = document.querySelector('meta[name="pusher-cluster"]')?.getAttribute('content') || import.meta.env.VITE_PUSHER_APP_CLUSTER || 'ap2';
-            this.pusher = new Pusher(pusherKey, {
-                cluster: pusherCluster,
-                authEndpoint: "/broadcasting/auth",
-                auth: {
-                    headers: {
-                        "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]')?.getAttribute('content'),
-                        "Accept": "application/json",
-                        "X-Requested-With": "XMLHttpRequest"
+            const pusherKey = document.querySelector('meta[name="pusher-key"]')?.getAttribute('content') || (typeof import.meta !== 'undefined' && import.meta.env ? import.meta.env.VITE_PUSHER_APP_KEY : '');
+            const pusherCluster = document.querySelector('meta[name="pusher-cluster"]')?.getAttribute('content') || (typeof import.meta !== 'undefined' && import.meta.env ? import.meta.env.VITE_PUSHER_APP_CLUSTER : '') || 'mt1';
+            if (pusherKey) {
+                this.ownsPusher = true;
+                this.pusher = new Pusher(pusherKey, {
+                    cluster: pusherCluster,
+                    authEndpoint: "/broadcasting/auth",
+                    auth: {
+                        headers: {
+                            "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]')?.getAttribute('content'),
+                            "Accept": "application/json",
+                            "X-Requested-With": "XMLHttpRequest"
+                        }
                     }
-                }
-            });
-            this.channel = this.pusher.subscribe(`private-App.User.${this.userId}`);
+                });
+                this.channel = this.pusher.subscribe(`private-App.User.${this.userId}`);
+            } else {
+                console.warn('No Pusher app key configured; real-time notifications disabled (dropdown polling remains active)');
+            }
         }
         
         // Setup event listeners
@@ -76,6 +82,9 @@ class UnifiedNotificationSystem {
     }
 
     setupChannelEvents() {
+        if (!this.channel) {
+            return;
+        }
         this.channel.bind("pusher:subscription_succeeded", () => {
             console.log("✅ Unified Notification System Connected Successfully!");
             this.subscriptionRetries = 0;
@@ -104,6 +113,9 @@ class UnifiedNotificationSystem {
     }
 
     setupNotificationEvents() {
+        if (!this.channel) {
+            return;
+        }
         // Track processed event IDs to prevent duplicates
         this.processedEventIds = new Set();
         const maxEventHistory = 100;
@@ -185,14 +197,14 @@ class UnifiedNotificationSystem {
                     this.processedEventIds.delete(iterator.next().value);
                 }
 
-                console.log(`📡 ${eventType.toUpperCase()} EVENT RECEIVED:`, data);
+                console.log(`📡 ${eventType.toUpperCase()} EVENT RECEIVED`);
                 this.handleNotification(eventType, data);
             });
         });
 
         // Generic notification event from WebSocketController
         this.channel.bind('NewNotification', (data) => {
-            console.log('📡 NEW NOTIFICATION EVENT RECEIVED:', data);
+            console.log('📡 NEW NOTIFICATION EVENT RECEIVED');
             this.handleNotification('generic', data);
         });
     }
@@ -252,7 +264,7 @@ class UnifiedNotificationSystem {
                 message: data.message || config.message || data.body || ''
             };
 
-            console.log('🔔 Syncing to Alpine dropdown:', notification);
+            console.log('🔔 Syncing to Alpine dropdown');
             alpineComponent.handleNewNotification(notification);
         } else {
             console.log('🔔 Alpine dropdown instance not found:', window.notificationDropdownInstance);
@@ -347,13 +359,6 @@ class UnifiedNotificationSystem {
                 type: "error",
                 icon: "fas fa-credit-card",
                 color: "#e74c3c"
-            },
-            'system-alert': {
-                title: "🔔 System Alert",
-                message: data.message || "System notification",
-                type: "warning",
-                icon: "fas fa-exclamation-triangle",
-                color: "#f39c12"
             },
             'voice-transcription-completed': {
                 title: data.title || "🎤 Transcription Ready",
@@ -613,7 +618,11 @@ class UnifiedNotificationSystem {
     }
 
     createToastContainer() {
-        if (document.getElementById('unified-toast-container')) return;
+        const existing = document.getElementById('unified-toast-container');
+        if (existing) {
+            this.toastContainer = existing;
+            return;
+        }
         
         this.toastContainer = document.createElement('div');
         this.toastContainer.id = 'unified-toast-container';
@@ -658,29 +667,52 @@ class UnifiedNotificationSystem {
         }
 
         const toast = document.createElement('div');
-        toast.className = `unified-toast unified-toast-${type}`;
+        const safeType = ['success', 'error', 'warning', 'info'].includes(type) ? type : 'info';
+        toast.className = `unified-toast unified-toast-${safeType}`;
         
-        const iconClass = icon || this.getDefaultIcon(type);
-        const bgColor = color || this.getDefaultColor(type);
-        
-        toast.innerHTML = `
-            <div class="unified-toast-content">
-                <div class="unified-toast-icon" style="background: ${bgColor}">
-                    <i class="${iconClass}"></i>
-                </div>
-                <div class="unified-toast-text">
-                    <div class="unified-toast-title">${title}</div>
-                    <div class="unified-toast-message">${message}</div>
-                </div>
-                <button class="unified-toast-close" aria-label="Close notification">
-                    <i class="fas fa-times"></i>
-                </button>
-            </div>
-            <div class="unified-toast-progress" style="background: ${bgColor}"></div>
-        `;
+        const iconClass = typeof icon === 'string' && /^fa[srb]?\s+fa-[a-z0-9-]+$/i.test(icon.trim())
+            ? icon.trim()
+            : this.getDefaultIcon(safeType);
+        const bgColor = typeof color === 'string' && /^(#[0-9a-fA-F]{3,8}|rgba?\([0-9.,\s%]+\))$/.test(color.trim())
+            ? color.trim()
+            : this.getDefaultColor(safeType);
+
+        // Build toast DOM safely (textContent prevents XSS from realtime payloads)
+        const contentWrap = document.createElement('div');
+        contentWrap.className = 'unified-toast-content';
+
+        const iconWrap = document.createElement('div');
+        iconWrap.className = 'unified-toast-icon';
+        iconWrap.style.background = bgColor;
+        const iconEl = document.createElement('i');
+        iconEl.className = iconClass;
+        iconWrap.appendChild(iconEl);
+
+        const textWrap = document.createElement('div');
+        textWrap.className = 'unified-toast-text';
+        const titleEl = document.createElement('div');
+        titleEl.className = 'unified-toast-title';
+        titleEl.textContent = String(title ?? '');
+        const messageEl = document.createElement('div');
+        messageEl.className = 'unified-toast-message';
+        messageEl.textContent = String(message ?? '');
+        textWrap.append(titleEl, messageEl);
+
+        const closeBtn = document.createElement('button');
+        closeBtn.className = 'unified-toast-close';
+        closeBtn.setAttribute('aria-label', 'Close notification');
+        const closeIcon = document.createElement('i');
+        closeIcon.className = 'fas fa-times';
+        closeBtn.appendChild(closeIcon);
+
+        contentWrap.append(iconWrap, textWrap, closeBtn);
+        const progressBar = document.createElement('div');
+        progressBar.className = 'unified-toast-progress';
+        progressBar.style.background = bgColor;
+
+        toast.append(contentWrap, progressBar);
 
         // Add click handlers
-        const closeBtn = toast.querySelector('.unified-toast-close');
         closeBtn.addEventListener('click', () => this.removeToast(toast));
         
         toast.addEventListener('click', (e) => {
@@ -698,7 +730,6 @@ class UnifiedNotificationSystem {
         });
 
         // Auto remove
-        const progressBar = toast.querySelector('.unified-toast-progress');
         progressBar.style.animation = `unifiedToastProgress ${duration}ms linear`;
         
         setTimeout(() => {
@@ -985,14 +1016,23 @@ class UnifiedNotificationSystem {
     }
 
     destroy() {
-        if (this.channel) {
-            this.pusher.unsubscribe(`private-App.User.${this.userId}`);
+        if (this.channel && typeof this.channel.unbind_all === 'function') {
+            this.channel.unbind_all();
         }
-        if (this.pusher) {
+        if (window.Echo && this.userId) {
+            try {
+                window.Echo.leave(`App.User.${this.userId}`);
+            } catch (e) {
+                // Ignore leave errors
+            }
+        }
+        if (this.ownsPusher && this.pusher) {
             this.pusher.disconnect();
         }
+        this.channel = null;
         if (this.toastContainer) {
             this.toastContainer.remove();
+            this.toastContainer = null;
         }
     }
 }

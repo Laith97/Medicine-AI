@@ -56,15 +56,16 @@ class DepartmentController extends Controller
                 ->with('error', 'No hospital associated with your account.');
         }
 
-        $request->validate([
+        $validated = $request->validate([
             'name' => 'required|string|max:255',
             'description' => 'nullable|string',
             'head_of_department' => 'nullable|string|max:255',
             'phone' => 'nullable|string|max:20',
             'email' => 'nullable|email|max:255',
+            'is_active' => 'sometimes|boolean',
         ]);
 
-        $hospital->departments()->create($request->all());
+        $hospital->departments()->create($validated);
 
         return redirect()->route('hospital-admin.departments.index')
             ->with('success', 'Department created successfully.');
@@ -111,15 +112,16 @@ class DepartmentController extends Controller
             abort(403, 'Unauthorized access to this department.');
         }
 
-        $request->validate([
+        $validated = $request->validate([
             'name' => 'required|string|max:255',
             'description' => 'nullable|string',
             'head_of_department' => 'nullable|string|max:255',
             'phone' => 'nullable|string|max:20',
             'email' => 'nullable|email|max:255',
+            'is_active' => 'sometimes|boolean',
         ]);
 
-        $department->update($request->all());
+        $department->update($validated);
 
         return redirect()->route('hospital-admin.departments.index')
             ->with('success', 'Department updated successfully.');
