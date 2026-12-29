@@ -1,441 +1,330 @@
-@extends('master')
+@extends('layouts.public')
 
-@section('title', $doctor->user->name . ' - Doctor Profile')
+@php
+    $rawDocName = trim((string) $doctor->user->name);
+    $doctorName = \Illuminate\Support\Str::startsWith(strtolower($rawDocName), ['dr.', 'dr ']) ? $rawDocName : 'Dr. ' . $rawDocName;
+@endphp
 
-@push('styles')
-<link rel="stylesheet" href="{{ asset('demos/medical/medical.css') }}">
-<style>
-.profile-hero {
-    background: linear-gradient(135deg, #2c3e50 0%, #c55252 100%);
-    padding: 2rem 0;
-    margin-bottom: 2rem;
-}
-
-.profile-card {
-    background: white;
-    border-radius: 16px;
-    box-shadow: 0 4px 20px rgba(0,0,0,0.08);
-    border: none;
-    overflow: hidden;
-}
-
-.profile-avatar {
-    width: 120px;
-    height: 120px;
-    border-radius: 50%;
-    border: 4px solid white;
-    box-shadow: 0 4px 20px rgba(0,0,0,0.15);
-}
-
-.rating-stars {
-    color: #ffc107;
-}
-
-.info-card {
-    background: white;
-    border-radius: 12px;
-    padding: 1.5rem;
-    box-shadow: 0 2px 12px rgba(0,0,0,0.06);
-    border: 1px solid #f0f0f0;
-    height: 100%;
-}
-
-.info-icon {
-    width: 48px;
-    height: 48px;
-    border-radius: 12px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    margin-bottom: 1rem;
-}
-
-.availability-day {
-    background: #f8f9fa;
-    border-radius: 8px;
-    padding: 1rem;
-    border-left: 4px solid #667eea;
-}
-
-.time-slot {
-    background: #e3f2fd;
-    border: 1px solid #2196f3;
-    color: #1976d2;
-    border-radius: 6px;
-    padding: 0.4rem 0.8rem;
-    font-size: 0.875rem;
-    font-weight: 500;
-}
-
-.booking-card {
-    background: white;
-    border-radius: 16px;
-    padding: 2rem;
-    box-shadow: 0 4px 20px rgba(0,0,0,0.08);
-    position: sticky;
-    top: 2rem;
-}
-
-.btn-book {
-    background: linear-gradient(135deg, #2c3e50 0%, #c55252 100%);
-    border: none;
-    border-radius: 12px;
-    padding: 1rem 2rem;
-    font-weight: 600;
-    letter-spacing: 0.5px;
-    transition: all 0.3s ease;
-}
-
-.btn-book:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 8px 25px rgba(102, 126, 234, 0.4);
-}
-
-.review-card {
-    background: #f8f9fa;
-    border-radius: 12px;
-    padding: 1.5rem;
-    border-left: 4px solid #667eea;
-    margin-bottom: 1rem;
-}
-
-.contact-item {
-    display: flex;
-    align-items: center;
-    padding: 0.75rem 0;
-    border-bottom: 1px solid #f0f0f0;
-}
-
-.contact-item:last-child {
-    border-bottom: none;
-}
-
-.quick-action {
-    display: flex;
-    align-items: center;
-    padding: 0.75rem 1rem;
-    border-radius: 8px;
-    text-decoration: none;
-    color: #6c757d;
-    transition: all 0.2s ease;
-    border: 1px solid #e9ecef;
-    margin-bottom: 0.5rem;
-}
-
-.quick-action:hover {
-    background: #f8f9fa;
-    color: #495057;
-    transform: translateX(4px);
-}
-
-.section-title {
-    font-size: 1.25rem;
-    font-weight: 600;
-    color: #2c3e50;
-    margin-bottom: 1.5rem;
-    padding-bottom: 0.5rem;
-    border-bottom: 2px solid #667eea;
-    display: inline-block;
-}
-</style>
-@endpush
+@section('title', $doctorName . ' - Doctor Profile')
 
 @section('content')
-<div class="container-fluid">
-    <!-- Back Navigation -->
-    <div class="container mb-3">
-    </div>
+@php
+    $hasImg = $doctor->profile_image && \Illuminate\Support\Facades\Storage::disk('public')->exists($doctor->profile_image);
+    $avgRating = (float) ($doctor->average_rating ?? 0);
+    $reviewCount = (int) ($doctor->total_reviews ?? 0);
+    $languages = $doctor->languages ?: ['English'];
+    $daysOfWeek = [
+        'monday' => 'Monday',
+        'tuesday' => 'Tuesday',
+        'wednesday' => 'Wednesday',
+        'thursday' => 'Thursday',
+        'friday' => 'Friday',
+        'saturday' => 'Saturday',
+        'sunday' => 'Sunday',
+    ];
+    $groupedSlots = $doctor->availabilitySlots->groupBy('day_of_week');
+@endphp
 
-    <!-- Profile Hero Section -->
-    <div class="profile-hero">
-        <div class="container">
-            <div class="row align-items-center">
-                <div class="col-md-8">
-                    <div class="d-flex align-items-center text-white">
-                        <div class="me-4">
-                            @if($doctor->profile_image)
-                                <img src="{{ asset('storage/' . $doctor->profile_image) }}"
-                                     alt="{{ $doctor->user->name }}"
-                                     class="profile-avatar"
-                                     style="object-fit: cover;">
-                            @else
-                                <div class="profile-avatar bg-white d-flex align-items-center justify-content-center">
-                                    <i class="fas fa-user-md text-primary fs-1"></i>
-                                </div>
-                            @endif
-                        </div>
-                        <div>
-                            <h1 class="mb-2">Dr. {{ $doctor->user->name }}</h1>
-                            <h2 class="h4 mb-3 text-white-75">{{ $doctor->specialty->name }}</h2>
+<div class="gp-page">
+    {{-- ==================== DARK PROFILE HERO ==================== --}}
+    <section class="gp-hero" aria-labelledby="doctorProfileHeading">
+        <div class="gp-container">
+            <a href="{{ route('doctors.index') }}" class="gp-breadcrumb">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+                Back to Find a Doctor
+            </a>
 
-                            <!-- Rating -->
-                            <div class="d-flex align-items-center mb-3">
-                                <div class="rating-stars me-2">
-                                    @for($i = 1; $i <= 5; $i++)
-                                        @if($i <= floor($doctor->average_rating))
-                                            <i class="fas fa-star"></i>
-                                        @elseif($i - 0.5 <= $doctor->average_rating)
-                                            <i class="fas fa-star-half-alt"></i>
-                                        @else
-                                            <i class="far fa-star"></i>
-                                        @endif
-                                    @endfor
-                                </div>
-                                <span class="text-white-75">
-                                    {{ number_format($doctor->average_rating, 1) }} ({{ $doctor->total_reviews }} reviews)
-                                </span>
-                            </div>
+            <div class="gp-profile-hero">
+                <div class="gp-profile-avatar">
+                    @if($hasImg)
+                        <img src="{{ asset('storage/' . $doctor->profile_image) }}"
+                             alt="{{ $doctor->user->name }}"
+                             onerror="this.style.display='none'">
+                    @else
+                        <i class="fas fa-user-md"></i>
+                    @endif
+                </div>
 
-                            @if($doctor->is_verified)
-                                <span class="badge bg-success px-3 py-2">
-                                    <i class="fas fa-check-circle me-1"></i>Verified Doctor
-                                </span>
-                            @endif
-                        </div>
+                <div class="gp-profile-meta">
+                    <div style="margin-bottom:10px;">
+                        <span class="gp-pill gp-pill-dark">
+                            <i class="fas fa-stethoscope" style="color:#7DD3FC;"></i>
+                            {{ $doctor->specialty->name ?? 'General Practice' }}
+                        </span>
+                        @if($doctor->is_verified)
+                            <span class="gp-pill" style="background:rgba(52,211,153,0.16);color:#6EE7B7;border:1px solid rgba(52,211,153,0.34);margin-left:6px;">
+                                <i class="fas fa-check-circle"></i> Verified Doctor
+                            </span>
+                        @endif
+                    </div>
+
+                    <h1 id="doctorProfileHeading">{{ $doctorName }}</h1>
+
+                    <div class="gp-profile-tags">
+                        <span class="gp-stars" aria-label="Rated {{ number_format($avgRating, 1) }} out of 5 stars">
+                            @for($i = 1; $i <= 5; $i++)
+                                @if($i <= floor($avgRating))
+                                    <i class="fas fa-star"></i>
+                                @elseif($i - 0.5 <= $avgRating)
+                                    <i class="fas fa-star-half-alt"></i>
+                                @else
+                                    <i class="far fa-star" style="color:#475569;"></i>
+                                @endif
+                            @endfor
+                        </span>
+                        <span style="color:#E2E8F0;font-weight:600;">{{ number_format($avgRating, 1) }}</span>
+                        <span>&middot;</span>
+                        <span>{{ $reviewCount }} {{ \Illuminate\Support\Str::plural('review', $reviewCount) }}</span>
+                        @if($doctor->city || $doctor->state)
+                            <span>&middot;</span>
+                            <span><i class="fas fa-map-marker-alt" style="color:#94A3B8;margin-right:4px;"></i>{{ trim(($doctor->city ?? '') . ', ' . ($doctor->state ?? ''), ', ') }}</span>
+                        @endif
                     </div>
                 </div>
-                {{-- Consultation Fee hidden for clinic SaaS --}}
+
+                <div style="display:flex;gap:10px;flex-wrap:wrap;">
+                    <a href="{{ route('appointments.create', $doctor) }}" class="lp-btn-rose lp-btn-lg">
+                        <i class="fas fa-calendar-plus"></i>
+                        Book appointment
+                    </a>
+                    <a href="#reviews" class="lp-btn-glass lp-btn-lg">Read reviews</a>
+                </div>
             </div>
         </div>
-    </div>
+    </section>
 
-    <div class="container">
-        <div class="row">
-            <!-- Main Content -->
-            <div class="col-lg-8">
-                <!-- Quick Stats -->
-                <div class="row mb-4">
-                    <div class="col-md-4">
-                        <div class="info-card text-center">
-                            <div class="info-icon bg-primary text-white mx-auto">
-                                <i class="fas fa-clock"></i>
-                            </div>
-                            <h3 class="h5 mb-1">{{ $doctor->appointment_duration }} min</h3>
-                            <p class="text-muted small mb-0">Appointment Duration</p>
+    {{-- ==================== PROFILE CONTENT ==================== --}}
+    <section class="gp-section gp-section-soft">
+        <div class="gp-container">
+            <div class="gp-split">
+                {{-- Left Column --}}
+                <div>
+                    {{-- Quick Stats --}}
+                    <div class="gp-stat-cards">
+                        <div class="gp-stat-card">
+                            <span class="gp-stat-icon blue"><i class="fas fa-clock"></i></span>
+                            <strong>{{ $doctor->appointment_duration ?? 30 }} min</strong>
+                            <span>Appointment Duration</span>
+                        </div>
+                        <div class="gp-stat-card">
+                            <span class="gp-stat-icon emerald"><i class="fas fa-calendar-check"></i></span>
+                            <strong>{{ count($availableSlots) }}</strong>
+                            <span>Available Days</span>
+                        </div>
+                        <div class="gp-stat-card">
+                            <span class="gp-stat-icon cyan"><i class="fas fa-language"></i></span>
+                            <strong>{{ count($languages) }}</strong>
+                            <span>Languages</span>
                         </div>
                     </div>
-                    <div class="col-md-4">
-                        <div class="info-card text-center">
-                            <div class="info-icon bg-success text-white mx-auto">
-                                <i class="fas fa-calendar-check"></i>
-                            </div>
-                            <h3 class="h5 mb-1">{{ count($availableSlots) }}</h3>
-                            <p class="text-muted small mb-0">Available Days</p>
+
+                    {{-- About --}}
+                    <div class="gp-card gp-card-pad" style="margin-bottom:22px;">
+                        <div class="gp-card-head" style="margin-bottom:12px;">
+                            <h2 class="gp-card-title">About {{ $doctorName }}</h2>
+                            <span class="gp-pill gp-pill-rose">{{ $doctor->specialty->name ?? 'Clinical Care' }}</span>
+                        </div>
+                        <p style="font-size:0.93rem;color:#334155;line-height:1.7;margin-bottom:18px;">
+                            {{ $doctor->bio ?: 'Dedicated healthcare professional committed to evidence-based, compassionate patient care.' }}
+                        </p>
+
+                        <h3 style="font-size:0.72rem;font-weight:700;letter-spacing:0.09em;text-transform:uppercase;color:var(--lp-muted);margin-bottom:10px;font-family:var(--lp-font-body);">Languages Spoken</h3>
+                        <div style="display:flex;flex-wrap:wrap;gap:8px;">
+                            @foreach($languages as $language)
+                                <span class="gp-pill gp-pill-cyan">{{ $language }}</span>
+                            @endforeach
                         </div>
                     </div>
-                    <div class="col-md-4">
-                        <div class="info-card text-center">
-                            <div class="info-icon bg-info text-white mx-auto">
-                                <i class="fas fa-language"></i>
-                            </div>
-                            <h3 class="h5 mb-1">{{ count($doctor->languages ?? ['English']) }}</h3>
-                            <p class="text-muted small mb-0">Languages</p>
-                        </div>
-                    </div>
-                </div>
 
-                <!-- About Section -->
-                <div class="profile-card mb-4">
-                    <div class="p-4">
-                        <h2 class="section-title">About Dr. {{ explode(' ', $doctor->user->name)[1] ?? $doctor->user->name }}</h2>
-                        <p class="text-muted lh-lg">{{ $doctor->bio }}</p>
-
-                        <div class="mt-4">
-                            <h3 class="h6 text-muted mb-3">LANGUAGES SPOKEN</h3>
-                            <div class="d-flex flex-wrap gap-2">
-                                @foreach($doctor->languages ?? ['English'] as $language)
-                                    <span class="badge bg-light text-dark px-3 py-2">{{ $language }}</span>
-                                @endforeach
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Contact Information -->
-                <div class="profile-card mb-4">
-                    <div class="p-4">
-                        <h2 class="section-title">Contact Information</h2>
+                    {{-- Contact Information --}}
+                    <div class="gp-card gp-card-pad" style="margin-bottom:22px;">
+                        <h2 class="gp-card-title" style="margin-bottom:12px;">Contact &amp; Location</h2>
                         <div>
                             @if($doctor->phone)
-                                <div class="contact-item">
-                                    <i class="fas fa-phone text-primary me-3" style="width: 20px;"></i>
-                                    <span>{{ $doctor->phone }}</span>
+                                <div class="gp-contact-row">
+                                    <span class="gp-contact-icon"><i class="fas fa-phone"></i></span>
+                                    <div>
+                                        <span style="display:block;font-size:0.75rem;color:var(--lp-muted);">Clinic Phone</span>
+                                        <strong>{{ $doctor->phone }}</strong>
+                                    </div>
                                 </div>
                             @endif
-                            <div class="contact-item">
-                                <i class="fas fa-envelope text-primary me-3" style="width: 20px;"></i>
-                                <span>{{ $doctor->user->email }}</span>
+                            <div class="gp-contact-row">
+                                <span class="gp-contact-icon"><i class="fas fa-envelope"></i></span>
+                                <div>
+                                    <span style="display:block;font-size:0.75rem;color:var(--lp-muted);">Email</span>
+                                    <strong>{{ $doctor->user->email }}</strong>
+                                </div>
                             </div>
-                            <div class="contact-item">
-                                <i class="fas fa-map-marker-alt text-primary me-3" style="width: 20px;"></i>
-                                <span>{{ $doctor->full_address }}</span>
+                            <div class="gp-contact-row">
+                                <span class="gp-contact-icon"><i class="fas fa-map-marker-alt"></i></span>
+                                <div>
+                                    <span style="display:block;font-size:0.75rem;color:var(--lp-muted);">Address</span>
+                                    <strong>{{ $doctor->full_address ?: 'Telehealth & Online Consultations Available' }}</strong>
+                                </div>
                             </div>
                         </div>
                     </div>
-                </div>
 
-                <!-- Availability Schedule -->
-                <div class="profile-card mb-4">
-                    <div class="p-4">
-                        <h2 class="section-title">Weekly Schedule</h2>
-                        @php
-                            $daysOfWeek = [
-                                'monday' => 'Monday',
-                                'tuesday' => 'Tuesday',
-                                'wednesday' => 'Wednesday',
-                                'thursday' => 'Thursday',
-                                'friday' => 'Friday',
-                                'saturday' => 'Saturday',
-                                'sunday' => 'Sunday'
-                            ];
-                            $groupedSlots = $doctor->availabilitySlots->groupBy('day_of_week');
-                        @endphp
-
-                        <div class="row g-3">
+                    {{-- Weekly Schedule --}}
+                    <div class="gp-card gp-card-pad" style="margin-bottom:22px;">
+                        <div class="gp-card-head" style="margin-bottom:14px;">
+                            <h2 class="gp-card-title">Weekly Availability</h2>
+                            <span class="gp-pill gp-pill-slate">Practice Hours</span>
+                        </div>
+                        <div class="gp-grid gp-grid-2" style="gap:12px;">
                             @foreach($daysOfWeek as $day => $dayName)
-                                <div class="col-md-6">
-                                    <div class="availability-day">
-                                        <div class="d-flex justify-content-between align-items-center">
-                                            <span class="fw-semibold">{{ $dayName }}</span>
-                                            <div class="text-end">
-                                                @if($groupedSlots->has($day))
-                                                    @foreach($groupedSlots[$day] as $timeSlot)
-                                                        <div class="time-slot d-inline-block me-1 mb-1">
-                                                            {{ date('g:i A', strtotime($timeSlot->start_time)) }} - {{ date('g:i A', strtotime($timeSlot->end_time)) }}
-                                                        </div>
-                                                    @endforeach
-                                                @else
-                                                    <span class="text-muted small">Unavailable</span>
-                                                @endif
-                                            </div>
-                                        </div>
+                                <div class="gp-day-card" style="{{ $groupedSlots->has($day) ? '' : 'border-left-color:#CBD5E1;opacity:0.82;' }}">
+                                    <div class="gp-day-head">
+                                        <strong>{{ $dayName }}</strong>
+                                        @if($groupedSlots->has($day))
+                                            <span class="gp-pill gp-pill-emerald">{{ $groupedSlots[$day]->count() }} {{ \Illuminate\Support\Str::plural('window', $groupedSlots[$day]->count()) }}</span>
+                                        @else
+                                            <span class="gp-pill gp-pill-slate">Closed</span>
+                                        @endif
+                                    </div>
+                                    <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                                        @if($groupedSlots->has($day))
+                                            @foreach($groupedSlots[$day] as $timeSlot)
+                                                <span class="gp-slot-chip">
+                                                    {{ date('g:i A', strtotime($timeSlot->start_time)) }} &ndash; {{ date('g:i A', strtotime($timeSlot->end_time)) }}
+                                                </span>
+                                            @endforeach
+                                        @else
+                                            <span style="font-size:0.8rem;color:var(--lp-muted);">Unavailable</span>
+                                        @endif
                                     </div>
                                 </div>
                             @endforeach
                         </div>
                     </div>
-                </div>
 
-                <!-- Reviews Section -->
-                <div class="profile-card">
-                    <div class="p-4">
-                        <div class="d-flex justify-content-between align-items-center mb-4">
-                            <h2 class="section-title mb-0">Patient Reviews</h2>
-                            <a href="{{ route('doctors.reviews', $doctor) }}" class="btn btn-outline-primary btn-sm">
+                    {{-- Reviews Section --}}
+                    <div class="gp-card gp-card-pad" id="reviews">
+                        <div class="gp-card-head" style="margin-bottom:16px;">
+                            <h2 class="gp-card-title">Patient Reviews ({{ $doctor->approvedReviews->count() }})</h2>
+                            <a href="{{ route('doctors.reviews', $doctor) }}" class="gp-btn gp-btn-outline gp-btn-sm">
                                 View All Reviews
                             </a>
                         </div>
 
                         @if($doctor->approvedReviews->count() > 0)
                             @foreach($doctor->approvedReviews->take(3) as $review)
-                                <div class="review-card">
-                                    <div class="d-flex justify-content-between align-items-start mb-2">
-                                        <div class="rating-stars">
+                                <div class="gp-review-card">
+                                    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;">
+                                        <span class="gp-stars" aria-label="Rated {{ $review->rating }} out of 5 stars">
                                             @for($i = 1; $i <= 5; $i++)
                                                 @if($i <= $review->rating)
-                                                    <i class="fas fa-star small"></i>
+                                                    <i class="fas fa-star"></i>
                                                 @else
-                                                    <i class="far fa-star small"></i>
+                                                    <i class="far fa-star star-off"></i>
                                                 @endif
                                             @endfor
-                                        </div>
-                                        <small class="text-muted">{{ $review->created_at->diffForHumans() }}</small>
+                                        </span>
+                                        <span style="font-size:0.77rem;color:var(--lp-muted);">{{ $review->created_at->diffForHumans() }}</span>
                                     </div>
                                     @if($review->comment)
-                                        <p class="mb-2">{{ $review->comment }}</p>
+                                        <p style="font-size:0.9rem;color:#334155;line-height:1.6;margin-bottom:8px;">{{ $review->comment }}</p>
                                     @endif
-                                    <small class="text-muted">
-                                        - {{ $review->is_anonymous ? 'Anonymous Patient' : ($review->patient->name ?? 'Unknown Patient') }}
-                                    </small>
+                                    <span style="font-size:0.8rem;font-weight:600;color:var(--lp-muted);">
+                                        &mdash; {{ $review->is_anonymous ? 'Anonymous Patient' : ($review->patient->name ?? 'Verified Patient') }}
+                                    </span>
                                 </div>
                             @endforeach
                         @else
-                            <div class="text-center py-4">
-                                <i class="fas fa-comments fs-1 text-muted mb-3 d-block"></i>
-                                <p class="text-muted">No reviews available yet.</p>
+                            <div class="gp-empty-state" style="padding:30px 18px;box-shadow:none;">
+                                <div class="gp-empty-icon"><i class="fas fa-comments"></i></div>
+                                <h3>No reviews yet</h3>
+                                <p>Completed patients can share their experience after their visit.</p>
                             </div>
                         @endif
                     </div>
                 </div>
-            </div>
 
-            <!-- Booking Sidebar -->
-            <div class="col-lg-4">
-                <div class="booking-card">
-                    @auth
-                        @if(count($availableSlots) > 0)
-                            <h3 class="h4 mb-4 text-center">Book Appointment</h3>
+                {{-- Right Sticky Booking Sidebar --}}
+                <aside class="gp-sticky" style="display:flex;flex-direction:column;gap:20px;">
+                    <div class="gp-card gp-card-pad">
+                        <div class="gp-card-head" style="margin-bottom:12px;">
+                            <h3 class="gp-card-title">Book an Appointment</h3>
+                            <span class="gp-pill gp-pill-rose">Online</span>
+                        </div>
 
-                            <div class="mb-4">
-                                <p class="small text-muted mb-3">Next available slots:</p>
-                                <div class="overflow-auto" style="max-height: 300px;">
-                                    @foreach($availableSlots as $date => $slots)
-                                        <div class="mb-3 p-3 border rounded">
-                                            <div class="fw-semibold mb-2 text-primary">
-                                                {{ \Carbon\Carbon::parse($date)->format('M j, Y') }}
-                                                <small class="text-muted">({{ \Carbon\Carbon::parse($date)->format('l') }})</small>
+                        @auth
+                            @if(count($availableSlots) > 0)
+                                <p style="font-size:0.84rem;color:var(--lp-muted);margin-bottom:14px;">Next available time slots:</p>
+                                <div style="max-height:290px;overflow-y:auto;padding-right:2px;margin-bottom:16px;">
+                                    @foreach(array_slice($availableSlots, 0, 5, true) as $date => $slots)
+                                        <div class="gp-booking-slot-date">
+                                            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+                                                <strong style="font-size:0.86rem;color:var(--lp-ink);">
+                                                    {{ \Carbon\Carbon::parse($date)->format('M j, Y') }}
+                                                </strong>
+                                                <span style="font-size:0.76rem;color:var(--lp-muted);">{{ \Carbon\Carbon::parse($date)->format('D') }}</span>
                                             </div>
-                                            <div class="d-flex flex-wrap gap-1">
+                                            <div style="display:flex;flex-wrap:wrap;gap:6px;">
                                                 @foreach($slots->take(6) as $timeSlot)
-                                                    <button class="btn btn-outline-primary btn-sm">
-                                                        {{ \Carbon\Carbon::parse($timeSlot['start_time'])->format('g:i A') }}
-                                                    </button>
+                                                    <span class="gp-slot-chip">{{ \Carbon\Carbon::parse($timeSlot['start_time'])->format('g:i A') }}</span>
                                                 @endforeach
                                                 @if($slots->count() > 6)
-                                                    <small class="text-muted align-self-center ms-2">
-                                                        +{{ $slots->count() - 6 }} more
-                                                    </small>
+                                                    <span style="font-size:0.76rem;color:var(--lp-muted);align-self:center;">+{{ $slots->count() - 6 }} more</span>
                                                 @endif
                                             </div>
                                         </div>
                                     @endforeach
                                 </div>
-                            </div>
 
-                            <a href="{{ route('appointments.create', $doctor) }}" class="btn btn-book text-white w-100 mb-4">
-                                <i class="fas fa-calendar-plus me-2"></i>Schedule Appointment
-                            </a>
+                                <a href="{{ route('appointments.create', $doctor) }}" class="gp-btn gp-btn-rose gp-btn-lg gp-btn-block">
+                                    <i class="fas fa-calendar-plus"></i> Schedule Appointment
+                                </a>
+                            @else
+                                <div class="gp-empty-state" style="padding:24px 14px;box-shadow:none;border:none;background:#F8FAFC;">
+                                    <div class="gp-empty-icon"><i class="fas fa-calendar-times"></i></div>
+                                    <h3>No open slots right now</h3>
+                                    <p>Check back soon or contact the clinic directly to request a time.</p>
+                                    <a href="{{ route('appointments.create', $doctor) }}" class="gp-btn gp-btn-outline gp-btn-sm">Open booking calendar</a>
+                                </div>
+                            @endif
                         @else
-                            <div class="text-center py-4">
-                                <i class="fas fa-calendar-times fs-1 text-muted mb-3 d-block"></i>
-                                <h4 class="h5 mb-2">No Available Slots</h4>
-                                <p class="text-muted small">Please check back later or contact the office directly.</p>
+                            <div style="padding:4px 0 8px;">
+                                <p style="font-size:0.87rem;color:var(--lp-muted);line-height:1.55;margin-bottom:14px;">
+                                    You can book directly as a guest with just your basic details &mdash; no account required. Or sign in to manage visits in your patient portal.
+                                </p>
+                                <a href="{{ route('appointments.create', $doctor) }}" class="gp-btn gp-btn-rose gp-btn-lg gp-btn-block" style="margin-bottom:10px;">
+                                    <i class="fas fa-calendar-plus"></i> Book as Guest
+                                </a>
+                                <a href="{{ route('login') }}" class="gp-btn gp-btn-outline gp-btn-block" style="margin-bottom:8px;">
+                                    <i class="fas fa-sign-in-alt"></i> Sign in to book
+                                </a>
+                                <div style="text-align:center;font-size:0.8rem;color:var(--lp-muted);margin-top:8px;">
+                                    New patient? <a href="{{ route('patient.register') }}" style="color:var(--lp-rose-deep);font-weight:600;">Create an account</a>
+                                </div>
                             </div>
-                        @endif
-                    @else
-                        <div class="text-center py-4">
-                            <i class="fas fa-user-lock fs-1 text-muted mb-3 d-block"></i>
-                            <h4 class="h5 mb-3">Login Required</h4>
-                            <p class="text-muted mb-4">Please sign in to book an appointment</p>
-                            <a href="{{ route('login') }}" class="btn btn-book text-white w-100">
-                                <i class="fas fa-sign-in-alt me-2"></i>Sign In to Book
-                            </a>
-                        </div>
-                    @endauth
+                        @endauth
+                    </div>
 
-                    <!-- Quick Actions -->
-                    <div class="mt-4 pt-4 border-top">
-                        <h4 class="h6 text-muted mb-3">QUICK ACTIONS</h4>
+                    {{-- Quick Actions --}}
+                    <div class="gp-card gp-card-pad">
+                        <h4 style="font-size:0.74rem;font-weight:700;letter-spacing:0.09em;text-transform:uppercase;color:var(--lp-muted);margin-bottom:12px;font-family:var(--lp-font-body);">Quick Actions</h4>
                         <div>
-                            <a href="{{ route('doctors.reviews', $doctor) }}" class="quick-action">
-                                <i class="fas fa-star me-3"></i>
-                                <span>Read Reviews</span>
+                            <a href="{{ route('doctors.reviews', $doctor) }}" class="gp-quick-action">
+                                <i class="fas fa-star" style="color:#F59E0B;"></i>
+                                <span>Read All Reviews</span>
                             </a>
-                            <a href="mailto:{{ $doctor->user->email }}" class="quick-action">
-                                <i class="fas fa-envelope me-3"></i>
+                            <a href="mailto:{{ $doctor->user->email }}" class="gp-quick-action">
+                                <i class="fas fa-envelope" style="color:var(--lp-cyan);"></i>
                                 <span>Send Email</span>
                             </a>
                             @if($doctor->phone)
-                                <a href="tel:{{ $doctor->phone }}" class="quick-action">
-                                    <i class="fas fa-phone me-3"></i>
+                                <a href="tel:{{ $doctor->phone }}" class="gp-quick-action">
+                                    <i class="fas fa-phone" style="color:var(--lp-emerald-deep);"></i>
                                     <span>Call Office</span>
                                 </a>
                             @endif
                         </div>
                     </div>
-                </div>
+                </aside>
             </div>
         </div>
-    </div>
+    </section>
 </div>
 @endsection

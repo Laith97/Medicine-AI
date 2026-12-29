@@ -400,6 +400,7 @@ body .dropdown .dropdown-menu.show,
 
     <!-- Global Font Styling -->
     <style>
+        @unless(View::hasSection('landing_mode'))
         /* Clean Medical System Font */
         body,
         * {
@@ -410,6 +411,7 @@ body .dropdown .dropdown-menu.show,
             -moz-osx-font-smoothing: grayscale;
             text-rendering: optimizeLegibility;
         }
+        @endunless
 
         /* Fix: Do not override Font Awesome icon fonts */
         .fa, .fas, .far, .fal, .fat, .fad,
@@ -440,6 +442,7 @@ body .dropdown .dropdown-menu.show,
         }
 
         /* Headers - Bold but not thick */
+        @unless(View::hasSection('landing_mode'))
         h1,
         h2,
         h3,
@@ -451,6 +454,7 @@ body .dropdown .dropdown-menu.show,
             font-weight: 500;
             letter-spacing: -0.01em;
         }
+        @endunless
 
         /* Medical/clinical text */
         .medical-text,
@@ -1371,8 +1375,12 @@ body .dropdown .dropdown-menu.show,
     <title>@yield('title', 'MedcuraAI')</title>
 </head>
 
+@hasSection('landing_mode')
+<body class="landing-page-body">
+@else
 <body class="stretched page-transition"
     data-loader-html="<div id='css3-spinner-svg-pulse-wrapper'><svg id='css3-spinner-svg-pulse' version='1.2' height='210' width='550' xmlns='https://www.w3.org/2000/svg' viewport='0 0 60 60' xmlns:xlink='https://www.w3.org/1999/xlink'><path id='css3-spinner-pulse' stroke='#DE6262' fill='none' stroke-width='2' stroke-linejoin='round' d='M0,90L250,90Q257,60 262,87T267,95 270,88 273,92t6,35 7,-60T290,127 297,107s2,-11 10,-10 1,1 8,-10T319,95c6,4 8,-6 10,-17s2,10 9,11h210'></svg></div>">
+@endif
 
 <!-- Skip to main content link for accessibility -->
 <a href="#main-content" class="sr-only sr-only-focusable btn btn-primary position-fixed" style="top: 10px; left: 10px; z-index: 9999;">Skip to main content</a>
@@ -1435,6 +1443,7 @@ body .dropdown .dropdown-menu.show,
 })();
 </script>
 
+    @unless(View::hasSection('landing_mode'))
     <!-- Wrapper -->
     <div id="wrapper">
 
@@ -1623,6 +1632,7 @@ body .dropdown .dropdown-menu.show,
     </div>
 </div>
 <!-- Top Bar End -->
+    @endunless
 
 
         <!-- Screen Reader Announcements for Flash Messages -->
@@ -1775,6 +1785,9 @@ body .dropdown .dropdown-menu.show,
             <span>Loading...</span>
         </div>
 
+        @hasSection('landing_mode')
+            @yield('content')
+        @else
         <!-- Main Content -->
         <div id="main-content" class="dashboard-container">
             <!-- Seamless connection gradient -->
@@ -1958,6 +1971,7 @@ body .dropdown .dropdown-menu.show,
     <div id="gotoTop" class="fas fa-chevron-up rounded-circle"
         style="position: fixed; bottom: 20px; right: 20px; width: 40px; height: 40px; background-color: #007bff; color: white; display: flex; align-items: center; justify-content: center; cursor: pointer; z-index: 1000; opacity: 0.8; transition: opacity 0.3s;">
     </div>
+        @endif
 
     <!-- JavaScripts
  ============================================= -->

@@ -1,160 +1,161 @@
-@extends('master')
+@extends('layouts.public')
 
-@section('title', 'Your Review')
+@section('title', 'Your Review - MedCura AI')
 
 @section('content')
-<div class="min-h-screen bg-gray-50 py-8">
-    <div class="max-w-4xl mx-auto px-4">
-        <div class="mb-8">
-            <a href="{{ route('appointments.guest.show', ['appointment' => $appointment->appointment_number, 'email' => $appointment->guest_email]) }}" class="text-primary-600 hover:text-primary-800 mb-4 inline-flex items-center">
-                <i class="fas fa-arrow-left mr-2"></i>
+@php
+    $hasDocImg = $appointment->doctor->profile_image && \Illuminate\Support\Facades\Storage::disk('public')->exists($appointment->doctor->profile_image);
+    $rating = (int) $appointment->review->rating;
+    $rawDocName = trim((string) $appointment->doctor->user->name);
+    $doctorName = \Illuminate\Support\Str::startsWith(strtolower($rawDocName), ['dr.', 'dr ']) ? $rawDocName : 'Dr. ' . $rawDocName;
+    $ratingWord = match($rating) {
+        5 => 'Excellent',
+        4 => 'Very Good',
+        3 => 'Good',
+        2 => 'Fair',
+        default => 'Poor',
+    };
+@endphp
+
+<div class="gp-page">
+    <section class="gp-hero" aria-labelledby="guestReviewHeading">
+        <div class="gp-container-narrow">
+            <a href="{{ route('appointments.guest.show', ['appointment' => $appointment->appointment_number, 'email' => $appointment->guest_email]) }}" class="gp-breadcrumb">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
                 Back to Appointment
             </a>
-            <h1 class="text-3xl font-bold text-gray-900 mb-2">Your Review</h1>
-            <p class="text-gray-600">Review for Dr. {{ $appointment->doctor->user->name }}</p>
+            <div class="gp-hero-centered">
+                <div class="gp-hero-badge">
+                    <span class="gp-hero-badge-dot" aria-hidden="true"></span>
+                    Submitted Feedback
+                </div>
+                <h1 id="guestReviewHeading">
+                    Your <span class="gp-gradient-text">review.</span>
+                </h1>
+                <p class="gp-hero-sub">
+                    Thank you for reviewing {{ $doctorName }}.
+                </p>
+            </div>
         </div>
+    </section>
 
-        <div class="bg-white rounded-lg shadow-md p-8">
-            <!-- Doctor Info -->
-            <div class="flex items-center mb-8 pb-6 border-b border-gray-200">
-                @if($appointment->doctor->profile_image)
-                    <img src="{{ asset('storage/' . $appointment->doctor->profile_image) }}"
-                         alt="{{ $appointment->doctor->user->name }}"
-                         class="w-16 h-16 rounded-full object-cover">
-                @else
-                    <div class="w-16 h-16 rounded-full bg-primary-100 flex items-center justify-center">
-                        <i class="fas fa-user-md text-primary-600 text-2xl"></i>
+    <section class="gp-section gp-section-soft">
+        <div class="gp-container-sm" style="max-width:760px;">
+            <div class="gp-card gp-card-pad">
+                {{-- Doctor Summary --}}
+                <div style="display:flex;align-items:center;gap:14px;padding-bottom:18px;margin-bottom:22px;border-bottom:1px solid var(--lp-border-light);flex-wrap:wrap;">
+                    <div class="gp-doc-avatar" style="width:58px;height:58px;transform:none;border-width:2px;box-shadow:0 3px 10px rgba(15,23,42,0.1);">
+                        @if($hasDocImg)
+                            <img src="{{ asset('storage/' . $appointment->doctor->profile_image) }}" alt="{{ $appointment->doctor->user->name }}">
+                        @else
+                            <i class="fas fa-user-md"></i>
+                        @endif
                     </div>
-                @endif
-                <div class="ml-4">
-                    <h3 class="text-lg font-semibold text-gray-900">{{ $appointment->doctor->user->name }}</h3>
-                    <p class="text-gray-600">{{ $appointment->doctor->specialty->name }}</p>
-                    <p class="text-sm text-gray-500">Appointment: {{ $appointment->appointment_date->format('M j, Y') }}</p>
-                </div>
-            </div>
-
-            <!-- Review Content -->
-            <div class="space-y-6">
-                <!-- Rating -->
-                <div>
-                    <h4 class="text-lg font-medium text-gray-900 mb-3">Your Rating</h4>
-                    <div class="flex items-center space-x-2">
-                        <div class="flex space-x-1">
-                            @for($i = 1; $i <= 5; $i++)
-                                <i class="fas fa-star text-2xl {{ $i <= $appointment->review->rating ? 'text-yellow-400' : 'text-gray-300' }}"></i>
-                            @endfor
-                        </div>
-                        <span class="text-lg font-medium text-gray-700 ml-3">
-                            {{ $appointment->review->rating }}/5
-                            @if($appointment->review->rating == 5) - Excellent
-                            @elseif($appointment->review->rating == 4) - Very Good
-                            @elseif($appointment->review->rating == 3) - Good
-                            @elseif($appointment->review->rating == 2) - Fair
-                            @else - Poor
-                            @endif
-                        </span>
-                    </div>
-                </div>
-
-                <!-- Comment -->
-                @if($appointment->review->comment)
                     <div>
-                        <h4 class="text-lg font-medium text-gray-900 mb-3">Your Review</h4>
-                        <div class="bg-gray-50 rounded-lg p-4">
-                            <p class="text-gray-800 leading-relaxed">{{ $appointment->review->comment }}</p>
+                        <strong style="display:block;font-family:var(--lp-font-display);font-size:1.05rem;color:var(--lp-ink);">{{ $doctorName }}</strong>
+                        <span style="display:block;font-size:0.83rem;font-weight:600;color:var(--lp-rose-deep);">{{ $appointment->doctor->specialty->name ?? 'General Practice' }}</span>
+                        <span style="display:block;font-size:0.78rem;color:var(--lp-muted);margin-top:2px;">Appointment: {{ $appointment->appointment_date->format('M j, Y') }}</span>
+                    </div>
+                </div>
+
+                <div style="display:flex;flex-direction:column;gap:20px;">
+                    {{-- Rating --}}
+                    <div>
+                        <span class="gp-label" style="margin-bottom:8px;">Your Rating</span>
+                        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+                            <span class="gp-stars" style="font-size:1.2rem;" aria-label="{{ $rating }} out of 5 stars">
+                                @for($i = 1; $i <= 5; $i++)
+                                    <i class="{{ $i <= $rating ? 'fas' : 'far' }} fa-star {{ $i <= $rating ? '' : 'star-off' }}"></i>
+                                @endfor
+                            </span>
+                            <strong style="font-family:var(--lp-font-display);font-size:1.05rem;color:var(--lp-ink);">{{ $rating }}/5</strong>
+                            <span class="gp-pill gp-pill-amber">{{ $ratingWord }}</span>
                         </div>
                     </div>
-                @endif
 
-                <!-- Review Details -->
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-6 pt-6 border-t border-gray-200">
-                    <div>
-                        <h4 class="text-sm font-medium text-gray-500 mb-1">Reviewer</h4>
-                        <p class="text-gray-900">
-                            @if($appointment->review->is_anonymous)
-                                Anonymous
-                            @else
-                                {{ $appointment->review->guest_name ?: 'Guest User' }}
-                            @endif
-                        </p>
-                    </div>
-                    <div>
-                        <h4 class="text-sm font-medium text-gray-500 mb-1">Review Date</h4>
-                        <p class="text-gray-900">{{ $appointment->review->created_at->format('M j, Y g:i A') }}</p>
-                    </div>
-                    <div>
-                        <h4 class="text-sm font-medium text-gray-500 mb-1">Status</h4>
-                        <span class="inline-flex px-2 py-1 text-xs font-semibold rounded-full
-                            @if($appointment->review->is_verified) bg-green-100 text-green-800
-                            @else bg-yellow-100 text-yellow-800 @endif">
-                            @if($appointment->review->is_verified)
-                                Verified & Published
-                            @else
-                                Pending Verification
-                            @endif
-                        </span>
-                    </div>
-                    <div>
-                        <h4 class="text-sm font-medium text-gray-500 mb-1">Source</h4>
-                        <p class="text-gray-900">{{ ucfirst($appointment->review->source) }} Review</p>
-                    </div>
-                </div>
+                    {{-- Comment --}}
+                    @if($appointment->review->comment)
+                        <div>
+                            <span class="gp-label" style="margin-bottom:8px;">Your Review</span>
+                            <blockquote style="margin:0;padding:16px 18px;border-radius:12px;background:#F8FAFC;border:1px solid #E2E8F0;font-size:0.93rem;color:#334155;line-height:1.65;">
+                                &ldquo;{{ $appointment->review->comment }}&rdquo;
+                            </blockquote>
+                        </div>
+                    @endif
 
-                @if(!$appointment->review->is_verified)
-                    <div class="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
-                        <div class="flex items-start">
-                            <i class="fas fa-exclamation-triangle text-yellow-600 mt-1 mr-3"></i>
+                    {{-- Review Details --}}
+                    <div class="gp-detail-grid" style="padding-top:18px;border-top:1px solid var(--lp-border-light);">
+                        <div class="gp-detail-item">
+                            <span class="lbl">Reviewer</span>
+                            <span class="val">
+                                @if($appointment->review->is_anonymous)
+                                    Anonymous
+                                @else
+                                    {{ $appointment->review->guest_name ?: 'Guest User' }}
+                                @endif
+                            </span>
+                        </div>
+                        <div class="gp-detail-item">
+                            <span class="lbl">Review Date</span>
+                            <span class="val">{{ $appointment->review->created_at->format('M j, Y g:i A') }}</span>
+                        </div>
+                        <div class="gp-detail-item">
+                            <span class="lbl">Status</span>
+                            <span class="val">
+                                @if($appointment->review->is_verified)
+                                    <span class="gp-pill gp-pill-emerald">Verified &amp; Published</span>
+                                @else
+                                    <span class="gp-pill gp-pill-amber">Pending Verification</span>
+                                @endif
+                            </span>
+                        </div>
+                        <div class="gp-detail-item">
+                            <span class="lbl">Source</span>
+                            <span class="val">{{ ucfirst($appointment->review->source ?? 'MedCura') }} Review</span>
+                        </div>
+                    </div>
+
+                    @if(!$appointment->review->is_verified)
+                        <div class="gp-alert gp-alert-warning" style="margin-bottom:0;">
+                            <i class="fas fa-exclamation-triangle" style="margin-top:2px;"></i>
                             <div>
-                                <h3 class="font-medium text-yellow-900 mb-1">Verification Required</h3>
-                                <p class="text-sm text-yellow-800 mb-3">
-                                    Your review is pending verification. Please check your email for a verification link to publish your review.
-                                </p>
-                                <p class="text-xs text-yellow-700">
-                                    Didn't receive the email? Check your spam folder or contact support.
-                                </p>
+                                <strong style="display:block;margin-bottom:2px;">Verification Required</strong>
+                                <span>Your review is pending verification. Check your email for a verification link to publish it. Didn't receive it? Check spam or contact support.</span>
                             </div>
                         </div>
-                    </div>
-                @endif
+                    @endif
 
-                @if($appointment->review->posted_to_google)
-                    <div class="bg-green-50 border border-green-200 rounded-lg p-4">
-                        <div class="flex items-start">
-                            <i class="fab fa-google text-green-600 mt-1 mr-3"></i>
+                    @if($appointment->review->posted_to_google)
+                        <div class="gp-alert gp-alert-success" style="margin-bottom:0;">
+                            <i class="fab fa-google" style="margin-top:2px;"></i>
                             <div>
-                                <h3 class="font-medium text-green-900 mb-1">Posted to Google Reviews</h3>
-                                <p class="text-sm text-green-800">
-                                    Your review has been successfully posted to Google Reviews on {{ $appointment->review->google_posted_at->format('M j, Y') }}.
-                                </p>
+                                <strong style="display:block;margin-bottom:2px;">Posted to Google Reviews</strong>
+                                <span>Your review was posted to Google Reviews on {{ $appointment->review->google_posted_at?->format('M j, Y') ?? 'recently' }}.</span>
                             </div>
                         </div>
-                    </div>
-                @endif
-            </div>
+                    @endif
+                </div>
 
-            <!-- Actions -->
-            <div class="mt-8 pt-6 border-t border-gray-200">
-                <div class="flex flex-col sm:flex-row gap-4">
+                {{-- Actions --}}
+                <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:24px;padding-top:20px;border-top:1px solid var(--lp-border-light);">
                     <a href="{{ route('appointments.guest.show', ['appointment' => $appointment->appointment_number, 'email' => $appointment->guest_email]) }}"
-                       class="flex-1 bg-gray-300 text-gray-700 py-3 px-6 rounded-lg hover:bg-gray-400 transition-colors font-medium text-center">
-                        <i class="fas fa-arrow-left mr-2"></i>
-                        Back to Appointment
+                       class="gp-btn gp-btn-outline" style="flex:1;">
+                        <i class="fas fa-arrow-left"></i> Back to Appointment
                     </a>
-                    <a href="{{ route('appointments.guest.search') }}?email={{ $appointment->guest_email }}"
-                       class="flex-1 bg-primary-600 text-white py-3 px-6 rounded-lg hover:bg-primary-700 transition-colors font-medium text-center">
-                        <i class="fas fa-list mr-2"></i>
-                        View All Appointments
+                    <a href="{{ route('appointments.guest.lookup') }}"
+                       class="gp-btn gp-btn-rose" style="flex:1;">
+                        <i class="fas fa-list"></i> Look Up Appointments
                     </a>
                 </div>
             </div>
-        </div>
 
-        <div class="mt-6 p-4 bg-primary-50 rounded-lg">
-            <h3 class="font-medium text-primary-900 mb-2">Thank You!</h3>
-            <p class="text-sm text-primary-800">
-                Your feedback helps other patients make informed decisions and helps doctors improve their services.
-            </p>
+            <div class="gp-tip-card" style="margin-top:20px;">
+                <h3>Thank You</h3>
+                <p style="font-size:0.86rem;color:#CBD5E1;line-height:1.55;">
+                    Your feedback helps other patients make informed care decisions and helps doctors continuously improve their practice.
+                </p>
+            </div>
         </div>
-    </div>
+    </section>
 </div>
 @endsection

@@ -1,27 +1,28 @@
 <x-guest-layout>
-    <div class="mb-4 text-sm text-gray-600">
-        {{ __('This is a secure area of the application. Please confirm your password before continuing.') }}
-    </div>
+    <h1 class="gp-auth-title" style="text-align:center;">Confirm your password</h1>
+    <p class="gp-auth-subtitle" style="text-align:center;">
+        This is a secure area of MedCura AI. Please confirm your password before continuing.
+    </p>
 
     <form method="POST" action="{{ route('password.confirm') }}">
         @csrf
 
-        <!-- Password -->
-        <div>
-            <x-input-label for="password" :value="__('Password')" />
-
-            <x-text-input id="password" class="block mt-1 w-full"
-                            type="password"
-                            name="password"
-                            required autocomplete="current-password" />
-
-            <x-input-error :messages="$errors->get('password')" class="mt-2" />
+        <div class="gp-form-group">
+            <label for="password" class="gp-label">Password</label>
+            <input id="password"
+                   class="gp-input @error('password') is-invalid @enderror"
+                   type="password"
+                   name="password"
+                   required
+                   autocomplete="current-password"
+                   placeholder="Enter your password">
+            @error('password')
+                <span class="gp-error">{{ $message }}</span>
+            @enderror
         </div>
 
-        <div class="flex justify-end mt-4">
-            <x-primary-button>
-                {{ __('Confirm') }}
-            </x-primary-button>
-        </div>
+        <button type="submit" class="gp-btn gp-btn-rose gp-btn-lg gp-btn-block">
+            Confirm password
+        </button>
     </form>
 </x-guest-layout>

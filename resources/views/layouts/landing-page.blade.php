@@ -29,10 +29,9 @@
     <meta name="twitter:image" content="{{ Storage::disk('public')->url($landingPage->hero_image) }}">
     @endif
 
-    <!-- Favicon - MedCura new logo -->
-    <link rel="icon" type="image/png" href="{{ asset('demos/medical/images/logo-medical.png') }}">
-    <link rel="icon" type="image/x-icon" href="{{ asset('favicon.ico') }}">
-    <link rel="apple-touch-icon" href="{{ asset('demos/medical/images/logo-medical.png') }}">
+    <!-- Favicon - MedCura AI logo -->
+    <link rel="icon" type="image/png" href="{{ asset('images/medcura-ai-favicon.png') }}">
+    <link rel="apple-touch-icon" href="{{ asset('images/medcura-ai-favicon.png') }}">
 
     <!-- Preconnect to external domains -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -273,7 +272,7 @@
             left: 0;
             width: 100%;
             height: 100%;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            background: radial-gradient(circle at 82% 14%, rgba(244, 63, 94, 0.24) 0%, transparent 44%), linear-gradient(135deg, #070B15 0%, #0C1225 60%, #111C35 100%);
             display: flex;
             align-items: center;
             justify-content: center;

@@ -1,231 +1,219 @@
-@extends('master')
+@extends('layouts.public')
 
-@section('title', 'Reviews for Dr. ' . $doctor->user->name)
+@php
+    $rawDocName = trim((string) $doctor->user->name);
+    $doctorName = \Illuminate\Support\Str::startsWith(strtolower($rawDocName), ['dr.', 'dr ']) ? $rawDocName : 'Dr. ' . $rawDocName;
+@endphp
+
+@section('title', 'Reviews for ' . $doctorName . ' - MedCura AI')
 
 @section('content')
-<div class="dashboard-container">
-    <div class="container">
-        <!-- Back Button -->
-        <div class="mb-3">
-            <a href="{{ route('doctors.show', $doctor) }}" class="btn btn-primary-custom">
-                <i class="fas fa-arrow-left me-2"></i>Back to Doctor Profile
+@php
+    $hasImg = $doctor->profile_image && \Illuminate\Support\Facades\Storage::disk('public')->exists($doctor->profile_image);
+    $avgRating = (float) ($ratingStats['average'] ?? 0);
+    $totalReviews = (int) ($ratingStats['total'] ?? 0);
+@endphp
+
+<div class="gp-page">
+    {{-- ==================== DARK HERO ==================== --}}
+    <section class="gp-hero" aria-labelledby="reviewsHeading">
+        <div class="gp-container">
+            <a href="{{ route('doctors.show', $doctor) }}" class="gp-breadcrumb">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+                Back to Doctor Profile
             </a>
-        </div>
 
-        <!-- Doctor Header -->
-        <div class="table-card mb-4 overflow-hidden">
-            <div class="dashboard-header py-2 border-bottom">
-                <div class="d-flex align-items-center">
-                    <!-- Profile Image -->
-                    <div class="me-3">
-                        @if($doctor->profile_image)
-                            <img src="{{ asset('storage/' . $doctor->profile_image) }}"
-                                 alt="{{ $doctor->user->name }}"
-                                 class="rounded-circle border border-4 border-white"
-                                 style="width: 96px; height: 96px; object-fit: cover;">
-                        @else
-                            <div class="rounded-circle border border-4 border-white bg-white d-flex align-items-center justify-content-center"
-                                 style="width: 96px; height: 96px;">
-                                <i class="fas fa-user-md text-primary fs-2"></i>
-                            </div>
-                        @endif
+            <div class="gp-profile-hero">
+                <div class="gp-profile-avatar" style="width:92px;height:92px;font-size:2rem;">
+                    @if($hasImg)
+                        <img src="{{ asset('storage/' . $doctor->profile_image) }}"
+                             alt="{{ $doctor->user->name }}"
+                             onerror="this.style.display='none'">
+                    @else
+                        <i class="fas fa-user-md"></i>
+                    @endif
+                </div>
+
+                <div class="gp-profile-meta">
+                    <span class="gp-pill gp-pill-dark" style="margin-bottom:10px;">
+                        <i class="fas fa-stethoscope" style="color:#7DD3FC;"></i>
+                        {{ $doctor->specialty->name ?? 'General Practice' }}
+                    </span>
+                    <h1 id="reviewsHeading">Patient Reviews &mdash; {{ $doctorName }}</h1>
+                    <div class="gp-profile-tags">
+                        <span class="gp-stars" aria-label="Rated {{ number_format($avgRating, 1) }} out of 5">
+                            @for($i = 1; $i <= 5; $i++)
+                                @if($i <= floor($avgRating))
+                                    <i class="fas fa-star"></i>
+                                @elseif($i - 0.5 <= $avgRating)
+                                    <i class="fas fa-star-half-alt"></i>
+                                @else
+                                    <i class="far fa-star" style="color:#475569;"></i>
+                                @endif
+                            @endfor
+                        </span>
+                        <strong style="color:#FFFFFF;">{{ number_format($avgRating, 1) }} / 5</strong>
+                        <span>&middot;</span>
+                        <span>{{ $totalReviews }} {{ \Illuminate\Support\Str::plural('review', $totalReviews) }}</span>
                     </div>
+                </div>
 
-                    <!-- Basic Info -->
-                    <div class="flex-grow-1 text-white">
-                        <h1>Dr. {{ $doctor->user->name }}</h1>
-                        <p class="fs-5 mb-2">{{ $doctor->specialty->name }}</p>
-
-                        <!-- Rating Summary -->
-                        <div class="d-flex align-items-center mb-2">
-                            <div class="text-warning me-2">
-                                @for($i = 1; $i <= 5; $i++)
-                                    @if($i <= floor($ratingStats['average']))
-                                        <i class="fas fa-star"></i>
-                                    @elseif($i - 0.5 <= $ratingStats['average'])
-                                        <i class="fas fa-star-half-alt"></i>
-                                    @else
-                                        <i class="far fa-star"></i>
-                                    @endif
-                                @endfor
-                            </div>
-                            <span class="text-white-50">
-                                {{ number_format($ratingStats['average'], 1) }} out of 5
-                                ({{ $ratingStats['total'] }} {{ Str::plural('review', $ratingStats['total']) }})
-                            </span>
-                        </div>
-                    </div>
+                <div style="display:flex;gap:10px;flex-wrap:wrap;">
+                    <a href="{{ route('appointments.create', $doctor) }}" class="lp-btn-rose lp-btn-lg">Book appointment</a>
+                    <a href="{{ route('doctors.show', $doctor) }}" class="lp-btn-glass lp-btn-lg">View profile</a>
                 </div>
             </div>
         </div>
+    </section>
 
-        <div class="row g-4">
-            <!-- Rating Statistics -->
-            <div class="col-lg-4">
-                <div class="table-card sticky-top" style="top: 20px;">
-                    <h3 class="h5 mb-4">Rating Breakdown</h3>
+    {{-- ==================== CONTENT GRID ==================== --}}
+    <section class="gp-section gp-section-soft">
+        <div class="gp-container">
+            <div class="gp-split">
+                {{-- Left: Stats, Filters, Sort --}}
+                <aside class="gp-sticky" style="display:flex;flex-direction:column;gap:18px;">
+                    <div class="gp-card gp-card-pad">
+                        <h2 class="gp-card-title" style="margin-bottom:16px;">Rating Breakdown</h2>
 
-                    @if($ratingStats['total'] > 0)
-                        <div class="d-flex flex-column gap-3 mb-4">
-                            @for($i = 5; $i >= 1; $i--)
-                                <div class="d-flex align-items-center">
-                                    <span class="small fw-medium me-2" style="width: 20px;">{{ $i }}</span>
-                                    <i class="fas fa-star text-warning small me-2"></i>
-                                    <div class="flex-grow-1 bg-light rounded-pill me-2" style="height: 8px;">
-                                        <div class="bg-warning rounded-pill h-100"
-                                             style="width: {{ $ratingStats['breakdown'][$i]['percentage'] }}%"></div>
+                        @if($totalReviews > 0)
+                            <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:20px;">
+                                @for($i = 5; $i >= 1; $i--)
+                                    @php
+                                        $count = $ratingStats['breakdown'][$i]['count'] ?? 0;
+                                        $pct = $ratingStats['breakdown'][$i]['percentage'] ?? 0;
+                                    @endphp
+                                    <div class="gp-rating-bar-row">
+                                        <span style="width:14px;font-weight:600;color:var(--lp-ink);">{{ $i }}</span>
+                                        <i class="fas fa-star" style="color:#F59E0B;font-size:0.78rem;"></i>
+                                        <div class="gp-rating-bar-track">
+                                            <div class="gp-rating-bar-fill" style="width: {{ $pct }}%;"></div>
+                                        </div>
+                                        <span style="width:24px;text-align:right;font-weight:600;">{{ $count }}</span>
                                     </div>
-                                    <span class="small text-muted" style="width: 30px;">{{ $ratingStats['breakdown'][$i]['count'] }}</span>
-                                </div>
-                            @endfor
-                        </div>
+                                @endfor
+                            </div>
 
-                        <!-- Filter Options -->
-                        <div class="mt-4 pt-4 border-top">
-                            <h4 class="fw-medium mb-3">Filter Reviews</h4>
-                            <div class="d-flex flex-column gap-2">
-                                <button onclick="filterReviews('all')"
-                                        class="filter-btn btn btn-primary-custom w-100 text-start py-2 active">
-                                    All Reviews ({{ $ratingStats['total'] }})
+                            <div style="padding-top:16px;border-top:1px solid var(--lp-border-light);margin-bottom:18px;">
+                                <h3 style="font-size:0.8rem;font-weight:700;text-transform:uppercase;letter-spacing:0.07em;color:var(--lp-muted);margin-bottom:10px;font-family:var(--lp-font-body);">Filter Reviews</h3>
+                                <button type="button" onclick="filterReviews('all', this)" class="gp-filter-btn is-active">
+                                    <span>All Reviews</span>
+                                    <span>{{ $totalReviews }}</span>
                                 </button>
                                 @for($i = 5; $i >= 1; $i--)
-                                    @if($ratingStats['breakdown'][$i]['count'] > 0)
-                                        <button onclick="filterReviews({{ $i }})"
-                                                class="filter-btn btn btn-outline-secondary w-100 text-start py-2">
-                                            {{ $i }} Stars ({{ $ratingStats['breakdown'][$i]['count'] }})
+                                    @if(($ratingStats['breakdown'][$i]['count'] ?? 0) > 0)
+                                        <button type="button" onclick="filterReviews({{ $i }}, this)" class="gp-filter-btn">
+                                            <span>{{ $i }} Stars</span>
+                                            <span>{{ $ratingStats['breakdown'][$i]['count'] }}</span>
                                         </button>
                                     @endif
                                 @endfor
                             </div>
-                        </div>
 
-                        <!-- Sort Options -->
-                        <div class="mt-4 pt-4 border-top">
-                            <h4 class="fw-medium mb-3">Sort By</h4>
-                            <select id="sortBy" onchange="sortReviews()" class="form-select">
-                                <option value="latest">Most Recent</option>
-                                <option value="oldest">Oldest First</option>
-                                <option value="highest_rating">Highest Rating</option>
-                                <option value="lowest_rating">Lowest Rating</option>
-                            </select>
-                        </div>
-                    @else
-                        <p class="text-muted text-center py-4">No reviews yet</p>
-                    @endif
-                </div>
-            </div>
+                            <div style="padding-top:16px;border-top:1px solid var(--lp-border-light);">
+                                <label for="sortBy" class="gp-label" style="margin-bottom:6px;">Sort By</label>
+                                <select id="sortBy" onchange="sortReviews()" class="gp-select">
+                                    <option value="latest">Most Recent</option>
+                                    <option value="oldest">Oldest First</option>
+                                    <option value="highest_rating">Highest Rating</option>
+                                    <option value="lowest_rating">Lowest Rating</option>
+                                </select>
+                            </div>
+                        @else
+                            <p style="font-size:0.88rem;color:var(--lp-muted);text-align:center;padding:16px 0;">No reviews yet.</p>
+                        @endif
+                    </div>
+                </aside>
 
-            <!-- Reviews List -->
-            <div class="col-lg-8">
-                <div class="table-card">
-                    <div class="mb-4 border-bottom pb-3">
-                        <h2 class="h4 mb-0">Patient Reviews</h2>
+                {{-- Right: Reviews List --}}
+                <div class="gp-card gp-card-pad">
+                    <div class="gp-card-head">
+                        <h2 class="gp-card-title">Patient Feedback</h2>
+                        <span class="gp-pill gp-pill-rose">{{ $totalReviews }} {{ \Illuminate\Support\Str::plural('Review', $totalReviews) }}</span>
                     </div>
 
                     <div id="reviews-container">
                         @if($reviews->count() > 0)
-                            <div class="divide-y divide-gray-200">
-                                @foreach($reviews as $review)
-                                    <div class="p-6 review-item" data-rating="{{ $review->rating }}">
-                                        <!-- Review Header -->
-                                        <div class="flex items-start justify-between mb-3">
-                                            <div class="flex items-center">
-                                                <!-- Rating Stars -->
-                                                <div class="flex text-yellow-400 mr-3">
-                                                    @for($i = 1; $i <= 5; $i++)
-                                                        @if($i <= $review->rating)
-                                                            <i class="fas fa-star"></i>
-                                                        @else
-                                                            <i class="far fa-star"></i>
-                                                        @endif
-                                                    @endfor
-                                                </div>
-
-                                                <!-- Reviewer Info -->
-                                                <div>
-                                                    <p class="font-medium text-gray-900">
-                                                        @if($review->is_anonymous)
-                                                            Anonymous Patient
-                                                        @elseif($review->patient)
-                                                            {{ $review->patient->name }}
-                                                        @else
-                                                            {{ $review->guest_name ?? 'Guest Patient' }}
-                                                        @endif
-                                                    </p>
-                                                    <p class="text-sm text-gray-500">
-                                                        {{ $review->created_at->format('M j, Y') }} •
-                                                        {{ $review->created_at->diffForHumans() }}
-                                                    </p>
-                                                </div>
+                            @foreach($reviews as $review)
+                                <article class="gp-review-card review-item" data-rating="{{ $review->rating }}">
+                                    <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:10px;">
+                                        <div>
+                                            <div class="gp-stars" aria-label="Rated {{ $review->rating }} out of 5">
+                                                @for($i = 1; $i <= 5; $i++)
+                                                    @if($i <= $review->rating)
+                                                        <i class="fas fa-star"></i>
+                                                    @else
+                                                        <i class="far fa-star star-off"></i>
+                                                    @endif
+                                                @endfor
                                             </div>
-
-                                            <!-- Source Badge -->
-                                            <div class="flex items-center">
-                                                @if($review->source === 'google')
-                                                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
-                                                        <i class="fab fa-google mr-1"></i>
-                                                        Google
-                                                    </span>
+                                            <strong style="display:block;margin-top:6px;font-size:0.92rem;color:var(--lp-ink);">
+                                                @if($review->is_anonymous)
+                                                    Anonymous Patient
+                                                @elseif($review->patient)
+                                                    {{ $review->patient->name }}
                                                 @else
-                                                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-primary-100 text-primary-800">
-                                                        <i class="fas fa-hospital mr-1"></i>
-                                                        MedCura
-                                                    </span>
+                                                    {{ $review->guest_name ?? 'Guest Patient' }}
                                                 @endif
-                                            </div>
+                                            </strong>
+                                            <span style="font-size:0.78rem;color:var(--lp-muted);">
+                                                {{ $review->created_at->format('M j, Y') }} &middot; {{ $review->created_at->diffForHumans() }}
+                                            </span>
                                         </div>
 
-                                        <!-- Review Comment -->
-                                        @if($review->comment)
-                                            <div class="mt-3">
-                                                <p class="text-gray-700 leading-relaxed">{{ $review->comment }}</p>
-                                            </div>
-                                        @endif
-
-                                        <!-- Appointment Info -->
-                                        @if($review->appointment)
-                                            <div class="mt-4 pt-4 border-t border-gray-100">
-                                                <p class="text-sm text-gray-500">
-                                                    <i class="fas fa-calendar-check mr-1"></i>
-                                                    Appointment: {{ $review->appointment->appointment_date->format('M j, Y') }}
-                                                    at {{ $review->appointment->appointment_time->format('g:i A') }}
-                                                </p>
-                                            </div>
+                                        @if($review->source === 'google')
+                                            <span class="gp-pill gp-pill-cyan"><i class="fab fa-google"></i> Google</span>
+                                        @else
+                                            <span class="gp-pill gp-pill-rose"><i class="fas fa-hospital"></i> MedCura</span>
                                         @endif
                                     </div>
-                                @endforeach
-                            </div>
 
-                            <!-- Pagination -->
-                            <div class="px-6 py-4 border-t border-gray-200">
-                                {{ $reviews->links() }}
-                            </div>
+                                    @if($review->comment)
+                                        <p style="font-size:0.92rem;color:#334155;line-height:1.65;margin-top:8px;">{{ $review->comment }}</p>
+                                    @endif
+
+                                    @if($review->appointment)
+                                        <div style="margin-top:12px;padding-top:10px;border-top:1px solid #E2E8F0;font-size:0.79rem;color:var(--lp-muted);">
+                                            <i class="fas fa-calendar-check" style="margin-right:5px;"></i>
+                                            Appointment: {{ $review->appointment->appointment_date?->format('M j, Y g:i A') }}
+                                        </div>
+                                    @endif
+                                </article>
+                            @endforeach
+
+                            @if($reviews->hasPages())
+                                <div class="gp-pagination" style="margin-top:20px;">
+                                    {{ $reviews->links('pagination::bootstrap-5') }}
+                                </div>
+                            @endif
                         @else
-                            <div class="p-12 text-center">
-                                <i class="fas fa-star text-4xl text-gray-300 mb-4"></i>
-                                <h3 class="text-lg font-medium text-gray-900 mb-2">No Reviews Yet</h3>
-                                <p class="text-gray-500">This doctor hasn't received any reviews yet.</p>
+                            <div class="gp-empty-state" style="box-shadow:none;border:none;background:#F8FAFC;">
+                                <div class="gp-empty-icon"><i class="fas fa-star"></i></div>
+                                <h3>No Reviews Yet</h3>
+                                <p>This doctor hasn't received any patient reviews yet.</p>
+                                <a href="{{ route('doctors.show', $doctor) }}" class="gp-btn gp-btn-rose gp-btn-sm">View Doctor Profile</a>
                             </div>
                         @endif
                     </div>
                 </div>
             </div>
         </div>
-    </div>
+    </section>
 </div>
+@endsection
 
 @push('scripts')
 <script>
 let currentFilter = 'all';
 let currentSort = 'latest';
 
-function filterReviews(rating) {
+function filterReviews(rating, btn) {
     currentFilter = rating;
     loadReviews();
 
-    // Update active filter button
-    document.querySelectorAll('.filter-btn').forEach(btn => btn.classList.remove('active', 'bg-primary-100', 'text-primary-800'));
-    event.target.classList.add('active', 'bg-primary-100', 'text-primary-800');
+    document.querySelectorAll('.gp-filter-btn').forEach(function (b) {
+        b.classList.remove('is-active');
+    });
+    if (btn) btn.classList.add('is-active');
 }
 
 function sortReviews() {
@@ -234,114 +222,84 @@ function sortReviews() {
 }
 
 function loadReviews() {
-    const url = new URL('{{ route("doctors.reviews.ajax", $doctor) }}');
-
+    var url = new URL('{{ route("doctors.reviews.ajax", $doctor) }}');
     if (currentFilter !== 'all') {
         url.searchParams.set('rating', currentFilter);
     }
     url.searchParams.set('sort_by', currentSort);
 
     fetch(url)
-        .then(response => response.json())
-        .then(data => {
+        .then(function (response) { return response.json(); })
+        .then(function (data) {
             if (data.success) {
                 updateReviewsContainer(data.reviews);
-                updatePagination(data.pagination);
             }
         })
-        .catch(error => console.error('Error loading reviews:', error));
+        .catch(function (error) { console.error('Error loading reviews:', error); });
 }
 
 function updateReviewsContainer(reviews) {
-    const container = document.getElementById('reviews-container');
+    var container = document.getElementById('reviews-container');
+    if (!container) return;
 
     if (reviews.length === 0) {
-        container.innerHTML = `
-            <div class="p-12 text-center">
-                <i class="fas fa-star text-4xl text-gray-300 mb-4"></i>
-                <h3 class="text-lg font-medium text-gray-900 mb-2">No Reviews Found</h3>
-                <p class="text-gray-500">No reviews match your current filter.</p>
-            </div>
-        `;
+        container.innerHTML = '<div class="gp-empty-state" style="box-shadow:none;border:none;background:#F8FAFC;">' +
+            '<div class="gp-empty-icon"><i class="fas fa-star"></i></div>' +
+            '<h3>No Reviews Found</h3>' +
+            '<p>No reviews match your current filter.</p></div>';
         return;
     }
 
-    let html = '<div class="divide-y divide-gray-200">';
-
-    reviews.forEach(review => {
-        html += `
-            <div class="p-6 review-item" data-rating="${review.rating}">
-                <div class="flex items-start justify-between mb-3">
-                    <div class="flex items-center">
-                        <div class="flex text-yellow-400 mr-3">
-                            ${generateStars(review.rating)}
-                        </div>
-                        <div>
-                            <p class="font-medium text-gray-900">
-                                ${review.is_anonymous ? 'Anonymous Patient' : (review.patient ? review.patient.name : (review.guest_name || 'Guest Patient'))}
-                            </p>
-                            <p class="text-sm text-gray-500">
-                                ${formatDate(review.created_at)} • ${formatRelativeTime(review.created_at)}
-                            </p>
-                        </div>
-                    </div>
-                    <div class="flex items-center">
-                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${review.source === 'google' ? 'bg-blue-100 text-blue-800' : 'bg-primary-100 text-primary-800'}">
-                            <i class="${review.source === 'google' ? 'fab fa-google' : 'fas fa-hospital'} mr-1"></i>
-                            ${review.source === 'google' ? 'Google' : 'MedCura'}
-                        </span>
-                    </div>
-                </div>
-                ${review.comment ? `<div class="mt-3"><p class="text-gray-700 leading-relaxed">${review.comment}</p></div>` : ''}
-                ${review.appointment ? `
-                    <div class="mt-4 pt-4 border-t border-gray-100">
-                        <p class="text-sm text-gray-500">
-                            <i class="fas fa-calendar-check mr-1"></i>
-                            Appointment: ${formatDate(review.appointment.appointment_date)} at ${formatTime(review.appointment.appointment_time)}
-                        </p>
-                    </div>
-                ` : ''}
-            </div>
-        `;
+    var html = '';
+    reviews.forEach(function (review) {
+        var author = review.is_anonymous ? 'Anonymous Patient' : (review.patient ? review.patient.name : (review.guest_name || 'Guest Patient'));
+        var sourcePill = review.source === 'google'
+            ? '<span class="gp-pill gp-pill-cyan"><i class="fab fa-google"></i> Google</span>'
+            : '<span class="gp-pill gp-pill-rose"><i class="fas fa-hospital"></i> MedCura</span>';
+        var apptHtml = '';
+        if (review.appointment) {
+            var apptDate = review.appointment.appointment_date || review.appointment.appointment_time || '';
+            apptHtml = '<div style="margin-top:12px;padding-top:10px;border-top:1px solid #E2E8F0;font-size:0.79rem;color:var(--lp-muted);">' +
+                '<i class="fas fa-calendar-check" style="margin-right:5px;"></i> Appointment: ' + formatDate(apptDate) + '</div>';
+        }
+        html += '<article class="gp-review-card review-item" data-rating="' + review.rating + '">' +
+            '<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:10px;">' +
+            '<div><div class="gp-stars">' + generateStars(review.rating) + '</div>' +
+            '<strong style="display:block;margin-top:6px;font-size:0.92rem;color:var(--lp-ink);">' + escapeHtml(author) + '</strong>' +
+            '<span style="font-size:0.78rem;color:var(--lp-muted);">' + formatDate(review.created_at) + ' &middot; ' + formatRelativeTime(review.created_at) + '</span></div>' +
+            sourcePill + '</div>' +
+            (review.comment ? '<p style="font-size:0.92rem;color:#334155;line-height:1.65;margin-top:8px;">' + escapeHtml(review.comment) + '</p>' : '') +
+            apptHtml + '</article>';
     });
 
-    html += '</div>';
     container.innerHTML = html;
 }
 
+function escapeHtml(str) {
+    var div = document.createElement('div');
+    div.textContent = str || '';
+    return div.innerHTML;
+}
+
 function generateStars(rating) {
-    let stars = '';
-    for (let i = 1; i <= 5; i++) {
-        if (i <= rating) {
-            stars += '<i class="fas fa-star"></i>';
-        } else {
-            stars += '<i class="far fa-star"></i>';
-        }
+    var stars = '';
+    for (var i = 1; i <= 5; i++) {
+        stars += i <= rating ? '<i class="fas fa-star"></i>' : '<i class="far fa-star star-off"></i>';
     }
     return stars;
 }
 
 function formatDate(dateString) {
-    return new Date(dateString).toLocaleDateString('en-US', {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric'
-    });
-}
-
-function formatTime(timeString) {
-    return new Date('2000-01-01 ' + timeString).toLocaleTimeString('en-US', {
-        hour: 'numeric',
-        minute: '2-digit',
-        hour12: true
-    });
+    if (!dateString) return '';
+    var d = new Date(dateString);
+    if (isNaN(d.getTime())) return dateString;
+    return d.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
 function formatRelativeTime(dateString) {
-    const date = new Date(dateString);
-    const now = new Date();
-    const diffInSeconds = Math.floor((now - date) / 1000);
-
+    var date = new Date(dateString);
+    var now = new Date();
+    var diffInSeconds = Math.floor((now - date) / 1000);
     if (diffInSeconds < 60) return 'just now';
     if (diffInSeconds < 3600) return Math.floor(diffInSeconds / 60) + ' minutes ago';
     if (diffInSeconds < 86400) return Math.floor(diffInSeconds / 3600) + ' hours ago';
@@ -349,25 +307,5 @@ function formatRelativeTime(dateString) {
     if (diffInSeconds < 31536000) return Math.floor(diffInSeconds / 2592000) + ' months ago';
     return Math.floor(diffInSeconds / 31536000) + ' years ago';
 }
-
-function updatePagination(pagination) {
-    // Simple pagination update - you can enhance this based on your needs
-    // For now, we'll just show basic info
-}
-
-// Initialize active filter button
-document.addEventListener('DOMContentLoaded', function() {
-    document.querySelector('.filter-btn').classList.add('active', 'bg-primary-100', 'text-primary-800');
-});
 </script>
 @endpush
-
-@push('styles')
-<style>
-.filter-btn.active {
-    background-color: var(--bs-primary);
-    color: white;
-}
-</style>
-@endpush
-@endsection

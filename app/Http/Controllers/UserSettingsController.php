@@ -160,7 +160,20 @@ class UserSettingsController extends Controller
                 'specialty' => 'Pediatrics'
             ],
         ];
-        return view('about', compact('aboutTitle', 'aboutTagline', 'features', 'whatWeDoTitle', 'whatWeDoDescription', 'whatWeDoFeatures', 'team'));
+        $stats = [
+            'doctors' => 0,
+            'appointments' => 0,
+            'patients' => 0,
+        ];
+        try {
+            $stats['doctors'] = \App\Models\Doctor::count();
+            $stats['appointments'] = \App\Models\Appointment::count();
+            $stats['patients'] = \App\Models\User::where('role', 'patient')->count();
+        } catch (\Throwable $e) {
+            // Use fallback zeros if tables are unavailable
+        }
+
+        return view('about', compact('aboutTitle', 'aboutTagline', 'features', 'whatWeDoTitle', 'whatWeDoDescription', 'whatWeDoFeatures', 'team', 'stats'));
     }
 
 }

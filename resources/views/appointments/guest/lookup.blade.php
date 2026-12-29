@@ -1,58 +1,100 @@
-@extends('master')
+@extends('layouts.public')
 
-@section('title', 'Find Your Appointments')
+@section('title', 'Find Your Appointments - MedCura AI')
 
 @section('content')
-<div class="min-h-screen bg-gray-50 py-12">
-    <div class="max-w-md mx-auto">
-        <div class="bg-white rounded-lg shadow-md p-8">
-            <div class="text-center mb-8">
-                <div class="mx-auto w-16 h-16 bg-primary-100 rounded-full flex items-center justify-center mb-4">
-                    <i class="fas fa-search text-primary-600 text-2xl"></i>
+<div class="gp-page">
+    <section class="gp-hero" aria-labelledby="lookupHeading">
+        <div class="gp-container-narrow">
+            <div class="gp-hero-centered">
+                <div class="gp-hero-badge">
+                    <span class="gp-hero-badge-dot" aria-hidden="true"></span>
+                    Guest Appointment Portal
                 </div>
-                <h1 class="text-2xl font-bold text-gray-900 mb-2">Find Your Appointments</h1>
-                <p class="text-gray-600">Enter your email address to view your appointment history</p>
-            </div>
-
-            <form method="POST" action="{{ route('appointments.guest.search') }}">
-                @csrf
-                <div class="mb-6">
-                    <label for="email" class="block text-sm font-medium text-gray-700 mb-2">
-                        Email Address
-                    </label>
-                    <input type="email" name="email" id="email" required
-                           class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                           placeholder="Enter your email address" value="{{ old('email') }}">
-                    @error('email')
-                        <p class="text-red-500 text-sm mt-1">{{ $message }}</p>
-                    @enderror
-                </div>
-
-                <button type="submit"
-                        class="w-full bg-primary-600 text-white py-3 px-4 rounded-lg hover:bg-primary-700 transition-colors font-medium">
-                    <i class="fas fa-search mr-2"></i>
-                    Find My Appointments
-                </button>
-            </form>
-
-            <div class="mt-8 pt-6 border-t border-gray-200">
-                <div class="text-center">
-                    <p class="text-sm text-gray-500 mb-4">Want to create an account for easier management?</p>
-                    <a href="{{ route('register') }}" class="text-primary-600 hover:text-primary-800 font-medium">
-                        Create Patient Account
-                    </a>
-                </div>
-            </div>
-
-            <div class="mt-6 p-4 bg-primary-50 rounded-lg">
-                <h3 class="font-medium text-primary-900 mb-2">Need Help?</h3>
-                <ul class="text-sm text-primary-800 space-y-1">
-                    <li>• Use the same email address you provided when booking</li>
-                    <li>• Check your spam folder for appointment confirmations</li>
-                    <li>• Contact support if you can't find your appointments</li>
-                </ul>
+                <h1 id="lookupHeading">
+                    Find your <span class="gp-gradient-text">appointments.</span>
+                </h1>
+                <p class="gp-hero-sub">
+                    Enter the email address you used when booking to view appointment details, reschedule guidance, or leave a review.
+                </p>
             </div>
         </div>
-    </div>
+    </section>
+
+    <section class="gp-section gp-section-soft">
+        <div class="gp-container-narrow">
+            <div class="gp-split-even" style="align-items:start;">
+                {{-- Search Card --}}
+                <div class="gp-card gp-card-pad">
+                    <div class="gp-card-head" style="margin-bottom:8px;">
+                        <h2 class="gp-card-title">Look up your booking</h2>
+                        <span class="gp-pill gp-pill-rose">Secure Lookup</span>
+                    </div>
+                    <p style="font-size:0.88rem;color:var(--lp-muted);margin-bottom:20px;">
+                        We'll match bookings associated with your email address.
+                    </p>
+
+                    <form method="POST" action="{{ route('appointments.guest.search') }}">
+                        @csrf
+                        <div class="gp-form-group">
+                            <label for="email" class="gp-label">Email address <span class="req">*</span></label>
+                            <div class="gp-input-wrap">
+                                <span class="gp-input-icon" aria-hidden="true">
+                                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m22 7-10 6L2 7"/></svg>
+                                </span>
+                                <input id="email"
+                                       type="email"
+                                       name="email"
+                                       value="{{ old('email') }}"
+                                       required
+                                       autofocus
+                                       class="gp-input has-icon @error('email') is-invalid @enderror"
+                                       placeholder="Enter the email used to book">
+                            </div>
+                            @error('email')
+                                <span class="gp-error">{{ $message }}</span>
+                            @enderror
+                        </div>
+
+                        <button type="submit" class="gp-btn gp-btn-rose gp-btn-lg gp-btn-block">
+                            <i class="fas fa-search"></i>
+                            Find My Appointments
+                        </button>
+                    </form>
+
+                    <div class="gp-divider">Want easier management?</div>
+                    <div style="text-align:center;">
+                        <a href="{{ route('patient.register') }}" class="gp-btn gp-btn-dark gp-btn-block">
+                            Create Patient Account
+                        </a>
+                    </div>
+                </div>
+
+                {{-- Help Card --}}
+                <div style="display:flex;flex-direction:column;gap:18px;">
+                    <div class="gp-card-dark" style="padding:24px;">
+                        <h3 style="font-size:1.02rem;color:#FFFFFF;margin-bottom:12px;">Need help finding a booking?</h3>
+                        <ul class="gp-tip-list">
+                            <li><span class="ck">&#10003;</span> <span>Use the exact email address you provided when booking.</span></li>
+                            <li><span class="ck">&#10003;</span> <span>Check your spam or promotions folder for confirmation emails.</span></li>
+                            <li><span class="ck">&#10003;</span> <span>Guest bookings are verified via a short token sent to your email.</span></li>
+                            <li><span class="ck">&#10003;</span> <span>If you still can't find it, our support team can help.</span></li>
+                        </ul>
+                        <div style="margin-top:16px;padding-top:14px;border-top:1px solid rgba(255,255,255,0.09);">
+                            <a href="{{ route('contact') }}" class="gp-btn gp-btn-glass gp-btn-sm gp-btn-block">Contact Support</a>
+                        </div>
+                    </div>
+
+                    <div class="gp-card gp-card-pad" style="display:flex;gap:12px;align-items:center;">
+                        <span class="gp-feat-icon cyan" aria-hidden="true"><i class="fas fa-user-md"></i></span>
+                        <div>
+                            <strong style="display:block;font-size:0.92rem;color:var(--lp-ink);">Need to book a doctor?</strong>
+                            <a href="{{ route('doctors.index') }}" style="font-size:0.83rem;color:var(--lp-rose-deep);font-weight:600;">Browse our verified doctor directory &rarr;</a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
 </div>
 @endsection

@@ -1,147 +1,157 @@
-@extends('master')
+@extends('layouts.public')
 
-@section('title', 'Leave a Review')
+@section('title', 'Leave a Review - MedCura AI')
 
 @section('content')
-<div class="min-h-screen bg-gray-50 py-8">
-    <div class="max-w-2xl mx-auto px-4">
-        <div class="mb-8">
-            <a href="{{ route('appointments.guest.show', ['appointment' => $appointment->appointment_number, 'email' => $appointment->guest_email]) }}" class="text-primary-600 hover:text-primary-800 mb-4 inline-flex items-center">
-                <i class="fas fa-arrow-left mr-2"></i>
+@php
+    $hasDocImg = $appointment->doctor->profile_image && \Illuminate\Support\Facades\Storage::disk('public')->exists($appointment->doctor->profile_image);
+    $rawDocName = trim((string) $appointment->doctor->user->name);
+    $doctorName = \Illuminate\Support\Str::startsWith(strtolower($rawDocName), ['dr.', 'dr ']) ? $rawDocName : 'Dr. ' . $rawDocName;
+@endphp
+
+<div class="gp-page">
+    <section class="gp-hero" aria-labelledby="leaveReviewHeading">
+        <div class="gp-container-narrow">
+            <a href="{{ route('appointments.guest.show', ['appointment' => $appointment->appointment_number, 'email' => $appointment->guest_email]) }}" class="gp-breadcrumb">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
                 Back to Appointment
             </a>
-            <h1 class="text-3xl font-bold text-gray-900 mb-2">Leave a Review</h1>
-            <p class="text-gray-600">Share your experience with Dr. {{ $appointment->doctor->user->name }}</p>
-        </div>
-
-        <div class="bg-white rounded-lg shadow-md p-8">
-            <!-- Doctor Info -->
-            <div class="flex items-center mb-8 pb-6 border-b border-gray-200">
-                @if($appointment->doctor->profile_image)
-                    <img src="{{ asset('storage/' . $appointment->doctor->profile_image) }}"
-                         alt="{{ $appointment->doctor->user->name }}"
-                         class="w-16 h-16 rounded-full object-cover">
-                @else
-                    <div class="w-16 h-16 rounded-full bg-primary-100 flex items-center justify-center">
-                        <i class="fas fa-user-md text-primary-600 text-2xl"></i>
-                    </div>
-                @endif
-                <div class="ml-4">
-                    <h3 class="text-lg font-semibold text-gray-900">{{ $appointment->doctor->user->name }}</h3>
-                    <p class="text-gray-600">{{ $appointment->doctor->specialty->name }}</p>
-                    <p class="text-sm text-gray-500">Appointment: {{ $appointment->appointment_date->format('M j, Y') }}</p>
+            <div class="gp-hero-centered">
+                <div class="gp-hero-badge">
+                    <span class="gp-hero-badge-dot" aria-hidden="true"></span>
+                    Patient Feedback
                 </div>
+                <h1 id="leaveReviewHeading">
+                    Leave a <span class="gp-gradient-text">review.</span>
+                </h1>
+                <p class="gp-hero-sub">
+                    Share your experience with {{ $doctorName }} to help other patients make informed care choices.
+                </p>
+            </div>
+        </div>
+    </section>
+
+    <section class="gp-section gp-section-soft">
+        <div class="gp-container-sm" style="max-width:760px;">
+            @if($errors->any() && !$errors->has('rating'))
+                <div class="gp-alert gp-alert-error" role="alert">
+                    <i class="fas fa-exclamation-circle" style="margin-top:2px;"></i>
+                    <div>Please review the form below and try again.</div>
+                </div>
+            @endif
+
+            <div class="gp-card gp-card-pad">
+                {{-- Doctor Summary --}}
+                <div style="display:flex;align-items:center;gap:14px;padding-bottom:18px;margin-bottom:22px;border-bottom:1px solid var(--lp-border-light);flex-wrap:wrap;">
+                    <div class="gp-doc-avatar" style="width:58px;height:58px;transform:none;border-width:2px;box-shadow:0 3px 10px rgba(15,23,42,0.1);">
+                        @if($hasDocImg)
+                            <img src="{{ asset('storage/' . $appointment->doctor->profile_image) }}" alt="{{ $appointment->doctor->user->name }}">
+                        @else
+                            <i class="fas fa-user-md"></i>
+                        @endif
+                    </div>
+                    <div>
+                        <strong style="display:block;font-family:var(--lp-font-display);font-size:1.05rem;color:var(--lp-ink);">{{ $doctorName }}</strong>
+                        <span style="display:block;font-size:0.83rem;font-weight:600;color:var(--lp-rose-deep);">{{ $appointment->doctor->specialty->name ?? 'General Practice' }}</span>
+                        <span style="display:block;font-size:0.78rem;color:var(--lp-muted);margin-top:2px;">Appointment: {{ $appointment->appointment_date->format('M j, Y') }} &middot; #{{ $appointment->appointment_number }}</span>
+                    </div>
+                </div>
+
+                <form method="POST" action="{{ route('reviews.guest.store') }}">
+                    @csrf
+                    <input type="hidden" name="appointment_number" value="{{ $appointment->appointment_number }}">
+                    <input type="hidden" name="guest_email" value="{{ $appointment->guest_email }}">
+
+                    {{-- Star Rating --}}
+                    <div class="gp-form-group">
+                        <label class="gp-label">Overall rating <span class="req">*</span></label>
+                        <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
+                            <div class="gp-star-picker" id="rating-stars">
+                                @for($i = 1; $i <= 5; $i++)
+                                    <button type="button" class="gp-star-btn rating-star {{ (int) old('rating') >= $i ? 'is-on' : '' }}" data-rating="{{ $i }}" aria-label="Rate {{ $i }} out of 5 stars">
+                                        <i class="fas fa-star"></i>
+                                    </button>
+                                @endfor
+                            </div>
+                            <span id="rating-text" style="font-size:0.88rem;font-weight:600;color:var(--lp-ink-2);"></span>
+                        </div>
+                        <input type="hidden" name="rating" id="rating-input" value="{{ old('rating') }}" required>
+                        @error('rating')
+                            <span class="gp-error">{{ $message }}</span>
+                        @enderror
+                    </div>
+
+                    {{-- Comment --}}
+                    <div class="gp-form-group">
+                        <label for="comment" class="gp-label">Your review <span class="opt">(optional)</span></label>
+                        <textarea name="comment" id="comment" rows="5" class="gp-textarea @error('comment') is-invalid @enderror" placeholder="Share your experience with {{ $doctorName }}...">{{ old('comment') }}</textarea>
+                        <span class="gp-help">Help other patients by sharing details about your visit.</span>
+                        @error('comment')<span class="gp-error">{{ $message }}</span>@enderror
+                    </div>
+
+                    {{-- Reviewer Name --}}
+                    <div class="gp-form-group">
+                        <label for="guest_name" class="gp-label">Your name</label>
+                        <input type="text" name="guest_name" id="guest_name" class="gp-input @error('guest_name') is-invalid @enderror" placeholder="Enter your name" value="{{ old('guest_name', $appointment->guest_name) }}">
+                        <span class="gp-help">Displayed with your review unless you choose to remain anonymous.</span>
+                        @error('guest_name')<span class="gp-error">{{ $message }}</span>@enderror
+                    </div>
+
+                    {{-- Anonymous --}}
+                    <div style="margin-bottom:16px;">
+                        <label class="gp-check">
+                            <input type="checkbox" name="is_anonymous" value="1" {{ old('is_anonymous') ? 'checked' : '' }}>
+                            <span>Post this review anonymously</span>
+                        </label>
+                        <span class="gp-help">Your name will not be displayed if you choose this option.</span>
+                    </div>
+
+                    {{-- Google Reviews Consent --}}
+                    <div style="margin-bottom:24px;">
+                        <label class="gp-check">
+                            <input type="checkbox" name="consent_google_posting" value="1" {{ old('consent_google_posting') ? 'checked' : '' }}>
+                            <span>I consent to having this review shared on Google Reviews to help other patients find quality care.</span>
+                        </label>
+                    </div>
+
+                    <div style="display:flex;gap:12px;flex-wrap:wrap;">
+                        <button type="submit" class="gp-btn gp-btn-rose gp-btn-lg" style="flex:1;">
+                            <i class="fas fa-paper-plane"></i>
+                            Submit Review
+                        </button>
+                        <a href="{{ route('appointments.guest.show', ['appointment' => $appointment->appointment_number, 'email' => $appointment->guest_email]) }}"
+                           class="gp-btn gp-btn-outline gp-btn-lg" style="flex:1;">
+                            Cancel
+                        </a>
+                    </div>
+                </form>
             </div>
 
-            <form method="POST" action="{{ route('reviews.guest.store') }}">
-                @csrf
-                <input type="hidden" name="appointment_number" value="{{ $appointment->appointment_number }}">
-                <input type="hidden" name="guest_email" value="{{ $appointment->guest_email }}">
-
-                <!-- Rating -->
-                <div class="mb-6">
-                    <label class="block text-sm font-medium text-gray-700 mb-3">
-                        Overall Rating <span class="text-red-500">*</span>
-                    </label>
-                    <div class="flex items-center space-x-2">
-                        <div class="flex space-x-1" id="rating-stars">
-                            @for($i = 1; $i <= 5; $i++)
-                                <button type="button" class="rating-star text-3xl text-gray-300 hover:text-yellow-400 focus:outline-none transition-colors" data-rating="{{ $i }}">
-                                    <i class="fas fa-star"></i>
-                                </button>
-                            @endfor
-                        </div>
-                        <span id="rating-text" class="text-sm text-gray-600 ml-4"></span>
-                    </div>
-                    <input type="hidden" name="rating" id="rating-input" required>
-                    @error('rating')
-                        <p class="text-red-500 text-sm mt-1">{{ $message }}</p>
-                    @enderror
-                </div>
-
-                <!-- Review Comment -->
-                <div class="mb-6">
-                    <label for="comment" class="block text-sm font-medium text-gray-700 mb-2">
-                        Your Review (Optional)
-                    </label>
-                    <textarea name="comment" id="comment" rows="5"
-                              class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                              placeholder="Share your experience with this doctor...">{{ old('comment') }}</textarea>
-                    <p class="text-sm text-gray-500 mt-1">Help other patients by sharing details about your visit.</p>
-                    @error('comment')
-                        <p class="text-red-500 text-sm mt-1">{{ $message }}</p>
-                    @enderror
-                </div>
-
-                <!-- Reviewer Name -->
-                <div class="mb-6">
-                    <label for="guest_name" class="block text-sm font-medium text-gray-700 mb-2">
-                        Your Name
-                    </label>
-                    <input type="text" name="guest_name" id="guest_name"
-                           class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                           placeholder="Enter your name" value="{{ old('guest_name', $appointment->guest_name) }}">
-                    <p class="text-sm text-gray-500 mt-1">This will be displayed with your review unless you choose to remain anonymous.</p>
-                    @error('guest_name')
-                        <p class="text-red-500 text-sm mt-1">{{ $message }}</p>
-                    @enderror
-                </div>
-
-                <!-- Anonymous Option -->
-                <div class="mb-6">
-                    <label class="flex items-center">
-                        <input type="checkbox" name="is_anonymous" value="1" class="rounded border-gray-300 text-primary-600 focus:ring-blue-500" {{ old('is_anonymous') ? 'checked' : '' }}>
-                        <span class="ml-2 text-sm text-gray-700">Post this review anonymously</span>
-                    </label>
-                    <p class="text-sm text-gray-500 mt-1">Your name will not be displayed if you choose this option.</p>
-                </div>
-
-                <!-- Google Reviews Consent -->
-                <div class="mb-8">
-                    <label class="flex items-start">
-                        <input type="checkbox" name="consent_google_posting" value="1" class="rounded border-gray-300 text-primary-600 focus:ring-blue-500 mt-1" {{ old('consent_google_posting') ? 'checked' : '' }}>
-                        <span class="ml-2 text-sm text-gray-700">
-                            I consent to having this review posted on Google Reviews to help other patients find quality healthcare.
-                            <span class="block text-gray-500 mt-1">This helps improve the doctor's online presence and assists other patients in making informed decisions.</span>
-                        </span>
-                    </label>
-                </div>
-
-                <div class="flex flex-col sm:flex-row gap-4">
-                    <button type="submit"
-                            class="flex-1 bg-primary-600 text-white py-3 px-6 rounded-lg hover:bg-primary-700 transition-colors font-medium">
-                        <i class="fas fa-paper-plane mr-2"></i>
-                        Submit Review
-                    </button>
-                    <a href="{{ route('appointments.guest.show', ['appointment' => $appointment->appointment_number, 'email' => $appointment->guest_email]) }}"
-                       class="flex-1 bg-gray-300 text-gray-700 py-3 px-6 rounded-lg hover:bg-gray-400 transition-colors font-medium text-center">
-                        Cancel
-                    </a>
-                </div>
-            </form>
+            {{-- Guidelines --}}
+            <div class="gp-tip-card" style="margin-top:20px;">
+                <h3>Review Guidelines</h3>
+                <ul class="gp-tip-list">
+                    <li><span class="ck">&#10003;</span> <span>Be honest and constructive in your feedback.</span></li>
+                    <li><span class="ck">&#10003;</span> <span>Focus on your experience with the doctor and treatment.</span></li>
+                    <li><span class="ck">&#10003;</span> <span>Avoid sharing sensitive personal medical details.</span></li>
+                    <li><span class="ck">&#10003;</span> <span>Guest reviews require email verification before being published.</span></li>
+                </ul>
+            </div>
         </div>
-
-        <div class="mt-6 p-4 bg-primary-50 rounded-lg">
-            <h3 class="font-medium text-primary-900 mb-2">Review Guidelines</h3>
-            <ul class="text-sm text-primary-800 space-y-1">
-                <li>• Be honest and constructive in your feedback</li>
-                <li>• Focus on your experience with the doctor and treatment</li>
-                <li>• Avoid sharing personal medical information</li>
-                <li>• Guest reviews require email verification before being published</li>
-            </ul>
-        </div>
-    </div>
+    </section>
 </div>
+@endsection
 
+@push('scripts')
 <script>
-document.addEventListener('DOMContentLoaded', function() {
-    const stars = document.querySelectorAll('.rating-star');
-    const ratingInput = document.getElementById('rating-input');
-    const ratingText = document.getElementById('rating-text');
-    const anonymousCheckbox = document.querySelector('input[name="is_anonymous"]');
-    const nameInput = document.getElementById('guest_name');
+document.addEventListener('DOMContentLoaded', function () {
+    var stars = document.querySelectorAll('.rating-star');
+    var ratingInput = document.getElementById('rating-input');
+    var ratingText = document.getElementById('rating-text');
+    var anonymousCheckbox = document.querySelector('input[name="is_anonymous"]');
+    var nameInput = document.getElementById('guest_name');
 
-    const ratingLabels = {
+    var ratingLabels = {
         1: 'Poor',
         2: 'Fair',
         3: 'Good',
@@ -149,60 +159,50 @@ document.addEventListener('DOMContentLoaded', function() {
         5: 'Excellent'
     };
 
-    // Handle star rating
-    stars.forEach((star, index) => {
-        star.addEventListener('click', function() {
-            const rating = parseInt(this.dataset.rating);
+    function paintStars(count) {
+        stars.forEach(function (s, i) {
+            s.classList.toggle('is-on', i < count);
+        });
+    }
+
+    stars.forEach(function (star) {
+        star.addEventListener('click', function () {
+            var rating = parseInt(this.dataset.rating, 10);
             ratingInput.value = rating;
-            ratingText.textContent = ratingLabels[rating];
-
-            // Update star colors
-            stars.forEach((s, i) => {
-                if (i < rating) {
-                    s.classList.remove('text-gray-300');
-                    s.classList.add('text-yellow-400');
-                } else {
-                    s.classList.remove('text-yellow-400');
-                    s.classList.add('text-gray-300');
-                }
-            });
+            ratingText.textContent = ratingLabels[rating] || '';
+            paintStars(rating);
         });
 
-        star.addEventListener('mouseenter', function() {
-            const rating = parseInt(this.dataset.rating);
-            stars.forEach((s, i) => {
-                if (i < rating) {
-                    s.classList.add('text-yellow-400');
-                } else {
-                    s.classList.remove('text-yellow-400');
-                }
-            });
+        star.addEventListener('mouseenter', function () {
+            paintStars(parseInt(this.dataset.rating, 10));
         });
     });
 
-    document.getElementById('rating-stars').addEventListener('mouseleave', function() {
-        const currentRating = parseInt(ratingInput.value) || 0;
-        stars.forEach((s, i) => {
-            if (i < currentRating) {
-                s.classList.add('text-yellow-400');
-                s.classList.remove('text-gray-300');
+    var starsWrap = document.getElementById('rating-stars');
+    if (starsWrap) {
+        starsWrap.addEventListener('mouseleave', function () {
+            paintStars(parseInt(ratingInput.value, 10) || 0);
+        });
+    }
+
+    if (ratingInput && ratingInput.value) {
+        ratingText.textContent = ratingLabels[parseInt(ratingInput.value, 10)] || '';
+        paintStars(parseInt(ratingInput.value, 10) || 0);
+    }
+
+    if (anonymousCheckbox && nameInput) {
+        function syncAnonymous() {
+            if (anonymousCheckbox.checked) {
+                nameInput.disabled = true;
+                nameInput.style.background = '#F8FAFC';
             } else {
-                s.classList.remove('text-yellow-400');
-                s.classList.add('text-gray-300');
+                nameInput.disabled = false;
+                nameInput.style.background = '';
             }
-        });
-    });
-
-    // Handle anonymous checkbox
-    anonymousCheckbox.addEventListener('change', function() {
-        if (this.checked) {
-            nameInput.disabled = true;
-            nameInput.classList.add('bg-gray-100');
-        } else {
-            nameInput.disabled = false;
-            nameInput.classList.remove('bg-gray-100');
         }
-    });
+        anonymousCheckbox.addEventListener('change', syncAnonymous);
+        syncAnonymous();
+    }
 });
 </script>
-@endsection
+@endpush

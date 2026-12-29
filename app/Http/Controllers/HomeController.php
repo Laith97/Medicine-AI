@@ -26,12 +26,28 @@ class HomeController extends Controller
         $professionalYearly = SystemSetting::get('saas_professional_yearly', 300);
 
         // Get real statistics from database
+        $avgRatingRaw = Review::avg('rating');
         $stats = [
             'doctors' => User::where('role', 'doctor')->count(),
             'appointments' => Appointment::count(),
             'patients' => Appointment::distinct('patient_id')->count('patient_id'),
-            'avg_rating' => number_format(Review::avg('rating') ?? 0, 1),
+            'avg_rating' => $avgRatingRaw ? number_format((float) $avgRatingRaw, 1) : null,
         ];
+
+        // Featured approved patient reviews (if available)
+        $featuredReviews = collect();
+        try {
+            $featuredReviews = Review::where('is_approved', true)
+                ->where('rating', '>=', 4)
+                ->whereNotNull('comment')
+                ->where('comment', '!=', '')
+                ->with(['patient', 'doctor.user'])
+                ->latest()
+                ->take(3)
+                ->get();
+        } catch (\Throwable $e) {
+            $featuredReviews = collect();
+        }
 
         // Define SaaS pricing plans (no free plan)
         $pricingPlans = [
@@ -68,6 +84,6 @@ class HomeController extends Controller
             ]
         ];
 
-        return view('main', compact('showPricingSection', 'pricingPlans', 'stats'));
+        return view('main', compact('showPricingSection', 'pricingPlans', 'stats', 'featuredReviews'));
     }
 }

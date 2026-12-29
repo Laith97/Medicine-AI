@@ -1,141 +1,312 @@
-@extends('master')
+@extends('layouts.public')
 
-@section('title', 'About Us')
+@section('title', 'About MedCura AI - Modern Clinical Workspace')
 
 @push('styles')
 <style>
-.hero-premium{background:linear-gradient(180deg, rgba(255,255,255,0.82) 0%, rgba(254,242,242,0.78) 55%, rgba(248,250,252,0.88) 100%), url('{{ asset('demos/medical/images/about-us/page-title/1.jpg') }}') center/cover no-repeat;border-bottom:1px solid #e2e8f0;padding:4rem 0 3.5rem;position:relative;overflow:hidden}
-.hero-premium::before{content:'';position:absolute;top:-40px;right:-80px;width:420px;height:420px;background:radial-gradient(circle, rgba(222,98,98,0.06) 0%, transparent 70%);pointer-events:none}
-.hero-badge{display:inline-flex;align-items:center;gap:0.4rem;background:#ffffff;border:1px solid #e2e8f0;border-radius:99px;padding:0.35rem 0.85rem;font-size:0.72rem;font-weight:600;color:#475569;box-shadow:0 1px 2px rgba(0,0,0,0.04)}
-.hero-badge i{color:#DE6262}
-.hero-title{font-size:2.4rem;font-weight:800;color:#0f172a;letter-spacing:-0.03em;line-height:1.1;margin:1rem 0 0.75rem}
-.hero-title span{color:#DE6262}
-.hero-sub{font-size:1rem;color:#475569;line-height:1.6;max-width:560px}
-.hero-cta{margin-top:1.5rem;display:flex;gap:0.75rem;flex-wrap:wrap}
-.btn-hero-primary{background:#0f172a;color:#ffffff;border:1px solid #0f172a;border-radius:10px;padding:0.7rem 1.25rem;font-weight:600;font-size:0.875rem}
-.btn-hero-primary:hover{background:#1e293b;color:#ffffff}
-.btn-hero-ghost{background:#ffffff;border:1px solid #e2e8f0;color:#334155;border-radius:10px;padding:0.7rem 1.25rem;font-weight:600;font-size:0.875rem}
-.btn-hero-ghost:hover{background:#f8fafc}
-.hero-visual{background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;box-shadow:0 8px 24px rgba(15,23,42,0.06);padding:1.25rem;position:relative}
-.hero-visual-grid{display:grid;grid-template-columns:1fr 1fr;gap:0.75rem}
-.hero-visual-card{background:#f8fafc;border:1px solid #f1f5f9;border-radius:12px;padding:1rem;text-align:center}
-.hero-visual-card i{color:#DE6262;margin-bottom:0.5rem}
-.hero-visual-card strong{display:block;font-size:1.4rem;font-weight:800;color:#0f172a;line-height:1}
-.hero-visual-card span{font-size:0.72rem;color:#64748b;font-weight:500}
-.section-label{font-size:0.68rem;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#DE6262;margin:0 0 0.5rem}
-.section-h{font-size:1.5rem;font-weight:700;color:#0f172a;letter-spacing:-0.02em;margin:0 0 0.5rem}
-.section-p{font-size:0.9rem;color:#64748b;line-height:1.6;margin:0}
-.feature-modern{padding:1.25rem 0;border-bottom:1px solid #f1f5f9}
-.feature-modern:last-child{border-bottom:none}
-.feature-modern-icon{width:40px;height:40px;border-radius:10px;background:#ffffff;border:1px solid #e2e8f0;display:flex;align-items:center;justify-content:center;color:#DE6262;flex-shrink:0}
-.feature-modern h5{font-size:0.95rem;font-weight:600;color:#0f172a;margin:0}
-.feature-modern p{font-size:0.84rem;color:#64748b;margin:0.25rem 0 0;line-height:1.5}
-.stats-bar{background:#0f172a;border-radius:16px;padding:1.5rem;display:grid;grid-template-columns:repeat(4,1fr);gap:1rem}
-.stat-item{text-align:center;color:#ffffff}
-.stat-item strong{display:block;font-size:1.5rem;font-weight:800;line-height:1;color:#ffffff}
-.stat-item span{font-size:0.72rem;color:#94a3b8;font-weight:500}
-@media(max-width:768px){.hero-title{font-size:1.8rem}.stats-bar{grid-template-columns:repeat(2,1fr)}}
+@media (max-width: 1024px) {
+    .about-hero-grid { grid-template-columns: 1fr !important; gap: 28px !important; }
+    .about-work-grid { grid-template-columns: 1fr !important; gap: 28px !important; }
+}
+.about-hero-card {
+    background: rgba(13, 21, 40, 0.88);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 18px;
+    padding: 24px;
+    backdrop-filter: blur(12px);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+}
+.about-hero-card-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    margin-bottom: 10px;
+}
+.about-hero-card-row:last-child { margin-bottom: 0; }
+.about-hero-card-row .ic {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    font-size: 0.95rem;
+}
+.about-hero-card-row strong { display: block; color: #F8FAFC; font-size: 0.9rem; font-weight: 600; }
+.about-hero-card-row span { display: block; color: #94A3B8; font-size: 0.78rem; margin-top: 1px; }
+.about-step-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.about-step-row:last-child { border-bottom: none; }
+.about-step-num {
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    background: rgba(244, 63, 94, 0.18);
+    border: 1px solid rgba(244, 63, 94, 0.36);
+    color: #FDA4AF;
+    font-family: var(--lp-font-display);
+    font-size: 0.76rem;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
 </style>
 @endpush
 
 @section('content')
-<section class="hero-premium">
-    <div class="container position-relative">
-        <div class="row align-items-center g-4">
-            <div class="col-lg-6">
-                <div class="hero-badge"><i class="fas fa-shield-halved"></i> Trusted by 1,200+ professionals</div>
-                <h1 class="hero-title">{{ $aboutTitle ?? 'Healthcare,' }} <span>reimagined</span> with AI</h1>
-                <p class="hero-sub">{{ $aboutTagline ?? 'MedCura unifies clinical decision support, voice assistance and patient growth in one calm, compliant workspace.' }}</p>
-                <div class="hero-cta">
-                    <a href="/register" class="btn-hero-primary">Start free trial</a>
-                    <a href="/doctors" class="btn-hero-ghost">Browse doctors</a>
-                </div>
-                <div class="d-flex align-items-center gap-3 mt-4" style="font-size:0.78rem;color:#64748b">
-                    <span class="d-flex align-items-center gap-1"><i class="fas fa-check" style="color:#10b981"></i> HIPAA compliant</span>
-                    <span class="d-flex align-items-center gap-1"><i class="fas fa-check" style="color:#10b981"></i> No credit card</span>
-                </div>
-            </div>
-            <div class="col-lg-6">
-                <div class="hero-visual">
-                    <div class="hero-visual-grid">
-                        <div class="hero-visual-card"><i class="fas fa-stethoscope fa-lg"></i><strong>15k+</strong><span>Consultations</span></div>
-                        <div class="hero-visual-card"><i class="fas fa-user-md fa-lg"></i><strong>1.2k</strong><span>Professionals</span></div>
-                        <div class="hero-visual-card"><i class="fas fa-calendar-check fa-lg"></i><strong>75k</strong><span>Appointments</span></div>
-                        <div class="hero-visual-card"><i class="fas fa-star fa-lg" style="color:#f59e0b"></i><strong>4.8</strong><span>Satisfaction</span></div>
+@php
+    $accentOrder = ['rose', 'blue', 'cyan', 'emerald', 'violet', 'amber'];
+@endphp
+<div class="gp-page">
+    {{-- ==================== DARK HERO ==================== --}}
+    <section class="gp-hero" aria-labelledby="aboutHeroHeading">
+        <div class="gp-container">
+            <div class="about-hero-grid" style="display:grid;grid-template-columns:1.12fr 0.88fr;gap:36px;align-items:center;">
+                <div>
+                    <div class="gp-hero-badge">
+                        <span class="gp-hero-badge-dot" aria-hidden="true"></span>
+                        About MedCura AI &mdash; Intelligent Medical Workspace
                     </div>
-                    <div class="mt-3 p-3 rounded" style="background:#f8fafc;border:1px solid #f1f5f9;display:flex;align-items:center;gap:0.75rem">
-                        <span class="d-flex align-items-center justify-content-center" style="width:36px;height:36px;border-radius:8px;background:#DE6262;color:#ffffff"><i class="fas fa-microphone"></i></span>
-                        <div><div style="font-size:0.84rem;font-weight:600;color:#0f172a">Voice assistant live</div><div style="font-size:0.72rem;color:#94a3b8">Transcribing · Summarizing · Coding</div></div>
-                        <span class="ms-auto" style="width:8px;height:8px;border-radius:50%;background:#10b981;box-shadow:0 0 0 6px rgba(16,185,129,0.15)"></span>
+                    <h1 id="aboutHeroHeading">
+                        Healthcare, <span class="gp-gradient-text">reimagined</span> with clarity.
+                    </h1>
+                    <p class="gp-hero-sub" style="margin-left:0;">
+                        {{ $aboutTagline ?? 'MedCura AI unifies scheduling, ambient AI documentation, clinical decision support, digital prescriptions, and patient engagement in one calm, secure workspace.' }}
+                    </p>
+
+                    <div class="gp-hero-ctas">
+                        <a href="{{ route('register.doctor') }}" class="lp-btn-rose lp-btn-lg">
+                            Start free trial
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+                        </a>
+                        <a href="{{ route('doctors.index') }}" class="lp-btn-glass lp-btn-lg">
+                            Browse doctors
+                        </a>
+                    </div>
+
+                    <div class="gp-hero-trust" aria-label="Platform highlights">
+                        <span class="gp-trust-item"><span class="gp-trust-check" aria-hidden="true">&#10003;</span> HIPAA-Conscious Design</span>
+                        <span class="gp-trust-item"><span class="gp-trust-check" aria-hidden="true">&#10003;</span> Encrypted Storage &amp; Backups</span>
+                        <span class="gp-trust-item"><span class="gp-trust-check" aria-hidden="true">&#10003;</span> Role-Based Access Control</span>
+                        <span class="gp-trust-item"><span class="gp-trust-check" aria-hidden="true">&#10003;</span> 24/7 Cloud &amp; Mobile Access</span>
+                    </div>
+                </div>
+
+                {{-- Right Dark Preview Card --}}
+                <div class="about-hero-card">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:16px;">
+                        <div style="display:flex;align-items:center;gap:10px;">
+                            <span style="width:8px;height:8px;border-radius:50%;background:#34D399;box-shadow:0 0 10px rgba(52,211,153,0.8);"></span>
+                            <strong style="font-family:var(--lp-font-display);font-size:0.95rem;color:#FFFFFF;">One connected clinical stage</strong>
+                        </div>
+                        <span class="gp-pill gp-pill-dark">Live Workspace</span>
+                    </div>
+
+                    <div class="about-hero-card-row">
+                        <span class="ic" style="background:rgba(244,63,94,0.18);color:#FDA4AF;"><i class="fas fa-microphone"></i></span>
+                        <div>
+                            <strong>Ambient Voice &amp; AI Scribe</strong>
+                            <span>Natural consultations transcribed and structured into SOAP notes</span>
+                        </div>
+                    </div>
+                    <div class="about-hero-card-row">
+                        <span class="ic" style="background:rgba(56,189,248,0.18);color:#7DD3FC;"><i class="fas fa-calendar-alt"></i></span>
+                        <div>
+                            <strong>Smart Scheduling &amp; Telehealth</strong>
+                            <span>Live slots, guest booking, reminders, and video/phone visits</span>
+                        </div>
+                    </div>
+                    <div class="about-hero-card-row">
+                        <span class="ic" style="background:rgba(52,211,153,0.18);color:#6EE7B7;"><i class="fas fa-file-prescription"></i></span>
+                        <div>
+                            <strong>Digital Prescriptions</strong>
+                            <span>History-aware prescribing with interaction safety checks</span>
+                        </div>
+                    </div>
+                    <div class="about-hero-card-row">
+                        <span class="ic" style="background:rgba(139,92,246,0.2);color:#C4B5FD;"><i class="fas fa-shield-halved"></i></span>
+                        <div>
+                            <strong>Secure Practice Operations</strong>
+                            <span>Billing &amp; invoicing, practice analytics, and audit-friendly logs</span>
+                        </div>
                     </div>
                 </div>
             </div>
         </div>
-    </div>
-</section>
+    </section>
 
-<section class="py-5" style="background:#ffffff">
-    <div class="container">
-        <div class="section-label">Platform</div>
-        <h2 class="section-h">Everything for modern practice</h2>
-        <p class="section-p" style="max-width:600px">From intake to follow-up, one consistent interface - no heavy gradients, no clutter.</p>
-        <div class="row g-0 mt-4" style="border:1px solid #e2e8f0;border-radius:12px;overflow:hidden">
-            @foreach($features ?? [] as $feature)
-            <div class="col-md-4">
-                <div class="feature-modern d-flex gap-3 p-4 h-100" style="border-right:1px solid #f1f5f9">
-                    <div class="feature-modern-icon"><i class="{{ $feature['icon'] }}"></i></div>
-                    <div>
-                        <h5>{{ $feature['title'] }}</h5>
-                        <p>{{ $feature['description'] }}</p>
-                    </div>
-                </div>
+    {{-- ==================== PLATFORM FEATURES ==================== --}}
+    <section class="gp-section gp-section-white" aria-labelledby="aboutFeaturesHeading">
+        <div class="gp-container">
+            <div class="gp-sec-head">
+                <span class="gp-sec-eyebrow">Platform Capabilities</span>
+                <h2 id="aboutFeaturesHeading">One stage for the whole practice.</h2>
+                <p>From intake to follow-up, every tool runs in one consistent, uncluttered workspace &mdash; built to reduce admin overhead so clinicians focus on patients.</p>
             </div>
-            @endforeach
-        </div>
-    </div>
-</section>
 
-<section class="py-4" style="background:#f8fafc">
-    <div class="container">
-        <div class="stats-bar">
-            <div class="stat-item"><strong>15,000+</strong><span>Consultations</span></div>
-            <div class="stat-item"><strong>1,200+</strong><span>Professionals</span></div>
-            <div class="stat-item"><strong>75,000+</strong><span>Appointments</span></div>
-            <div class="stat-item"><strong>4.8★</strong><span>Satisfaction</span></div>
-        </div>
-    </div>
-</section>
-
-<section class="py-5" style="background:#ffffff">
-    <div class="container">
-        <div class="row g-4">
-            <div class="col-lg-6">
-                <div class="section-label">Workflow</div>
-                <h2 class="section-h">{{ $whatWeDoTitle ?? 'What we do, clearly' }}</h2>
-                <p class="section-p mb-4">{{ $whatWeDoDescription ?? 'Intake, transcription, diagnosis support and patient communication without switching tools.' }}</p>
-                @foreach($whatWeDoFeatures ?? [] as $f)
-                <div class="d-flex gap-3 mb-3">
-                    <span class="d-flex align-items-center justify-content-center flex-shrink-0" style="width:32px;height:32px;border-radius:8px;background:#f8fafc;border:1px solid #e2e8f0;color:#DE6262"><i class="{{ $f['icon'] }}" style="font-size:0.85rem"></i></span>
-                    <span style="font-size:0.875rem;color:#334155;line-height:1.5">{{ $f['description'] }}</span>
-                </div>
+            <div class="gp-grid gp-grid-3">
+                @foreach($features ?? [] as $idx => $feature)
+                    <article class="gp-feature-card">
+                        <span class="gp-feat-icon {{ $accentOrder[$idx % count($accentOrder)] }}" aria-hidden="true">
+                            <i class="{{ $feature['icon'] }}"></i>
+                        </span>
+                        <div>
+                            <h3>{{ $feature['title'] }}</h3>
+                            <p>{{ $feature['description'] }}</p>
+                        </div>
+                    </article>
                 @endforeach
             </div>
-            <div class="col-lg-6">
-                <div class="p-4" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px">
-                    <h4 style="font-size:1rem;font-weight:600;color:#0f172a;margin:0 0 0.5rem">How it works</h4>
-                    <div class="d-flex justify-content-between text-center">
-                        @foreach([['user-plus','Register'],['cog','Setup'],['stethoscope','Care'],['users','Manage'],['chart-line','Grow']] as $s)
-                        <div style="flex:1">
-                            <div class="mx-auto d-flex align-items-center justify-content-center" style="width:40px;height:40px;border-radius:50%;background:#0f172a;color:#ffffff"><i class="fas fa-{{ $s[0] }}" style="font-size:0.85rem"></i></div>
-                            <div style="font-size:0.75rem;font-weight:600;color:#0f172a;margin-top:0.4rem">{{ $s[1] }}</div>
-                        </div>
-                        @if(!$loop->last)<div style="flex:0 0 12px;height:1px;background:#e2e8f0;margin-top:20px"></div>@endif
+        </div>
+    </section>
+
+    {{-- ==================== LIVE PLATFORM NUMBERS ==================== --}}
+    <section class="gp-section gp-section-soft" aria-label="Platform statistics">
+        <div class="gp-container">
+            <div class="gp-stats-strip">
+                <div class="stat-item">
+                    <strong>{{ number_format(max((int) ($stats['doctors'] ?? 0), 0)) }}+</strong>
+                    <span>Doctors on platform</span>
+                </div>
+                <div class="stat-item">
+                    <strong>{{ number_format(max((int) ($stats['appointments'] ?? 0), 0)) }}+</strong>
+                    <span>Appointments managed</span>
+                </div>
+                <div class="stat-item">
+                    <strong>{{ number_format(max((int) ($stats['patients'] ?? 0), 0)) }}+</strong>
+                    <span>Patient profiles</span>
+                </div>
+                <div class="stat-item">
+                    <strong>24/7</strong>
+                    <span>Cloud &amp; mobile access</span>
+                </div>
+            </div>
+            <p style="text-align:center;font-size:0.78rem;color:var(--lp-muted);margin-top:12px;">
+                Live counts from the MedCura AI platform database.
+            </p>
+        </div>
+    </section>
+
+    {{-- ==================== DARK: WHAT WE DO ==================== --}}
+    <section class="gp-section gp-section-dark" aria-labelledby="aboutWorkHeading">
+        <div class="gp-container">
+            <div class="about-work-grid" style="display:grid;grid-template-columns:1.15fr 0.85fr;gap:36px;align-items:start;">
+                <div>
+                    <span class="gp-sec-eyebrow">Our Focus</span>
+                    <h2 id="aboutWorkHeading" style="font-size:clamp(1.65rem,3vw,2.2rem);color:#FFFFFF;margin-bottom:12px;">
+                        {{ $whatWeDoTitle ?? 'What we do, clearly.' }}
+                    </h2>
+                    <p style="color:#94A3B8;font-size:0.95rem;line-height:1.65;margin-bottom:24px;">
+                        {{ $whatWeDoDescription ?? 'MedCura AI gives doctors and patients a shared, reliable digital foundation for everyday care.' }}
+                    </p>
+
+                    <div style="display:grid;grid-template-columns:1fr;gap:10px;">
+                        @foreach($whatWeDoFeatures ?? [] as $f)
+                            <div style="display:flex;align-items:flex-start;gap:12px;padding:12px 14px;border-radius:12px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);">
+                                <span style="width:34px;height:34px;border-radius:9px;background:rgba(56,189,248,0.14);border:1px solid rgba(56,189,248,0.26);color:#7DD3FC;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;font-size:0.86rem;">
+                                    <i class="{{ $f['icon'] }}"></i>
+                                </span>
+                                <span style="font-size:0.88rem;color:#CBD5E1;line-height:1.55;">{{ $f['description'] }}</span>
+                            </div>
                         @endforeach
                     </div>
-                    <a href="/register" class="btn w-100 mt-4" style="background:#DE6262;color:#ffffff;border-radius:8px;font-weight:600;font-size:0.875rem;padding:0.65rem">Get started</a>
+                </div>
+
+                {{-- Right: How it works card --}}
+                <div class="gp-card-dark" style="padding:26px;">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;">
+                        <h3 style="font-size:1.05rem;font-weight:700;color:#FFFFFF;">How it works</h3>
+                        <span class="gp-pill" style="background:rgba(52,211,153,0.16);color:#6EE7B7;border:1px solid rgba(52,211,153,0.3);">5 Steps</span>
+                    </div>
+                    <p style="font-size:0.84rem;color:#94A3B8;line-height:1.55;margin-bottom:16px;">
+                        A clean workflow from onboarding to daily patient care.
+                    </p>
+
+                    @php
+                        $steps = [
+                            ['01', 'user-plus', 'Register', 'Create a profile in seconds as a clinician or patient.'],
+                            ['02', 'sliders', 'Setup', 'Configure availability, reminders, specialty, and clinical defaults.'],
+                            ['03', 'stethoscope', 'Care', 'Run consultations with ambient scribe, telehealth, and copilot.'],
+                            ['04', 'users', 'Manage', 'Track charts, prescriptions, billing, and follow-ups in one place.'],
+                            ['05', 'chart-line', 'Grow', 'Use practice analytics and patient reviews to improve outcomes.'],
+                        ];
+                    @endphp
+
+                    <div style="margin-bottom:20px;">
+                        @foreach($steps as $s)
+                            <div class="about-step-row">
+                                <span class="about-step-num">{{ $s[0] }}</span>
+                                <span style="width:24px;color:#7DD3FC;text-align:center;font-size:0.82rem;"><i class="fas fa-{{ $s[1] }}"></i></span>
+                                <div>
+                                    <strong style="display:block;font-size:0.87rem;color:#F8FAFC;">{{ $s[2] }}</strong>
+                                    <span style="display:block;font-size:0.77rem;color:#94A3B8;line-height:1.4;">{{ $s[3] }}</span>
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+
+                    <a href="{{ route('register.doctor') }}" class="gp-btn gp-btn-rose gp-btn-block">
+                        Get started free
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+                    </a>
                 </div>
             </div>
         </div>
-    </div>
-</section>
+    </section>
+
+    {{-- ==================== SECURITY & PRINCIPLES ==================== --}}
+    <section class="gp-section gp-section-white" aria-labelledby="aboutSecurityHeading">
+        <div class="gp-container">
+            <div class="gp-sec-head">
+                <span class="gp-sec-eyebrow">Trust &amp; Architecture</span>
+                <h2 id="aboutSecurityHeading">Built for privacy, reliability, and clarity.</h2>
+                <p>We keep clinical data protected with layered security practices and transparent, role-aware workflows.</p>
+            </div>
+
+            <div class="gp-grid gp-grid-3">
+                <article class="gp-card gp-card-pad">
+                    <span class="gp-feat-icon rose" style="margin-bottom:14px;" aria-hidden="true"><i class="fas fa-lock"></i></span>
+                    <h3 style="font-size:1rem;color:var(--lp-ink);margin-bottom:6px;">Encrypted Storage &amp; Backups</h3>
+                    <p style="font-size:0.87rem;color:var(--lp-muted);line-height:1.58;">Sensitive records and backups are encrypted in transit and at rest to protect patient confidentiality.</p>
+                </article>
+                <article class="gp-card gp-card-pad">
+                    <span class="gp-feat-icon blue" style="margin-bottom:14px;" aria-hidden="true"><i class="fas fa-user-shield"></i></span>
+                    <h3 style="font-size:1rem;color:var(--lp-ink);margin-bottom:6px;">Role-Based Access Control</h3>
+                    <p style="font-size:0.87rem;color:var(--lp-muted);line-height:1.58;">Doctors, patients, staff sub-users, and administrators each see only the records and tools relevant to their role.</p>
+                </article>
+                <article class="gp-card gp-card-pad">
+                    <span class="gp-feat-icon emerald" style="margin-bottom:14px;" aria-hidden="true"><i class="fas fa-clipboard-check"></i></span>
+                    <h3 style="font-size:1rem;color:var(--lp-ink);margin-bottom:6px;">Audit-Friendly Logs</h3>
+                    <p style="font-size:0.87rem;color:var(--lp-muted);line-height:1.58;">Activity logging and secure session controls help practices maintain HIPAA-conscious compliance oversight.</p>
+                </article>
+            </div>
+        </div>
+    </section>
+
+    {{-- ==================== FINAL CTA ==================== --}}
+    <section class="gp-cta-banner-wrap">
+        <div class="gp-container">
+            <div class="gp-cta-banner">
+                <h2>The finale is yours to write.</h2>
+                <p>Bring scheduling, ambient AI documentation, prescriptions, and patient engagement together in one modern practice workspace.</p>
+                <div class="gp-cta-actions">
+                    <a href="{{ route('register.doctor') }}" class="lp-btn-rose lp-btn-lg">Try MedCura AI Free</a>
+                    <a href="{{ route('contact') }}" class="lp-btn-glass lp-btn-lg">Book a Live Demo</a>
+                </div>
+            </div>
+        </div>
+    </section>
+</div>
 @endsection

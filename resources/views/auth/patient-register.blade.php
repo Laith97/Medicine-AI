@@ -1,99 +1,151 @@
-@extends('master')
+@extends('layouts.public')
 
-@section('title', 'Create Patient Account')
-
-@push('styles')
-<style>
-.auth-page{background:#f8fafc;min-height:calc(100vh - 52px);display:flex;align-items:center;justify-content:center;padding:2rem 1rem}
-.auth-card{background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;box-shadow:0 1px 3px rgba(0,0,0,0.05),0 4px 12px rgba(0,0,0,0.04);padding:2rem;width:100%;max-width:480px}
-.auth-eyebrow{font-size:0.68rem;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:#94a3b8;display:flex;align-items:center;justify-content:center;gap:0.4rem;margin-bottom:0.75rem}
-.auth-eyebrow i{color:#3b82f6}
-.auth-title{font-size:1.45rem;font-weight:700;color:#0f172a;letter-spacing:-0.02em;margin:0 0 0.35rem;text-align:center}
-.auth-subtitle{font-size:0.875rem;color:#64748b;margin:0 0 1.5rem;text-align:center}
-.form-label{font-size:0.84rem;font-weight:500;color:#334155;margin-bottom:0.35rem}
-.auth-input{border:1px solid #e2e8f0 !important;border-radius:8px !important;padding:0.6rem 0.85rem !important;font-size:0.875rem !important;background:#ffffff !important}
-.auth-input:focus{border-color:#3b82f6 !important;box-shadow:0 0 0 3px rgba(59,130,246,0.12) !important}
-.auth-btn{background:#2563eb;border:1px solid #2563eb;border-radius:8px;padding:0.65rem 1rem;font-weight:600;font-size:0.875rem;color:#ffffff;width:100%}
-.auth-btn:hover{background:#1d4ed8;border-color:#1d4ed8;color:#ffffff}
-.password-strength-meter{margin-top:0.5rem}
-.strength-bars{display:flex;gap:4px;margin-bottom:0.25rem}
-.strength-bar{height:4px;flex:1;background:#e2e8f0;border-radius:2px}
-.strength-bar.weak{background:#ef4444}.strength-bar.fair{background:#f59e0b}.strength-bar.good{background:#10b981}.strength-bar.strong{background:#059669}
-.strength-text small{font-size:0.72rem;color:#94a3b8}
-</style>
-@endpush
+@section('title', 'Create Patient Account - MedCura AI')
 
 @section('content')
-<div class="auth-page">
-    <div class="auth-card">
-        <div class="auth-eyebrow"><i class="fas fa-user-injured"></i> Patient Portal</div>
-        <h1 class="auth-title">Create patient account</h1>
-        <p class="auth-subtitle">Book appointments and manage your health</p>
+<div class="gp-page">
+    <section class="gp-auth-page">
+        <div class="gp-container">
+            <div class="gp-auth-shell is-narrow">
+                <aside class="gp-auth-aside">
+                    <div>
+                        <img src="{{ asset('images/medcura-ai-logo-transparent.png') }}"
+                             alt="MedCura AI"
+                             class="gp-auth-aside-logo"
+                             width="104"
+                             height="64"
+                             decoding="async">
+                        <h2>Your care, <span class="gp-gradient-text">all in one place.</span></h2>
+                        <p>Create a patient account to book verified doctors, track appointments, and manage your health visits effortlessly.</p>
+                        <ul class="gp-trust-list">
+                            <li><span class="ck">&#10003;</span> <span>Instant booking with verified doctors</span></li>
+                            <li><span class="ck">&#10003;</span> <span>Automated email &amp; SMS reminders</span></li>
+                            <li><span class="ck">&#10003;</span> <span>Encrypted records &amp; private appointments</span></li>
+                        </ul>
+                    </div>
+                    <div class="gp-auth-aside-foot">
+                        Are you a clinician? <a href="{{ route('register.doctor') }}" style="color:#FDA4AF;font-weight:600;">Register as a doctor</a>
+                    </div>
+                </aside>
 
-        <form method="POST" action="{{ route('patient.register.store') }}" class="mt-4">
-            @csrf
-            <div class="mb-3">
-                <label for="name" class="form-label">Full name</label>
-                <input id="name" name="name" type="text" required class="form-control auth-input @error('name') is-invalid @enderror" placeholder="Jane Doe" value="{{ old('name') }}">
-                @error('name')<div class="invalid-feedback">{{ $message }}</div>@enderror
-            </div>
-            <div class="mb-3">
-                <label for="email" class="form-label">Email address</label>
-                <input id="email" name="email" type="email" required class="form-control auth-input @error('email') is-invalid @enderror" placeholder="you@example.com" value="{{ old('email') }}">
-                @error('email')<div class="invalid-feedback">{{ $message }}</div>@enderror
-            </div>
-            <div class="mb-3">
-                <label for="phone" class="form-label">Phone number</label>
-                <input id="phone" name="phone" type="tel" required class="form-control auth-input @error('phone') is-invalid @enderror" placeholder="+1 234 567 890" value="{{ old('phone') }}">
-                @error('phone')<div class="invalid-feedback">{{ $message }}</div>@enderror
-            </div>
-            <div class="row g-3">
-                <div class="col-6">
-                    <div class="mb-3">
-                        <label for="date_of_birth" class="form-label">Date of birth</label>
-                        <input id="date_of_birth" name="date_of_birth" type="date" required class="form-control auth-input @error('date_of_birth') is-invalid @enderror" max="{{ date('Y-m-d') }}" value="{{ old('date_of_birth') }}">
-                        @error('date_of_birth')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                <div class="gp-auth-card">
+                    <div class="gp-auth-eyebrow">
+                        <span class="dot" aria-hidden="true"></span>
+                        Patient Portal
+                    </div>
+                    <h1 class="gp-auth-title">Create your patient account</h1>
+                    <p class="gp-auth-subtitle">Book doctors and manage appointments in seconds.</p>
+
+                    <form method="POST" action="{{ route('patient.register.store') }}">
+                        @csrf
+
+                        <div class="gp-form-row">
+                            <div class="gp-form-group">
+                                <label for="name" class="gp-label">Full name <span class="req">*</span></label>
+                                <input id="name" name="name" type="text" required class="gp-input @error('name') is-invalid @enderror" placeholder="Jane Doe" value="{{ old('name') }}">
+                                @error('name')<span class="gp-error">{{ $message }}</span>@enderror
+                            </div>
+                            <div class="gp-form-group">
+                                <label for="email" class="gp-label">Email address <span class="req">*</span></label>
+                                <input id="email" name="email" type="email" required class="gp-input @error('email') is-invalid @enderror" placeholder="you@example.com" value="{{ old('email') }}">
+                                @error('email')<span class="gp-error">{{ $message }}</span>@enderror
+                            </div>
+                        </div>
+
+                        <div class="gp-form-group">
+                            <label for="phone" class="gp-label">Phone number</label>
+                            <input id="phone" name="phone" type="tel" required class="gp-input @error('phone') is-invalid @enderror" placeholder="+1 234 567 890" value="{{ old('phone') }}">
+                            @error('phone')<span class="gp-error">{{ $message }}</span>@enderror
+                        </div>
+
+                        <div class="gp-form-row">
+                            <div class="gp-form-group">
+                                <label for="date_of_birth" class="gp-label">Date of birth <span class="req">*</span></label>
+                                <input id="date_of_birth" name="date_of_birth" type="date" required class="gp-input @error('date_of_birth') is-invalid @enderror" max="{{ date('Y-m-d') }}" value="{{ old('date_of_birth') }}">
+                                @error('date_of_birth')<span class="gp-error">{{ $message }}</span>@enderror
+                            </div>
+                            <div class="gp-form-group">
+                                <label for="gender" class="gp-label">Gender <span class="req">*</span></label>
+                                <select id="gender" name="gender" required class="gp-select @error('gender') is-invalid @enderror">
+                                    <option value="">Select</option>
+                                    <option value="male" {{ old('gender')=='male'?'selected':'' }}>Male</option>
+                                    <option value="female" {{ old('gender')=='female'?'selected':'' }}>Female</option>
+                                    <option value="other" {{ old('gender')=='other'?'selected':'' }}>Other</option>
+                                </select>
+                                @error('gender')<span class="gp-error">{{ $message }}</span>@enderror
+                            </div>
+                        </div>
+
+                        <div class="gp-form-row">
+                            <div class="gp-form-group">
+                                <label for="password" class="gp-label">Password <span class="req">*</span></label>
+                                <div class="gp-input-wrap">
+                                    <input id="password" name="password" type="password" required class="gp-input has-toggle @error('password') is-invalid @enderror" placeholder="Create password" onkeyup="checkPasswordStrength(this.value)">
+                                    <button type="button" class="gp-password-toggle" aria-label="Show password" onclick="gpTogglePassword('password', this)">
+                                        <i class="fas fa-eye" aria-hidden="true"></i>
+                                    </button>
+                                </div>
+                                <div class="gp-strength">
+                                    <div class="gp-strength-bars">
+                                        <div class="gp-strength-bar"></div>
+                                        <div class="gp-strength-bar"></div>
+                                        <div class="gp-strength-bar"></div>
+                                        <div class="gp-strength-bar"></div>
+                                    </div>
+                                    <small id="password-strength-text" class="gp-strength-text">Enter a password</small>
+                                </div>
+                                @error('password')<span class="gp-error">{{ $message }}</span>@enderror
+                            </div>
+                            <div class="gp-form-group">
+                                <label for="password_confirmation" class="gp-label">Confirm password <span class="req">*</span></label>
+                                <input id="password_confirmation" name="password_confirmation" type="password" required class="gp-input" placeholder="Repeat password">
+                            </div>
+                        </div>
+
+                        <div class="gp-form-group" style="margin-top:4px;">
+                            <label class="gp-check" for="terms">
+                                <input id="terms" name="terms" type="checkbox" required>
+                                <span>I agree to the <a href="#" style="color:#2563EB;font-weight:600;">Terms</a> and <a href="#" style="color:#2563EB;font-weight:600;">Privacy Policy</a></span>
+                            </label>
+                            @error('terms')<span class="gp-error">{{ $message }}</span>@enderror
+                        </div>
+
+                        <button type="submit" class="gp-btn gp-btn-dark gp-btn-lg gp-btn-block">
+                            Create patient account
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+                        </button>
+                    </form>
+
+                    <div class="gp-auth-footer-link">
+                        Already have an account?
+                        <a href="{{ route('login') }}">Sign in</a>
                     </div>
                 </div>
-                <div class="col-6">
-                    <div class="mb-3">
-                        <label for="gender" class="form-label">Gender</label>
-                        <select id="gender" name="gender" required class="form-select auth-input @error('gender') is-invalid @enderror">
-                            <option value="">Select</option>
-                            <option value="male" {{ old('gender')=='male'?'selected':'' }}>Male</option>
-                            <option value="female" {{ old('gender')=='female'?'selected':'' }}>Female</option>
-                            <option value="other" {{ old('gender')=='other'?'selected':'' }}>Other</option>
-                        </select>
-                        @error('gender')<div class="invalid-feedback">{{ $message }}</div>@enderror
-                    </div>
-                </div>
             </div>
-            <div class="mb-3">
-                <label for="password" class="form-label">Password</label>
-                <input id="password" name="password" type="password" required class="form-control auth-input @error('password') is-invalid @enderror" placeholder="Create password" onkeyup="checkPasswordStrength(this.value)">
-                <div class="password-strength-meter">
-                    <div class="strength-bars"><div class="strength-bar"></div><div class="strength-bar"></div><div class="strength-bar"></div><div class="strength-bar"></div></div>
-                    <div class="strength-text"><small id="password-strength-text">Enter a password</small></div>
-                </div>
-                @error('password')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
-            </div>
-            <div class="mb-3">
-                <label for="password_confirmation" class="form-label">Confirm password</label>
-                <input id="password_confirmation" name="password_confirmation" type="password" required class="form-control auth-input" placeholder="Repeat password">
-            </div>
-            <div class="form-check mb-4">
-                <input id="terms" name="terms" type="checkbox" required class="form-check-input">
-                <label for="terms" class="form-check-label" style="font-size:0.84rem;color:#475569">I agree to the <a href="#" style="color:#2563eb;text-decoration:none">Terms</a> and <a href="#" style="color:#2563eb;text-decoration:none">Privacy Policy</a></label>
-                @error('terms')<div class="text-danger small">{{ $message }}</div>@enderror
-            </div>
-            <button type="submit" class="auth-btn">Create account</button>
-            <div class="text-center mt-4 pt-3 border-top" style="border-color:#f1f5f9 !important">
-                <span style="font-size:0.84rem;color:#64748b">Already have an account?</span> <a href="{{ route('login') }}" style="color:#2563eb;font-weight:600;text-decoration:none;font-size:0.84rem">Sign in</a>
-            </div>
-        </form>
-    </div>
+        </div>
+    </section>
 </div>
-<script>
-function checkPasswordStrength(p){const b=document.querySelectorAll('.strength-bar'),t=document.getElementById('password-strength-text');let s=0;if(p.length>=8)s++;if(p.match(/[a-z]/)&&p.match(/[A-Z]/))s++;if(p.match(/[0-9]/))s++;if(p.match(/[^a-zA-Z0-9]/))s++;const l=['Enter a password','Weak','Fair','Good','Strong'],c=['','weak','fair','good','strong'];b.forEach((e,i)=>{e.className='strength-bar';if(i<s)e.classList.add(c[s])});t.className=c[s];t.textContent=l[s]}
-</script>
 @endsection
+
+@push('scripts')
+<script>
+function checkPasswordStrength(p) {
+    var b = document.querySelectorAll('.gp-strength-bar');
+    var t = document.getElementById('password-strength-text');
+    var s = 0;
+    if (p.length >= 8) s++;
+    if (p.match(/[a-z]/) && p.match(/[A-Z]/)) s++;
+    if (p.match(/[0-9]/)) s++;
+    if (p.match(/[^a-zA-Z0-9]/)) s++;
+    var l = ['Enter a password', 'Weak', 'Fair', 'Good', 'Strong'];
+    var c = ['', 'weak', 'fair', 'good', 'strong'];
+    b.forEach(function (e, i) {
+        e.className = 'gp-strength-bar' + (i < s ? ' ' + c[s] : '');
+    });
+    if (t) {
+        t.className = 'gp-strength-text' + (c[s] ? ' ' + c[s] : '');
+        t.textContent = l[s];
+    }
+}
+</script>
+@endpush

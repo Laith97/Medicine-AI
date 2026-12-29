@@ -1,123 +1,133 @@
-@extends('master')
+@extends('layouts.public')
 
-@section('title', 'Your Appointments')
+@section('title', 'Your Appointments - MedCura AI')
 
 @section('content')
-<div class="min-h-screen bg-gray-50 py-8">
-    <div class="max-w-4xl mx-auto px-4">
-        <div class="mb-8">
-            <h1 class="text-3xl font-bold text-gray-900 mb-2">Your Appointments</h1>
-            <p class="text-gray-600">Manage your appointments and leave reviews</p>
+<div class="gp-page">
+    <section class="gp-hero" aria-labelledby="guestListHeading">
+        <div class="gp-container-narrow">
+            <a href="{{ route('appointments.guest.lookup') }}" class="gp-breadcrumb">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+                Back to Lookup
+            </a>
+            <div class="gp-hero-centered">
+                <div class="gp-hero-badge">
+                    <span class="gp-hero-badge-dot" aria-hidden="true"></span>
+                    Your Bookings
+                </div>
+                <h1 id="guestListHeading">
+                    Your <span class="gp-gradient-text">appointments.</span>
+                </h1>
+                <p class="gp-hero-sub">
+                    Manage your upcoming visits, verify bookings, and share feedback after completed appointments.
+                </p>
+            </div>
         </div>
+    </section>
 
-        <div class="space-y-6">
-            @foreach($appointments as $appointment)
-                <div class="bg-white rounded-lg shadow-md p-6">
-                    <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between">
-                        <div class="flex-1">
-                            <div class="flex items-center mb-4">
-                                @if($appointment->doctor->profile_image)
-                                    <img src="{{ asset('storage/' . $appointment->doctor->profile_image) }}"
-                                         alt="{{ $appointment->doctor->user->name }}"
-                                         class="w-12 h-12 rounded-full object-cover">
-                                @else
-                                    <div class="w-12 h-12 rounded-full bg-primary-100 flex items-center justify-center">
-                                        <i class="fas fa-user-md text-primary-600"></i>
+    <section class="gp-section gp-section-soft">
+        <div class="gp-container-narrow">
+            @if($appointments->count() > 0)
+                <div style="display:flex;flex-direction:column;gap:18px;">
+                    @foreach($appointments as $appointment)
+                        @php
+                            $statusClass = match($appointment->status) {
+                                'confirmed' => 'gp-pill-emerald',
+                                'pending' => 'gp-pill-amber',
+                                'cancelled' => 'gp-pill-rose',
+                                'completed' => 'gp-pill-cyan',
+                                default => 'gp-pill-slate',
+                            };
+                            $rawDocName = trim((string) $appointment->doctor->user->name);
+                            $doctorName = \Illuminate\Support\Str::startsWith(strtolower($rawDocName), ['dr.', 'dr ']) ? $rawDocName : 'Dr. ' . $rawDocName;
+                        @endphp
+                        <article class="gp-card gp-card-pad">
+                            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-bottom:14px;margin-bottom:16px;border-bottom:1px solid var(--lp-border-light);">
+                                <div style="display:flex;align-items:center;gap:12px;">
+                                    <div class="gp-doc-avatar" style="width:48px;height:48px;transform:none;border-width:2px;box-shadow:0 2px 8px rgba(15,23,42,0.1);">
+                                        @if($appointment->doctor->profile_image && \Illuminate\Support\Facades\Storage::disk('public')->exists($appointment->doctor->profile_image))
+                                            <img src="{{ asset('storage/' . $appointment->doctor->profile_image) }}" alt="{{ $appointment->doctor->user->name }}">
+                                        @else
+                                            <i class="fas fa-user-md"></i>
+                                        @endif
                                     </div>
+                                    <div>
+                                        <strong style="display:block;font-family:var(--lp-font-display);font-size:1rem;color:var(--lp-ink);">{{ $doctorName }}</strong>
+                                        <span style="font-size:0.82rem;color:var(--lp-rose-deep);font-weight:600;">{{ $appointment->doctor->specialty->name ?? 'General Practice' }}</span>
+                                    </div>
+                                </div>
+                                <span class="gp-pill {{ $statusClass }}">{{ ucfirst($appointment->status) }}</span>
+                            </div>
+
+                            <div class="gp-detail-grid" style="margin-bottom:16px;">
+                                <div class="gp-detail-item">
+                                    <span class="lbl">Appointment #</span>
+                                    <span class="val">#{{ $appointment->appointment_number }}</span>
+                                </div>
+                                <div class="gp-detail-item">
+                                    <span class="lbl">Date &amp; Time</span>
+                                    <span class="val">{{ $appointment->appointment_date->format('M j, Y') }} &middot; {{ $appointment->appointment_date->format('g:i A') }}</span>
+                                </div>
+                                <div class="gp-detail-item">
+                                    <span class="lbl">Visit Type</span>
+                                    <span class="val">{{ ucfirst(str_replace('_', ' ', $appointment->appointment_type)) }}</span>
+                                </div>
+                                <div class="gp-detail-item">
+                                    <span class="lbl">Reason for Visit</span>
+                                    <span class="val">{{ $appointment->reason ?: 'General consultation' }}</span>
+                                </div>
+                            </div>
+
+                            <div style="display:flex;flex-wrap:wrap;gap:10px;padding-top:14px;border-top:1px solid var(--lp-border-light);">
+                                <a href="{{ route('appointments.guest.show', ['appointment' => $appointment->appointment_number, 'email' => $appointment->guest_email]) }}"
+                                   class="gp-btn gp-btn-dark gp-btn-sm">
+                                    <i class="fas fa-eye"></i> View Details
+                                </a>
+
+                                @if($appointment->status === 'completed' && !$appointment->review)
+                                    <a href="{{ route('reviews.guest.create', ['appointment' => $appointment->appointment_number, 'email' => $appointment->guest_email]) }}"
+                                       class="gp-btn gp-btn-emerald gp-btn-sm">
+                                        <i class="fas fa-star"></i> Leave Review
+                                    </a>
+                                @elseif($appointment->review)
+                                    <a href="{{ route('reviews.guest.show', ['appointment' => $appointment->appointment_number, 'email' => $appointment->guest_email]) }}"
+                                       class="gp-btn gp-btn-outline gp-btn-sm">
+                                        <i class="fas fa-star"></i> View Review
+                                    </a>
                                 @endif
-                                <div class="ml-3">
-                                    <h3 class="font-semibold text-gray-900">{{ $appointment->doctor->user->name }}</h3>
-                                    <p class="text-sm text-gray-600">{{ $appointment->doctor->specialty->name }}</p>
-                                </div>
+
+                                @if($appointment->canBeCancelled())
+                                    <form method="POST" action="{{ route('appointments.guest.cancel', $appointment->appointment_number) }}" style="margin:0;">
+                                        @csrf
+                                        <input type="hidden" name="email" value="{{ $appointment->guest_email }}">
+                                        <button type="submit"
+                                                class="gp-btn gp-btn-danger-soft gp-btn-sm"
+                                                onclick="return confirm('Are you sure you want to cancel this appointment?')">
+                                            <i class="fas fa-times"></i> Cancel
+                                        </button>
+                                    </form>
+                                @endif
                             </div>
-
-                            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
-                                <div>
-                                    <p class="text-sm text-gray-500">Appointment #</p>
-                                    <p class="font-medium">{{ $appointment->appointment_number }}</p>
-                                </div>
-                                <div>
-                                    <p class="text-sm text-gray-500">Date & Time</p>
-                                    <p class="font-medium">{{ $appointment->appointment_date->format('M j, Y') }}</p>
-                                    <p class="text-sm text-gray-600">{{ $appointment->appointment_date->format('g:i A') }}</p>
-                                </div>
-                                <div>
-                                    <p class="text-sm text-gray-500">Status</p>
-                                    <span class="inline-flex px-2 py-1 text-xs font-semibold rounded-full
-                                        @if($appointment->status === 'confirmed') bg-green-100 text-green-800
-                                        @elseif($appointment->status === 'pending') bg-yellow-100 text-yellow-800
-                                        @elseif($appointment->status === 'cancelled') bg-red-100 text-red-800
-                                        @elseif($appointment->status === 'completed') bg-primary-100 text-primary-800
-                                        @else bg-gray-100 text-gray-800 @endif">
-                                        {{ ucfirst($appointment->status) }}
-                                    </span>
-                                </div>
-                            </div>
-
-                            <div class="mb-4">
-                                <p class="text-sm text-gray-500">Reason for Visit</p>
-                                <p class="text-gray-900">{{ $appointment->reason }}</p>
-                            </div>
-                        </div>
-
-                        <div class="flex flex-col sm:flex-row lg:flex-col gap-2 lg:ml-6">
-                            <a href="{{ route('appointments.guest.show', ['appointment' => $appointment->appointment_number, 'email' => $appointment->guest_email]) }}"
-                               class="inline-flex items-center justify-center px-4 py-2 bg-primary-600 text-white text-sm font-medium rounded-lg hover:bg-primary-700 transition-colors">
-                                <i class="fas fa-eye mr-2"></i>
-                                View Details
-                            </a>
-
-                            @if($appointment->status === 'completed' && !$appointment->review)
-                                <a href="{{ route('reviews.guest.create', ['appointment' => $appointment->appointment_number, 'email' => $appointment->guest_email]) }}"
-                                   class="inline-flex items-center justify-center px-4 py-2 bg-green-600 text-white text-sm font-medium rounded-lg hover:bg-green-700 transition-colors">
-                                    <i class="fas fa-star mr-2"></i>
-                                    Leave Review
-                                </a>
-                            @elseif($appointment->review)
-                                <a href="{{ route('reviews.guest.show', ['appointment' => $appointment->appointment_number, 'email' => $appointment->guest_email]) }}"
-                                   class="inline-flex items-center justify-center px-4 py-2 bg-gray-600 text-white text-sm font-medium rounded-lg hover:bg-gray-700 transition-colors">
-                                    <i class="fas fa-star mr-2"></i>
-                                    View Review
-                                </a>
-                            @endif
-
-                            @if($appointment->canBeCancelled())
-                                <form method="POST" action="{{ route('appointments.guest.cancel', $appointment->appointment_number) }}" class="inline">
-                                    @csrf
-                                    <input type="hidden" name="email" value="{{ $appointment->guest_email }}">
-                                    <button type="submit"
-                                            class="w-full inline-flex items-center justify-center px-4 py-2 bg-red-600 text-white text-sm font-medium rounded-lg hover:bg-red-700 transition-colors"
-                                            onclick="return confirm('Are you sure you want to cancel this appointment?')">
-                                        <i class="fas fa-times mr-2"></i>
-                                        Cancel
-                                    </button>
-                                </form>
-                            @endif
-                        </div>
-                    </div>
+                        </article>
+                    @endforeach
                 </div>
-            @endforeach
-        </div>
-
-        @if($appointments->isEmpty())
-            <div class="text-center py-12">
-                <div class="mx-auto w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mb-4">
-                    <i class="fas fa-calendar-times text-gray-400 text-2xl"></i>
+            @else
+                <div class="gp-empty-state">
+                    <div class="gp-empty-icon"><i class="fas fa-calendar-times"></i></div>
+                    <h3>No appointments found</h3>
+                    <p>We couldn't find any guest bookings for that email address.</p>
+                    <a href="{{ route('doctors.index') }}" class="gp-btn gp-btn-rose">
+                        <i class="fas fa-user-md"></i> Find a Doctor
+                    </a>
                 </div>
-                <h3 class="text-lg font-medium text-gray-900 mb-2">No appointments found</h3>
-                <p class="text-gray-600 mb-6">You don't have any appointments yet.</p>
-                <a href="{{ route('doctors.index') }}" class="inline-flex items-center px-4 py-2 bg-primary-600 text-white font-medium rounded-lg hover:bg-primary-700 transition-colors">
-                    <i class="fas fa-search mr-2"></i>
-                    Find a Doctor
+            @endif
+
+            <div style="text-align:center;margin-top:28px;">
+                <a href="{{ route('appointments.guest.lookup') }}" style="font-size:0.88rem;font-weight:600;color:var(--lp-rose-deep);">
+                    &larr; Search with a different email
                 </a>
             </div>
-        @endif
-
-        <div class="mt-8 text-center">
-            <a href="{{ route('appointments.guest.lookup') }}" class="text-primary-600 hover:text-primary-800">
-                ← Search with different email
-            </a>
         </div>
-    </div>
+    </section>
 </div>
 @endsection
