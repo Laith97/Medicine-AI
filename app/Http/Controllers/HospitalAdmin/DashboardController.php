@@ -42,6 +42,10 @@ class DashboardController extends Controller
     {
         $user = Auth::user();
         $hospital = $user->hospital;
+
+        if ($dentalUrl = $user->dentalHomeUrl()) {
+            return redirect($dentalUrl);
+        }
         
         // Get hospital statistics
         $statistics = $user->getHospitalAdminStatistics();

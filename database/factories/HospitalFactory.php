@@ -72,4 +72,22 @@ class HospitalFactory extends Factory
             'state' => $state,
         ]);
     }
+
+    /**
+     * Indicate that the hospital is a dental clinic.
+     */
+    public function dental(): static
+    {
+        return $this->state(function (array $attributes) {
+            $name = $attributes['name'] ?? ($this->faker->company . ' Dental Clinic');
+
+            return [
+                'name' => $name,
+                'slug' => Str::slug($name) . '-' . Str::lower(Str::random(4)),
+                'clinic_type' => 'dental',
+                'currency' => 'USD',
+                'is_active' => true,
+            ];
+        });
+    }
 }

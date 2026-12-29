@@ -37,10 +37,13 @@ class AuthenticatedSessionController extends Controller
         // Build the redirect URL directly without using route() to avoid any middleware interference
         $redirectUrl = null;
         
-        if ($user->role === 'doctor') {
-            $redirectUrl = '/dashboard';
-        } elseif ($user->role === 'admin') {
+        if ($user->role === 'admin') {
             $redirectUrl = '/admin/dashboard';
+        } elseif ($dentalUrl = $user->dentalHomeUrl()) {
+            $user->provisionDentalClinicIfNeeded();
+            $redirectUrl = $dentalUrl;
+        } elseif ($user->role === 'doctor') {
+            $redirectUrl = '/dashboard';
         } elseif ($user->role === 'hospital_admin') {
             $redirectUrl = '/hospital-admin/dashboard';
         } else {

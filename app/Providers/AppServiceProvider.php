@@ -63,6 +63,20 @@ class AppServiceProvider extends ServiceProvider
         // Register BlogPost policy
         Gate::policy(DoctorBlogPost::class, BlogPostPolicy::class);
 
+        // Register Dental Mode tenant-isolation policies
+        foreach ([
+            \App\Models\Dental\DentalProcedure::class,
+            \App\Models\Dental\DentalChart::class,
+            \App\Models\Dental\DentalTreatmentPlan::class,
+            \App\Models\Dental\DentalToothRecord::class,
+            \App\Models\Dental\DentalInstallment::class,
+            \App\Models\Dental\DentalInstallmentPayment::class,
+            \App\Models\Dental\DentalLabOrder::class,
+            \App\Models\Dental\DentalPatientMedia::class,
+        ] as $dentalModel) {
+            Gate::policy($dentalModel, \App\Policies\Dental\DentalClinicResourcePolicy::class);
+        }
+
         // Register custom SMS notification channel
         Notification::extend('sms', function ($app) {
             return new SmsChannel($app->make(\App\Services\SmsService::class));

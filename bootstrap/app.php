@@ -25,6 +25,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
         then: function () {
             require __DIR__.'/../routes/monitoring.php';
+            require __DIR__.'/../routes/dental.php';
         },
     )
     ->withProviders([
@@ -53,6 +54,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'kiosk.session-isolation' => \App\Http\Middleware\KioskSessionIsolation::class,
             'analytics.access' => \App\Http\Middleware\AnalyticsAccess::class,
             'metrics.collection' => \App\Http\Middleware\MetricsCollectionMiddleware::class,
+            'dental.mode' => \App\Http\Middleware\EnsureDentalMode::class,
+            'dental.locale' => \App\Http\Middleware\SetDentalLocale::class,
         ]);
 
         // Apply access restrictions to authenticated routes

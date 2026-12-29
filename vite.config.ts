@@ -11,12 +11,14 @@ export default defineConfig(() => {
             laravel({
                 input: [
                     'resources/css/app.css',
+                    'resources/css/dental.css',
                     'resources/css/dashboard-enhancements.css',
                     'resources/css/ui-consistency.css',
                     'resources/js/app.js',
                     'resources/js/dashboard-enhancements.js',
                     'resources/js/analytics-dashboard/main.tsx',
                     'resources/js/voice-assistant-main.jsx',
+                    'resources/js/dental/main.tsx',
                 ],
                 refresh: true,
             }),

@@ -29,7 +29,10 @@
   "include": [
     "resources/js/analytics-dashboard/**/*",
     "resources/js/analytics-dashboard/**/*.ts",
-    "resources/js/analytics-dashboard/**/*.tsx"
+    "resources/js/analytics-dashboard/**/*.tsx",
+    "resources/js/dental/**/*",
+    "resources/js/dental/**/*.ts",
+    "resources/js/dental/**/*.tsx"
   ],
   "references": [{ "path": "./tsconfig.node.json" }]
 }

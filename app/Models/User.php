@@ -3,9 +3,12 @@
 namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
+use App\Enums\Dental\DentalSpecialtySlug;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use App\Notifications\ResetPasswordNotification;
 use Laravel\Sanctum\HasApiTokens;
 
@@ -1534,8 +1537,125 @@ public function getPaymentResponsibleUser(): ?User
     return null;
 }
 
+    /**
+     * Resolve the Dental Clinic (Hospital with clinic_type = 'dental') associated
+     * with this user (supports hospital_admin, doctor, and receptionist sub-users).
+     */
+    public function resolveDentalClinic(): ?Hospital
+    {
+        if ($this->isPatient() || $this->isAdmin()) {
+            return null;
+        }
 
+        $clinic = $this->hospital;
+        if (! $clinic && $this->isSubUser() && $this->parentUser) {
+            $clinic = $this->parentUser->hospital;
+        }
 
+        if ($clinic && $clinic->isDental()) {
+            return $clinic;
+        }
 
+        return null;
+    }
+
+    /**
+     * Check whether this user belongs to a Dental Clinic Mode practice
+     * (including standalone doctors whose specialty or setting is dental).
+     */
+    public function isDentalClinicUser(): bool
+    {
+        if ($this->isPatient() || $this->isAdmin()) {
+            return false;
+        }
+
+        if ($this->resolveDentalClinic() !== null) {
+            return true;
+        }
+
+        $effectiveUser = $this->isSubUser() && $this->parentUser ? $this->parentUser : $this;
+        if ($effectiveUser->hospital_id !== null) {
+            return false;
+        }
+
+        $allowed = DentalSpecialtySlug::values();
+        $specialtySlug = strtolower((string) ($effectiveUser->doctor?->specialty?->slug ?? ''));
+        if (in_array($specialtySlug, $allowed, true)) {
+            return true;
+        }
+
+        $settingSpecialty = strtolower((string) ($effectiveUser->setting?->specialty ?? ''));
+
+        return in_array($settingSpecialty, $allowed, true);
+    }
+
+    /**
+     * Return the Dental Clinic Mode home URL for dental staff, or null otherwise.
+     */
+    public function dentalHomeUrl(): ?string
+    {
+        if ($this->isAdmin() || ! $this->isDentalClinicUser()) {
+            return null;
+        }
+
+        return '/dental/today';
+    }
+
+    /**
+     * Provision a solo dental clinic tenant for a standalone dental doctor.
+     * Call ONLY from explicit state-changing requests (POST login or activation).
+     */
+    public function provisionDentalClinicIfNeeded(): ?Hospital
+    {
+        if (! $this->isDentalClinicUser()) {
+            return null;
+        }
+
+        $existing = $this->resolveDentalClinic();
+        if ($existing) {
+            return $existing;
+        }
+
+        $owner = $this->isSubUser() && $this->parentUser ? $this->parentUser : $this;
+
+        return DB::transaction(function () use ($owner) {
+            $lockedOwner = self::whereKey($owner->id)->lockForUpdate()->first();
+            if (! $lockedOwner) {
+                return null;
+            }
+
+            if ($lockedOwner->hospital_id !== null) {
+                $clinic = Hospital::find($lockedOwner->hospital_id);
+                if ($clinic && $clinic->isDental()) {
+                    $this->setRelation('hospital', $clinic);
+                    return $clinic;
+                }
+
+                return null;
+            }
+
+            $baseName = trim($lockedOwner->name) !== '' ? ($lockedOwner->name . ' Dental Clinic') : 'Dental Clinic';
+            $clinic = Hospital::create([
+                'name' => $baseName,
+                'slug' => Str::slug($baseName) . '-' . Str::lower(Str::random(5)),
+                'clinic_type' => 'dental',
+                'email' => $lockedOwner->email,
+                'phone' => $lockedOwner->phone,
+                'whatsapp_phone' => $lockedOwner->phone,
+                'currency' => 'USD',
+                'is_active' => true,
+            ]);
+
+            $lockedOwner->hospital_id = $clinic->id;
+            $lockedOwner->save();
+
+            if ((int) $lockedOwner->id === (int) $this->id) {
+                $this->hospital_id = $clinic->id;
+            }
+            $this->setRelation('hospital', $clinic);
+
+            return $clinic;
+        });
+    }
 
 }

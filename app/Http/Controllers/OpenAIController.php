@@ -869,6 +869,11 @@ class OpenAIController extends Controller
             return $this->patientDashboard($user);
         }
 
+        // Dental Clinic Mode users go to the minimalist Dental workspace
+        if ($dentalUrl = $user->dentalHomeUrl()) {
+            return redirect($dentalUrl);
+        }
+
         // Get trial/subscription info
         $trialInfo = [
             'is_in_trial' => $user->isInTrialPeriod(),

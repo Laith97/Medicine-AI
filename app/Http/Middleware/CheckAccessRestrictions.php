@@ -102,6 +102,8 @@ class CheckAccessRestrictions
             'api.notifications.mark-all-read',
             // Broadcasting routes (essential for real-time features)
             'broadcasting.auth',
+            // Dental locale toggle
+            'dental.locale',
         ];
 
         if (!$currentRoute || in_array($currentRoute, $exemptRoutes)) {

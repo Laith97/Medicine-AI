@@ -1,0 +1,122 @@
+<?php
+
+use App\Http\Controllers\Dental\DentalChartController;
+use App\Http\Controllers\Dental\DentalLabPortalController;
+use App\Http\Controllers\Dental\DentalPatientController;
+use App\Http\Controllers\Dental\DentalReceiptController;
+use App\Http\Controllers\Dental\DentalSettingsController;
+use App\Http\Controllers\Dental\DentalVoiceChartController;
+use App\Http\Controllers\Dental\PublicDentalBookingController;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
+
+// Public Zero-Login Dental Lab Tracking Portal
+Route::middleware(['web', 'dental.locale', 'throttle:30,1'])
+    ->prefix('lab-track')
+    ->name('dental.lab-track.')
+    ->group(function () {
+        Route::get('/{public_token}', [DentalLabPortalController::class, 'show'])->name('show');
+        Route::post('/{public_token}/status', [DentalLabPortalController::class, 'updateStatus'])->name('update');
+    });
+
+// Public 24/7 Self-Booking Link for Dental Clinics
+Route::middleware(['web', 'dental.locale', 'throttle:20,1'])
+    ->prefix('book')
+    ->name('dental.book.')
+    ->group(function () {
+        Route::get('/{clinic_slug}', [PublicDentalBookingController::class, 'show'])->name('show');
+        Route::get('/{clinic_slug}/slots', [PublicDentalBookingController::class, 'slots'])->name('slots');
+        Route::post('/{clinic_slug}', [PublicDentalBookingController::class, 'store'])->name('store');
+    });
+
+// Public locale switch (works on both public lab/booking pages and inside workspace)
+Route::middleware(['web'])->post('/dental/locale', function (Request $request) {
+    $locale = $request->input('locale', 'en');
+    if (in_array($locale, ['en', 'ar'], true)) {
+        $request->session()->put('dental_locale', $locale);
+    }
+
+    return $request->expectsJson()
+        ? response()->json(['locale' => $request->session()->get('dental_locale', 'en')])
+        : back();
+})->name('dental.locale');
+
+// Explicit activation page for standalone dental doctors (avoids DB mutation on GET)
+Route::middleware(['web', 'auth', 'dental.locale'])
+    ->prefix('dental')
+    ->name('dental.')
+    ->group(function () {
+        Route::get('/activate', function (Request $request) {
+            $user = $request->user();
+            if ($user->resolveDentalClinic()) {
+                return redirect()->route('dental.today');
+            }
+            abort_unless($user->isDentalClinicUser(), 403);
+
+            return view('dental.activate');
+        })->name('activate.show');
+
+        Route::post('/activate', function (Request $request) {
+            $user = $request->user();
+            abort_unless($user->isDentalClinicUser(), 403);
+            $clinic = $user->provisionDentalClinicIfNeeded();
+            abort_unless($clinic && $clinic->isDental(), 403);
+
+            return redirect()->route('dental.today');
+        })->name('activate.store');
+    });
+
+// Authenticated Dental Clinic Mode Workspace (5 core sections)
+Route::middleware(['web', 'auth', 'dental.mode', 'dental.locale'])
+    ->prefix('dental')
+    ->name('dental.')
+    ->group(function () {
+        Route::get('/', fn () => redirect()->route('dental.today'))->name('home');
+
+        // 1. Today / Overview
+        Route::view('/today', 'dental.today')->name('today');
+
+        // 2. Patients (Single-Page Profile, Media, Before/After, CSV/XLSX Import)
+        Route::get('/patients', [DentalPatientController::class, 'index'])->name('patients.index');
+        Route::post('/patients', [DentalPatientController::class, 'store'])->name('patients.store');
+        Route::post('/patients/import/preview', [DentalPatientController::class, 'previewImport'])->name('patients.import.preview');
+        Route::post('/patients/import/commit', [DentalPatientController::class, 'commitImport'])->name('patients.import.commit');
+        Route::get('/patients/{patient}', [DentalPatientController::class, 'show'])->name('patients.show');
+        Route::put('/patients/{patient}', [DentalPatientController::class, 'update'])->name('patients.update');
+        Route::post('/patients/{patient}/media', [DentalPatientController::class, 'storeMedia'])->name('patients.media.store');
+        Route::get('/patients/{patient}/media/{media}', [DentalPatientController::class, 'showMedia'])->name('patients.media.show');
+        Route::delete('/patients/{patient}/media/{media}', [DentalPatientController::class, 'destroyMedia'])->name('patients.media.destroy');
+
+        // 3. Appointments (Per-Doctor Calendar + Live Reception Sync)
+        Route::view('/appointments', 'dental.appointments')->name('appointments.index');
+
+        // 4. Dental Chart & Treatment Plans (Interactive React 18 FDI Chart + Voice-to-Chart AI)
+        Route::get('/chart', [DentalChartController::class, 'index'])->name('chart.index');
+        Route::get('/patients/{patient}/chart', [DentalChartController::class, 'show'])->name('chart.show');
+
+        // 5. Payments, Installments & Lab Orders
+        Route::view('/finance', 'dental.finance')->name('finance.index');
+        Route::get('/installments/{installment}/receipt', [DentalReceiptController::class, 'show'])->name('installments.receipt');
+
+        // Clinic Price List & Settings
+        Route::get('/settings/procedures', [DentalSettingsController::class, 'index'])->name('procedures.index');
+        Route::post('/settings/procedures', [DentalSettingsController::class, 'storeProcedure'])->name('procedures.store');
+        Route::put('/settings/procedures/{procedure}', [DentalSettingsController::class, 'updateProcedure'])->name('procedures.update');
+        Route::delete('/settings/procedures/{procedure}', [DentalSettingsController::class, 'destroyProcedure'])->name('procedures.destroy');
+        Route::put('/settings/clinic', [DentalSettingsController::class, 'updateClinic'])->name('settings.clinic.update');
+
+        // JSON API endpoints for React 18 Dental Chart & Voice AI
+        Route::prefix('api')->name('api.')->group(function () {
+            Route::get('/patients/{patient}/chart-state', [DentalChartController::class, 'chartState'])->name('chart.state');
+            Route::post('/patients/{patient}/tooth-records', [DentalChartController::class, 'storeToothRecord'])->name('tooth-records.store');
+            Route::put('/tooth-records/{record}', [DentalChartController::class, 'updateToothRecord'])->name('tooth-records.update');
+            Route::delete('/tooth-records/{record}', [DentalChartController::class, 'destroyToothRecord'])->name('tooth-records.destroy');
+            Route::patch('/patients/{patient}/chart-settings', [DentalChartController::class, 'updateChartSettings'])->name('chart.settings');
+            Route::post('/patients/{patient}/treatment-plan/sync-installments', [DentalChartController::class, 'syncInstallments'])->name('treatment-plan.sync-installments');
+
+            Route::post('/patients/{patient}/voice-chart', [DentalVoiceChartController::class, 'parse'])->name('voice-chart.parse');
+            Route::post('/patients/{patient}/voice-chart/apply', [DentalVoiceChartController::class, 'apply'])->name('voice-chart.apply');
+
+            Route::post('/patients/{patient}/lab-orders', [DentalChartController::class, 'storeLabOrder'])->name('lab-orders.store');
+        });
+    });
