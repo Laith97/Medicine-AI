@@ -1,4 +1,12 @@
-/* Minimalist Dental Clinic Mode CSS (RTL/LTR safe) */
+/* Dental Clinic Mode - MedCura AI brand tokens (RTL/LTR safe) */
+:root {
+    --medcura-primary: #DE6262;
+    --medcura-primary-dark: #d14545;
+    --medcura-navy: #0F172A;
+}
+body.dental-font-en, body.dental-font-ar {
+    color: var(--medcura-navy);
+}
 .dental-font-en {
     font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }

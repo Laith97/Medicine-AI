@@ -56,7 +56,7 @@ export const BeforeAfterSlider: React.FC<BeforeAfterSliderProps> = ({
                 <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-slate-900/70 text-white text-[11px] font-semibold backdrop-blur-sm">
                     {beforeLabel}
                 </span>
-                <span className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-sky-600/85 text-white text-[11px] font-semibold backdrop-blur-sm">
+                <span className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-primary-600/85 text-white text-[11px] font-semibold backdrop-blur-sm">
                     {afterLabel}
                 </span>
 

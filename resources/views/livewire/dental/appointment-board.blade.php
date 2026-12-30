@@ -26,10 +26,10 @@
             </div>
 
             <input type="date" wire:model.live="selectedDate"
-                   class="rounded-xl border-slate-200 text-sm py-1.5 px-3 focus:border-sky-500 focus:ring-sky-500">
+                   class="rounded-xl border-slate-200 text-sm py-1.5 px-3 focus:border-primary-500 focus:ring-primary-500">
 
             <select wire:model.live="selectedDoctorId"
-                    class="rounded-xl border-slate-200 text-sm py-1.5 px-3 focus:border-sky-500 focus:ring-sky-500">
+                    class="rounded-xl border-slate-200 text-sm py-1.5 px-3 focus:border-primary-500 focus:ring-primary-500">
                 <option value="">{{ __('dental.appointments.all_doctors') }}</option>
                 @foreach($doctors as $doc)
                     <option value="{{ $doc->id }}">{{ __('dental.common.dr_prefix') }} {{ $doc->user?->name }}</option>
@@ -43,7 +43,7 @@
         </div>
 
         <button type="button" wire:click="openCreateAt()"
-                class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold shadow-sm transition">
+                class="px-4 py-2 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-sm font-semibold shadow-sm transition">
             + {{ __('dental.appointments.new_appointment') }}
         </button>
     </div>
@@ -90,7 +90,7 @@
                                             @if(empty($cellItems))
                                                 <button type="button"
                                                         wire:click="openCreateAt({{ $doc->id }}, '{{ $slot }}')"
-                                                        class="w-full h-12 rounded-xl border border-dashed border-transparent hover:border-sky-300 hover:bg-sky-50/60 text-[11px] text-transparent hover:text-sky-600 font-medium transition">
+                                                        class="w-full h-12 rounded-xl border border-dashed border-transparent hover:border-primary-300 hover:bg-primary-50/60 text-[11px] text-transparent hover:text-primary-600 font-medium transition">
                                                     + {{ __('dental.appointments.click_to_book') }}
                                                 </button>
                                             @else
@@ -99,14 +99,14 @@
                                                         @php
                                                             $apt = $item['appointment'];
                                                             $cardStyle = match($apt->status) {
-                                                                'confirmed' => 'bg-sky-50 border-sky-200',
+                                                                'confirmed' => 'bg-primary-50 border-primary-200',
                                                                 'checked_in' => 'bg-amber-50 border-amber-300 ring-1 ring-amber-200',
                                                                 'completed' => 'bg-emerald-50 border-emerald-200',
                                                                 'cancelled' => 'bg-rose-50 border-rose-200 opacity-75',
                                                                 default => 'bg-slate-50 border-slate-200',
                                                             };
                                                             $badgeStyle = match($apt->status) {
-                                                                'confirmed' => 'bg-sky-100 text-sky-800 border-sky-200',
+                                                                'confirmed' => 'bg-primary-100 text-primary-800 border-primary-200',
                                                                 'checked_in' => 'bg-amber-100 text-amber-900 border-amber-300',
                                                                 'completed' => 'bg-emerald-100 text-emerald-800 border-emerald-200',
                                                                 'cancelled' => 'bg-rose-100 text-rose-800 border-rose-200',
@@ -184,11 +184,11 @@
     @elseif($viewMode === 'week')
         <div class="grid grid-cols-1 md:grid-cols-7 gap-3">
             @foreach($weekDays as $day)
-                <div class="bg-white rounded-2xl border {{ $day['is_selected'] ? 'border-sky-500 ring-1 ring-sky-200' : 'border-slate-200' }} shadow-sm flex flex-col min-h-[220px]">
+                <div class="bg-white rounded-2xl border {{ $day['is_selected'] ? 'border-primary-500 ring-1 ring-primary-200' : 'border-slate-200' }} shadow-sm flex flex-col min-h-[220px]">
                     <button type="button" wire:click="selectDay('{{ $day['date'] }}')"
                             class="px-3 py-2.5 border-b border-slate-100 flex items-center justify-between hover:bg-slate-50 rounded-t-2xl">
                         <span class="text-xs font-semibold text-slate-500">{{ $day['label'] }}</span>
-                        <span class="w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center {{ $day['is_today'] ? 'bg-sky-600 text-white' : 'text-slate-900' }}">
+                        <span class="w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center {{ $day['is_today'] ? 'bg-primary-600 text-white' : 'text-slate-900' }}">
                             {{ $day['day_num'] }}
                         </span>
                     </button>
@@ -196,7 +196,7 @@
                         @forelse($day['items'] as $apt)
                             @php
                                 $pillColor = match($apt->status) {
-                                    'confirmed' => 'bg-sky-50 text-sky-900 border-sky-200',
+                                    'confirmed' => 'bg-primary-50 text-primary-900 border-primary-200',
                                     'checked_in' => 'bg-amber-50 text-amber-900 border-amber-300',
                                     'completed' => 'bg-emerald-50 text-emerald-900 border-emerald-200',
                                     'cancelled' => 'bg-rose-50 text-rose-900 border-rose-200 opacity-70',
@@ -229,7 +229,7 @@
                         @php
                             $apt = $item['appointment'];
                             $badgeColor = match($apt->status) {
-                                'confirmed' => 'bg-sky-100 text-sky-800 border-sky-200',
+                                'confirmed' => 'bg-primary-100 text-primary-800 border-primary-200',
                                 'checked_in' => 'bg-amber-100 text-amber-900 border-amber-300',
                                 'completed' => 'bg-emerald-100 text-emerald-800 border-emerald-200',
                                 'cancelled' => 'bg-rose-100 text-rose-800 border-rose-200',
@@ -346,7 +346,7 @@
                             class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-700">
                         {{ __('dental.common.cancel') }}
                     </button>
-                    <button type="submit" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold">
+                    <button type="submit" class="px-4 py-2 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-sm font-semibold">
                         {{ __('dental.appointments.create') }}
                     </button>
                 </div>

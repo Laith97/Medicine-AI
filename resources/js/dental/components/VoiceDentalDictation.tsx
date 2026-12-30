@@ -223,7 +223,7 @@ export const VoiceDentalDictation: React.FC<Props> = ({ state, csrfToken, onAppl
                     <button
                         type="button"
                         onClick={() => setOpen((v) => !v)}
-                        className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-sky-600 hover:from-indigo-700 hover:to-sky-700 text-white text-sm font-semibold shadow-sm transition"
+                        className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-primary-600 hover:from-indigo-700 hover:to-primary-700 text-white text-sm font-semibold shadow-sm transition"
                     >
                         <Sparkles className="w-4 h-4" />
                         <span>{t.btn}</span>
@@ -259,7 +259,7 @@ export const VoiceDentalDictation: React.FC<Props> = ({ state, csrfToken, onAppl
                                 <button
                                     type="button"
                                     onClick={startRecording}
-                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold"
+                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary-600 hover:bg-primary-700 text-white text-xs font-semibold"
                                 >
                                     <Mic className="w-3.5 h-3.5" />
                                     <span>{isAr ? 'تسجيل صوتي' : 'Record'}</span>
@@ -283,7 +283,7 @@ export const VoiceDentalDictation: React.FC<Props> = ({ state, csrfToken, onAppl
                             value={textDraft}
                             onChange={(e) => setTextDraft(e.target.value)}
                             placeholder={t.placeholder}
-                            className="flex-1 rounded-xl border-slate-200 text-sm focus:border-sky-500 focus:ring-sky-500"
+                            className="flex-1 rounded-xl border-slate-200 text-sm focus:border-primary-500 focus:ring-primary-500"
                         />
                         <button
                             type="button"
@@ -330,7 +330,7 @@ export const VoiceDentalDictation: React.FC<Props> = ({ state, csrfToken, onAppl
                                                     type="checkbox"
                                                     checked={action.selected !== false}
                                                     onChange={() => toggleAction(idx)}
-                                                    className="rounded border-slate-300 text-sky-600 focus:ring-sky-500"
+                                                    className="rounded border-slate-300 text-primary-600 focus:ring-primary-500"
                                                 />
                                                 <span>#{action.tooth_number}</span>
                                             </label>

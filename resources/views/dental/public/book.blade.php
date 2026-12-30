@@ -4,18 +4,20 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ __('dental.booking.title') }} — {{ $clinic->name }}</title>
+    <link rel="icon" type="image/png" href="{{ asset('images/medcura-ai-favicon.png') }}">
     <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet">
     @vite(['resources/css/app.css', 'resources/css/dental.css'])
 </head>
-<body class="min-h-screen bg-gradient-to-b from-sky-50 to-slate-50 text-slate-900 p-4 sm:p-8 {{ ($isRtl ?? false) ? 'dental-font-ar' : 'dental-font-en' }}">
+<body class="min-h-screen bg-gradient-to-b from-primary-50 to-slate-50 text-slate-900 p-4 sm:p-8 {{ ($isRtl ?? false) ? 'dental-font-ar' : 'dental-font-en' }}">
 @php
     $nextLocale = ($dentalLocale ?? 'en') === 'ar' ? 'en' : 'ar';
     $slotsUrl = route('dental.book.slots', ['clinic_slug' => $clinic->slug]);
 @endphp
 <div class="max-w-xl mx-auto space-y-6">
+    <img src="{{ asset('images/medcura-ai-logo-transparent.png') }}" alt="MedCura AI" class="h-10 w-auto object-contain">
     <div class="flex items-center justify-between gap-3">
         <div>
-            <p class="text-xs font-bold text-sky-700 uppercase tracking-wide">{{ $clinic->name }}</p>
+            <p class="text-xs font-bold text-primary-700 uppercase tracking-wide">{{ $clinic->name }}</p>
             <h1 class="text-2xl font-bold text-slate-900">{{ __('dental.booking.title') }}</h1>
             <p class="text-xs text-slate-500 mt-1">{{ __('dental.booking.subtitle') }}</p>
         </div>
@@ -107,7 +109,7 @@
                 </div>
             </div>
 
-            <button type="submit" class="w-full py-3 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-bold shadow-sm transition">
+            <button type="submit" class="w-full py-3 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-sm font-bold shadow-sm transition">
                 {{ __('dental.booking.submit') }}
             </button>
         </form>
@@ -137,14 +139,14 @@
                             const btn = document.createElement('button');
                             btn.type = 'button';
                             btn.textContent = slot.start_time;
-                            btn.className = 'py-2 px-3 rounded-xl border border-slate-200 bg-slate-50 hover:bg-sky-50 font-semibold text-slate-700 transition';
+                            btn.className = 'py-2 px-3 rounded-xl border border-slate-200 bg-slate-50 hover:bg-primary-50 font-semibold text-slate-700 transition';
                             btn.addEventListener('click', () => {
                                 slotsEl.querySelectorAll('button').forEach((b) => {
-                                    b.classList.remove('bg-sky-600', 'text-white', 'border-sky-600');
+                                    b.classList.remove('bg-primary-600', 'text-white', 'border-primary-600');
                                     b.classList.add('bg-slate-50', 'text-slate-700', 'border-slate-200');
                                 });
                                 btn.classList.remove('bg-slate-50', 'text-slate-700', 'border-slate-200');
-                                btn.classList.add('bg-sky-600', 'text-white', 'border-sky-600');
+                                btn.classList.add('bg-primary-600', 'text-white', 'border-primary-600');
                                 hiddenEl.value = slot.datetime;
                             });
                             slotsEl.appendChild(btn);

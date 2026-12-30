@@ -23,7 +23,7 @@ const toothShapePath = (tooth: number, isUpper: boolean): string => {
 
 const statusDotColor: Record<ToothStatus, string> = {
     planned: '#f59e0b',
-    in_progress: '#0ea5e9',
+    in_progress: '#DE6262',
     completed: '#10b981',
 };
 
@@ -53,7 +53,7 @@ export const FdiToothArch: React.FC<Props> = ({
         const latest = recs[0];
         const isSelected = selectedTooth === tooth;
         const fillColor = latest ? latest.color_code : '#f1f5f9';
-        const strokeColor = isSelected ? '#0284c7' : latest ? latest.color_code : '#94a3b8';
+        const strokeColor = isSelected ? '#d14545' : latest ? latest.color_code : '#94a3b8';
 
         return (
             <button
@@ -62,13 +62,13 @@ export const FdiToothArch: React.FC<Props> = ({
                 onClick={() => onSelectTooth(tooth)}
                 className={`dental-tooth-btn relative flex flex-col items-center justify-center rounded-xl p-1.5 border ${
                     isSelected
-                        ? 'bg-sky-50 border-sky-500 ring-2 ring-sky-200'
-                        : 'bg-white border-slate-200 hover:border-sky-300'
+                        ? 'bg-primary-50 border-primary-500 ring-2 ring-primary-200'
+                        : 'bg-white border-slate-200 hover:border-primary-300'
                 }`}
                 title={`FDI #${tooth}${latest ? ` - ${latest.procedure_name}` : ''}`}
             >
                 {isUpper && (
-                    <span className={`text-[11px] font-bold mb-0.5 ${isSelected ? 'text-sky-700' : 'text-slate-600'}`}>
+                    <span className={`text-[11px] font-bold mb-0.5 ${isSelected ? 'text-primary-700' : 'text-slate-600'}`}>
                         {tooth}
                     </span>
                 )}
@@ -95,7 +95,7 @@ export const FdiToothArch: React.FC<Props> = ({
                     )}
                 </div>
                 {!isUpper && (
-                    <span className={`text-[11px] font-bold mt-0.5 ${isSelected ? 'text-sky-700' : 'text-slate-600'}`}>
+                    <span className={`text-[11px] font-bold mt-0.5 ${isSelected ? 'text-primary-700' : 'text-slate-600'}`}>
                         {tooth}
                     </span>
                 )}
@@ -161,7 +161,7 @@ export const FdiToothArch: React.FC<Props> = ({
                     <span className="w-2.5 h-2.5 rounded-full bg-amber-500" /> {toothStatusLabel('planned', isAr)}
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                    <span className="w-2.5 h-2.5 rounded-full bg-sky-500" /> {toothStatusLabel('in_progress', isAr)}
+                    <span className="w-2.5 h-2.5 rounded-full bg-primary-500" /> {toothStatusLabel('in_progress', isAr)}
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                     <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" /> {toothStatusLabel('completed', isAr)}

@@ -61,10 +61,10 @@ export const ToothProcedureDrawer: React.FC<Props> = ({
     onDeleteRecord,
 }) => {
     return (
-        <div className="rounded-2xl bg-slate-50 border border-sky-200 p-4 space-y-4">
+        <div className="rounded-2xl bg-slate-50 border border-primary-200 p-4 space-y-4">
             <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                    <span className="px-2.5 py-1 rounded-lg bg-sky-600 text-white text-sm font-bold">
+                    <span className="px-2.5 py-1 rounded-lg bg-primary-600 text-white text-sm font-bold">
                         #{selectedTooth}
                     </span>
                     <h3 className="text-sm font-bold text-slate-900">
@@ -185,7 +185,7 @@ export const ToothProcedureDrawer: React.FC<Props> = ({
                     <button
                         type="submit"
                         disabled={saving}
-                        className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 disabled:opacity-50 text-white text-sm font-semibold shadow-sm"
+                        className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-primary-600 hover:bg-primary-700 disabled:opacity-50 text-white text-sm font-semibold shadow-sm"
                     >
                         <Plus className="w-4 h-4" />
                         {isAr ? 'إضافة' : 'Add'}

@@ -73,4 +73,10 @@ test('admin can create a dentist and login lands in dental clinic mode', functio
     expect($doctor->hospital)->not->toBeNull()
         ->and($doctor->hospital->isDental())->toBeTrue()
         ->and($doctor->hospital->dentalProcedures()->count())->toBe(8);
+
+    foreach (['/dental/today', '/dental/patients', '/dental/appointments', '/dental/chart', '/dental/finance', '/dental/settings/procedures'] as $url) {
+        $this->get($url)
+            ->assertOk()
+            ->assertSee('medcura-ai-logo-transparent.png', false);
+    }
 });

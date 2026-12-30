@@ -29,7 +29,7 @@
         </div>
         <div class="flex flex-wrap items-center gap-2">
             <a href="{{ route('dental.chart.show', $patient) }}"
-               class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold shadow-sm">
+               class="px-4 py-2 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-sm font-semibold shadow-sm">
                 {{ __('dental.patients.open_chart') }}
             </a>
             @if($waReview)
@@ -182,7 +182,7 @@
                     </select>
                     <input type="text" name="title" placeholder="{{ __('dental.patients.media_title_placeholder') }}" class="rounded-xl border-slate-200 text-xs flex-1 min-w-[120px]">
                     <input type="file" name="file" accept="image/*" required class="text-xs">
-                    <button type="submit" class="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold">
+                    <button type="submit" class="px-3.5 py-2 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-xs font-semibold">
                         {{ __('dental.patients.upload_media') }}
                     </button>
                 </form>
@@ -194,7 +194,7 @@
     <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
         <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
             <h3 class="text-sm font-bold text-slate-900">{{ __('dental.patients.treatment_history') }}</h3>
-            <a href="{{ route('dental.chart.show', $patient) }}" class="text-xs font-semibold text-sky-700 hover:underline">
+            <a href="{{ route('dental.chart.show', $patient) }}" class="text-xs font-semibold text-primary-700 hover:underline">
                 {{ __('dental.patients.open_chart') }} →
             </a>
         </div>
@@ -205,7 +205,7 @@
                 @foreach($treatments as $rec)
                     <div class="px-5 py-3 flex items-center justify-between text-sm">
                         <div>
-                            <span class="font-bold text-sky-700 me-2">#{{ $rec->tooth_number }}</span>
+                            <span class="font-bold text-primary-700 me-2">#{{ $rec->tooth_number }}</span>
                             <span class="font-medium text-slate-900">{{ $rec->procedure?->localizedName() ?? $rec->procedure_name_snapshot }}</span>
                             @if($rec->shade)<span class="ms-2 text-xs px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">{{ $rec->shade }}</span>@endif
                         </div>

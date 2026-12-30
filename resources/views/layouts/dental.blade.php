@@ -4,6 +4,8 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    <link rel="icon" type="image/png" href="{{ asset('images/medcura-ai-favicon.png') }}">
+    <link rel="apple-touch-icon" href="{{ asset('images/medcura-ai-favicon.png') }}">
     <title>@yield('title', __('dental.app_name')) — {{ $dentalClinic->name ?? 'MedCura Dental' }}</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -52,23 +54,16 @@
 <div class="min-h-screen flex bg-slate-50">
     {{-- Desktop Minimalist 5-Item Sidebar --}}
     <aside class="dental-no-print hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-0 {{ ($isRtl ?? false) ? 'lg:right-0 border-l' : 'lg:left-0 border-r' }} bg-white border-slate-200 z-30">
-        <div class="h-16 px-5 flex items-center gap-3 border-b border-slate-100">
-            <div class="w-9 h-9 rounded-xl bg-sky-600 text-white flex items-center justify-center shadow-sm shrink-0">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.5 3.5c-2.2 0-3.5 1.8-3.5 4 0 2.1.7 3.7 1.1 5.4.4 1.8.6 5.6 2 5.6 1 0 1.4-2.8 2.1-3.9.4-.6 1.2-.6 1.6 0 .7 1.1 1.1 3.9 2.1 3.9 1.4 0 1.6-3.8 2-5.6.4-1.7 1.1-3.3 1.1-5.4 0-2.2-1.3-4-3.5-4-1.2 0-2 .6-2.5 1.1-.5-.5-1.3-1.1-2.5-1.1z" />
-                </svg>
-            </div>
-            <div class="min-w-0">
-                <p class="text-sm font-bold text-slate-900 truncate">{{ $dentalClinic->name ?? 'Dental Clinic' }}</p>
-                <p class="text-[11px] text-slate-500 truncate">{{ __('dental.clinic_subtitle') }}</p>
-            </div>
-        </div>
+        <a href="{{ route('dental.today') }}" class="min-h-16 px-5 py-2 flex flex-col items-center justify-center gap-1 border-b border-slate-100">
+            <img src="{{ asset('images/medcura-ai-logo-transparent.png') }}" alt="MedCura AI" class="h-10 w-auto max-w-[160px] object-contain shrink-0">
+            <p class="text-[11px] font-semibold text-slate-600 truncate max-w-full">{{ $dentalClinic->name ?? 'Dental Clinic' }}</p>
+        </a>
 
         <nav class="flex-1 px-3 py-5 space-y-1.5 overflow-y-auto dental-scrollbar">
             @foreach($navItems as $item)
                 <a href="{{ $item['href'] ?? route($item['route']) }}"
-                   class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition {{ $item['active'] ? 'bg-sky-50 text-sky-700 shadow-sm ring-1 ring-sky-100' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900' }}">
-                    <svg class="w-5 h-5 shrink-0 {{ $item['active'] ? 'text-sky-600' : 'text-slate-400' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                   class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition {{ $item['active'] ? 'bg-primary-50 text-primary-700 shadow-sm ring-1 ring-primary-100' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900' }}">
+                    <svg class="w-5 h-5 shrink-0 {{ $item['active'] ? 'text-primary-600' : 'text-slate-400' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         {!! $item['icon'] !!}
                     </svg>
                     <span>{{ $item['label'] }}</span>
@@ -93,11 +88,7 @@
     <div class="flex-1 flex flex-col min-w-0 {{ ($isRtl ?? false) ? 'lg:pr-64' : 'lg:pl-64' }}">
         <header class="dental-no-print sticky top-0 z-20 h-16 bg-white/90 backdrop-blur border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between gap-4">
             <div class="min-w-0 flex items-center gap-3">
-                <div class="lg:hidden w-8 h-8 rounded-lg bg-sky-600 text-white flex items-center justify-center shrink-0">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.5 3.5c-2.2 0-3.5 1.8-3.5 4 0 2.1.7 3.7 1.1 5.4.4 1.8.6 5.6 2 5.6 1 0 1.4-2.8 2.1-3.9.4-.6 1.2-.6 1.6 0 .7 1.1 1.1 3.9 2.1 3.9 1.4 0 1.6-3.8 2-5.6.4-1.7 1.1-3.3 1.1-5.4 0-2.2-1.3-4-3.5-4-1.2 0-2 .6-2.5 1.1-.5-.5-1.3-1.1-2.5-1.1z" />
-                    </svg>
-                </div>
+                <img src="{{ asset('images/medcura-ai-logo-transparent.png') }}" alt="MedCura AI" class="lg:hidden h-8 w-auto max-w-[110px] object-contain shrink-0">
                 <h1 class="text-base sm:text-lg font-bold text-slate-900 truncate">@yield('header', __('dental.app_name'))</h1>
             </div>
 
@@ -112,7 +103,7 @@
                 </form>
 
                 <div class="hidden sm:flex items-center gap-2 ps-2 border-s border-slate-200">
-                    <span class="w-7 h-7 rounded-full bg-sky-100 text-sky-700 text-xs font-bold flex items-center justify-center">
+                    <span class="w-7 h-7 rounded-full bg-primary-100 text-primary-700 text-xs font-bold flex items-center justify-center">
                         {{ mb_substr(Auth::user()->name ?? 'D', 0, 1) }}
                     </span>
                     <span class="text-xs font-medium text-slate-700 max-w-[140px] truncate">{{ Auth::user()->name ?? '' }}</span>
@@ -149,7 +140,7 @@
     <nav class="dental-no-print lg:hidden fixed bottom-0 inset-x-0 bg-white border-t border-slate-200 z-30 grid grid-cols-5 h-16 shadow-lg">
         @foreach($navItems as $item)
             <a href="{{ $item['href'] ?? route($item['route']) }}"
-               class="flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium {{ $item['active'] ? 'text-sky-600' : 'text-slate-500' }}">
+               class="flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium {{ $item['active'] ? 'text-primary-600' : 'text-slate-500' }}">
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     {!! $item['icon'] !!}
                 </svg>

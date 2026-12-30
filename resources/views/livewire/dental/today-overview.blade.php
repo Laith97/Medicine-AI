@@ -13,7 +13,7 @@
         </div>
         <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
             <p class="text-xs font-medium text-slate-500">{{ __('dental.today.today_appointments') }}</p>
-            <p class="mt-2 text-2xl font-bold text-sky-700 tabular-nums">{{ $todayCount }}</p>
+            <p class="mt-2 text-2xl font-bold text-primary-700 tabular-nums">{{ $todayCount }}</p>
         </div>
         <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
             <p class="text-xs font-medium text-slate-500">{{ __('dental.today.in_clinic_now') }}</p>
@@ -22,9 +22,9 @@
     </div>
 
     {{-- Public Self-Booking Share Bar --}}
-    <div class="bg-gradient-to-r from-sky-600 to-indigo-600 rounded-2xl p-4 text-white flex flex-wrap items-center justify-between gap-3 shadow-sm">
+    <div class="bg-gradient-to-r from-primary-600 to-indigo-600 rounded-2xl p-4 text-white flex flex-wrap items-center justify-between gap-3 shadow-sm">
         <div class="min-w-0">
-            <p class="text-xs font-semibold text-sky-100">{{ __('dental.today.quick_book_link') }}</p>
+            <p class="text-xs font-semibold text-primary-100">{{ __('dental.today.quick_book_link') }}</p>
             <p class="text-sm font-mono truncate">{{ $bookingUrl }}</p>
         </div>
         <div class="flex items-center gap-2">
@@ -34,7 +34,7 @@
                 {{ __('dental.finance.copy_tracking_link') }}
             </button>
             <a href="{{ $bookingUrl }}" target="_blank" rel="noopener"
-               class="px-3.5 py-2 rounded-xl bg-white text-sky-700 hover:bg-sky-50 text-xs font-bold transition">
+               class="px-3.5 py-2 rounded-xl bg-white text-primary-700 hover:bg-primary-50 text-xs font-bold transition">
                 ↗
             </a>
         </div>
@@ -57,7 +57,7 @@
                     @php
                         $apt = $row['appointment'];
                         $badgeClasses = match($apt->status) {
-                            'confirmed' => 'bg-sky-100 text-sky-800',
+                            'confirmed' => 'bg-primary-100 text-primary-800',
                             'checked_in' => 'bg-amber-100 text-amber-800 ring-1 ring-amber-300',
                             'completed' => 'bg-emerald-100 text-emerald-800',
                             'cancelled' => 'bg-rose-100 text-rose-800',

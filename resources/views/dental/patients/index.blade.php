@@ -10,7 +10,7 @@
         <form method="GET" action="{{ route('dental.patients.index') }}" class="flex-1 flex gap-2">
             <input type="text" name="q" value="{{ $search }}"
                    placeholder="{{ __('dental.patients.search_placeholder') }}"
-                   class="w-full rounded-xl border-slate-200 text-sm focus:border-sky-500 focus:ring-sky-500">
+                   class="w-full rounded-xl border-slate-200 text-sm focus:border-primary-500 focus:ring-primary-500">
             <button type="submit" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-sm font-semibold shrink-0">
                 {{ __('dental.patients.search_btn') }}
             </button>
@@ -21,7 +21,7 @@
                 ↑ {{ __('dental.patients.import_button') }}
             </button>
             <button type="button" onclick="document.getElementById('add-patient-modal').classList.remove('hidden')"
-                    class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold shadow-sm">
+                    class="px-4 py-2 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-sm font-semibold shadow-sm">
                 + {{ __('dental.patients.add_patient') }}
             </button>
         </div>
@@ -77,7 +77,7 @@
                     <div class="px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/70">
                         <div class="min-w-0 space-y-1">
                             <div class="flex flex-wrap items-center gap-2">
-                                <a href="{{ route('dental.patients.show', $patient) }}" class="text-sm font-bold text-slate-900 hover:text-sky-700">
+                                <a href="{{ route('dental.patients.show', $patient) }}" class="text-sm font-bold text-slate-900 hover:text-primary-700">
                                     {{ $patient->name }}
                                 </a>
                                 @foreach($allergies as $al)
@@ -97,7 +97,7 @@
                                 {{ __('dental.patients.open_profile') }}
                             </a>
                             <a href="{{ route('dental.chart.show', $patient) }}"
-                               class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold">
+                               class="px-3 py-1.5 rounded-lg bg-primary-600 hover:bg-primary-700 text-white text-xs font-semibold">
                                 {{ __('dental.patients.open_chart') }}
                             </a>
                         </div>
@@ -158,7 +158,7 @@
             <button type="button" onclick="document.getElementById('add-patient-modal').classList.add('hidden')" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-700">
                 {{ __('dental.common.cancel') }}
             </button>
-            <button type="submit" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold">
+            <button type="submit" class="px-4 py-2 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-sm font-semibold">
                 {{ __('dental.patients.save') }}
             </button>
         </div>
@@ -175,12 +175,12 @@
         </div>
         <p class="text-xs text-slate-500">{{ __('dental.patients.import_hint') }}</p>
         <input type="file" name="import_file" accept=".csv,.xlsx,.txt" required
-               class="w-full rounded-xl border border-slate-200 p-2 text-sm file:me-3 file:rounded-lg file:border-0 file:bg-sky-50 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-sky-700">
+               class="w-full rounded-xl border border-slate-200 p-2 text-sm file:me-3 file:rounded-lg file:border-0 file:bg-primary-50 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-primary-700">
         <div class="flex justify-end gap-2 pt-2">
             <button type="button" onclick="document.getElementById('import-modal').classList.add('hidden')" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-700">
                 {{ __('dental.common.cancel') }}
             </button>
-            <button type="submit" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold">
+            <button type="submit" class="px-4 py-2 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-sm font-semibold">
                 {{ __('dental.patients.import_preview_btn') }}
             </button>
         </div>

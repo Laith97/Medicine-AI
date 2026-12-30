@@ -19,7 +19,7 @@
         </div>
         <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
             <p class="text-xs font-medium text-slate-500">{{ __('dental.finance.ready_labs') }}</p>
-            <p class="mt-2 text-2xl font-bold text-sky-700 tabular-nums">{{ $readyLabs }}</p>
+            <p class="mt-2 text-2xl font-bold text-primary-700 tabular-nums">{{ $readyLabs }}</p>
         </div>
     </div>
 
@@ -33,7 +33,7 @@
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="inline-flex rounded-xl bg-white border border-slate-200 p-1 shadow-sm">
             <button type="button" wire:click="$set('activeTab', 'payments')"
-                    class="px-4 py-2 rounded-lg text-sm font-semibold transition {{ $activeTab === 'payments' ? 'bg-sky-600 text-white' : 'text-slate-600 hover:bg-slate-100' }}">
+                    class="px-4 py-2 rounded-lg text-sm font-semibold transition {{ $activeTab === 'payments' ? 'bg-primary-600 text-white' : 'text-slate-600 hover:bg-slate-100' }}">
                 {{ __('dental.finance.tab_payments') }}
             </button>
             <button type="button" wire:click="$set('activeTab', 'labs')"
@@ -79,7 +79,7 @@
                                     $inst = $row['model'];
                                     $statusStyle = match($inst->status) {
                                         'paid' => 'bg-emerald-100 text-emerald-800',
-                                        'partial' => 'bg-sky-100 text-sky-800',
+                                        'partial' => 'bg-primary-100 text-primary-800',
                                         default => $inst->is_overdue ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800',
                                     };
                                 @endphp
@@ -154,7 +154,7 @@
                             $order = $row['model'];
                             $labBadge = match($order->status) {
                                 'ready' => 'bg-emerald-100 text-emerald-800 border-emerald-200',
-                                'in_progress' => 'bg-sky-100 text-sky-800 border-sky-200',
+                                'in_progress' => 'bg-primary-100 text-primary-800 border-primary-200',
                                 'received' => 'bg-indigo-100 text-indigo-800 border-indigo-200',
                                 default => 'bg-slate-100 text-slate-700 border-slate-200',
                             };
@@ -225,7 +225,7 @@
                                 <input type="radio" wire:model="collectMethod" value="cash" class="sr-only">
                                 {{ __('dental.finance.cash') }}
                             </label>
-                            <label class="flex items-center justify-center gap-2 rounded-xl border px-3 py-2 cursor-pointer text-sm font-semibold {{ $collectMethod === 'card' ? 'border-sky-500 bg-sky-50 text-sky-800' : 'border-slate-200 text-slate-600' }}">
+                            <label class="flex items-center justify-center gap-2 rounded-xl border px-3 py-2 cursor-pointer text-sm font-semibold {{ $collectMethod === 'card' ? 'border-primary-500 bg-primary-50 text-primary-800' : 'border-slate-200 text-slate-600' }}">
                                 <input type="radio" wire:model="collectMethod" value="card" class="sr-only">
                                 {{ __('dental.finance.card') }}
                             </label>

@@ -34,9 +34,9 @@
             <div class="sm:col-span-2 lg:col-span-4 flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
                 <div class="text-xs text-slate-500">
                     <span class="font-semibold">{{ __('dental.settings.booking_link') }}:</span>
-                    <a href="{{ $bookingUrl }}" target="_blank" class="font-mono text-sky-700 hover:underline">{{ $bookingUrl }}</a>
+                    <a href="{{ $bookingUrl }}" target="_blank" class="font-mono text-primary-700 hover:underline">{{ $bookingUrl }}</a>
                 </div>
-                <button type="submit" class="px-5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold">
+                <button type="submit" class="px-5 py-2 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-sm font-semibold">
                     {{ __('dental.settings.save_clinic') }}
                 </button>
             </div>
@@ -53,7 +53,7 @@
             <input type="text" name="name_ar" placeholder="{{ __('dental.settings.name_ar') }}" required class="sm:col-span-3 rounded-xl border-slate-200 text-sm">
             <input type="text" name="category" placeholder="{{ __('dental.settings.category') }}" value="general" class="sm:col-span-2 rounded-xl border-slate-200 text-sm">
             <input type="number" step="0.01" min="0" name="default_price" placeholder="{{ __('dental.settings.default_price') }}" required class="sm:col-span-2 rounded-xl border-slate-200 text-sm">
-            <input type="color" name="color_code" value="#0ea5e9" class="sm:col-span-1 h-10 w-full rounded-xl border-slate-200 p-1">
+            <input type="color" name="color_code" value="#DE6262" class="sm:col-span-1 h-10 w-full rounded-xl border-slate-200 p-1">
             <button type="submit" class="sm:col-span-1 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold">+</button>
         </form>
 

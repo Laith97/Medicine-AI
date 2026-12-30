@@ -47,7 +47,7 @@ export const TreatmentPlanSidebar: React.FC<Props> = ({
                     <h3 className="text-sm font-bold text-slate-900">
                         {isAr ? 'خطة العلاج والتكلفة' : 'Treatment Plan Total'}
                     </h3>
-                    <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-sky-50 text-sky-700">
+                    <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-primary-50 text-primary-700">
                         {state.records.length} {isAr ? 'إجراء' : 'items'}
                     </span>
                 </div>
@@ -65,7 +65,7 @@ export const TreatmentPlanSidebar: React.FC<Props> = ({
                                     onClick={() => onSelectTooth(rec.tooth_number)}
                                     className="text-start min-w-0 flex-1"
                                 >
-                                    <span className="font-bold text-sky-700 me-1.5">#{rec.tooth_number}</span>
+                                    <span className="font-bold text-primary-700 me-1.5">#{rec.tooth_number}</span>
                                     <span className="font-medium text-slate-800">{rec.procedure_name}</span>
                                     <span className="block text-[11px] text-slate-400">
                                         {toothStatusLabel(rec.status, isAr)}{rec.shade ? ` • ${rec.shade}` : ''}
@@ -108,7 +108,7 @@ export const TreatmentPlanSidebar: React.FC<Props> = ({
                     </div>
                     <div className="flex justify-between text-base font-bold text-slate-900 pt-2 border-t border-slate-100">
                         <span>{isAr ? 'الصافي المطلوب' : 'Net Total'}</span>
-                        <span className="text-sky-700 tabular-nums">
+                        <span className="text-primary-700 tabular-nums">
                             {state.plan.net_amount.toFixed(2)} {state.currency}
                         </span>
                     </div>
@@ -141,7 +141,7 @@ export const TreatmentPlanSidebar: React.FC<Props> = ({
                     </button>
                     <a
                         href={state.endpoints.financeUrl}
-                        className="block text-center text-xs font-semibold text-sky-700 hover:underline"
+                        className="block text-center text-xs font-semibold text-primary-700 hover:underline"
                     >
                         {isAr ? 'عرض الدفعات وطلبات المعمل ←' : 'View Payments & Lab Orders →'}
                     </a>

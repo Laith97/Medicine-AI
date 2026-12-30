@@ -4,6 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ __('dental.lab_portal.title') }}</title>
+    <link rel="icon" type="image/png" href="{{ asset('images/medcura-ai-favicon.png') }}">
     <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet">
     @vite(['resources/css/app.css', 'resources/css/dental.css'])
 </head>
@@ -14,6 +15,7 @@
     $nextLocale = ($dentalLocale ?? 'en') === 'ar' ? 'en' : 'ar';
 @endphp
 <div class="max-w-lg mx-auto space-y-5">
+    <img src="{{ asset('images/medcura-ai-logo-transparent.png') }}" alt="MedCura AI" class="h-10 w-auto object-contain">
     <div class="flex items-center justify-between">
         <div>
             <h1 class="text-xl font-bold text-slate-900">{{ __('dental.lab_portal.title') }}</h1>
@@ -69,7 +71,7 @@
             </div>
             <div class="bg-slate-50 rounded-xl p-3">
                 <dt class="text-[11px] text-slate-500">{{ __('dental.lab_portal.tooth') }}</dt>
-                <dd class="font-bold text-sky-700">{{ $order->tooth_number ? '#' . $order->tooth_number : '—' }}</dd>
+                <dd class="font-bold text-primary-700">{{ $order->tooth_number ? '#' . $order->tooth_number : '—' }}</dd>
             </div>
             <div class="bg-slate-50 rounded-xl p-3">
                 <dt class="text-[11px] text-slate-500">{{ __('dental.lab_portal.material') }}</dt>
@@ -106,7 +108,7 @@
             <form method="POST" action="{{ route('dental.lab-track.update', ['public_token' => $order->public_token]) }}">
                 @csrf
                 <input type="hidden" name="status" value="in_progress">
-                <button type="submit" class="w-full py-3 rounded-xl font-bold text-sm transition {{ $order->status === 'in_progress' ? 'bg-sky-600 text-white shadow' : 'bg-sky-50 text-sky-800 hover:bg-sky-100 border border-sky-200' }}">
+                <button type="submit" class="w-full py-3 rounded-xl font-bold text-sm transition {{ $order->status === 'in_progress' ? 'bg-primary-600 text-white shadow' : 'bg-primary-50 text-primary-800 hover:bg-primary-100 border border-primary-200' }}">
                     {{ __('dental.lab_portal.btn_in_progress') }}
                 </button>
             </form>

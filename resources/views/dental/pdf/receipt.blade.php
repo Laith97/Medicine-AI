@@ -18,8 +18,8 @@
             direction: {{ $isRtl ? 'rtl' : 'ltr' }};
             text-align: {{ $isRtl ? 'right' : 'left' }};
         }
-        .header { border-bottom: 2px solid #0284c7; padding-bottom: 12px; margin-bottom: 18px; }
-        .clinic { font-size: 18px; font-weight: bold; color: #0369a1; }
+        .header { border-bottom: 2px solid #DE6262; padding-bottom: 12px; margin-bottom: 18px; }
+        .clinic { font-size: 18px; font-weight: bold; color: #0f172a; }
         .muted { color: #64748b; font-size: 11px; }
         .row { margin-bottom: 8px; }
         .table { width: 100%; border-collapse: collapse; margin-top: 16px; }
