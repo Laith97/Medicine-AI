@@ -65,6 +65,9 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->appendToGroup('web', \App\Http\Middleware\MetricsCollectionMiddleware::class);
         $middleware->appendToGroup('api', \App\Http\Middleware\MetricsCollectionMiddleware::class);
 
+        // Keep dental staff inside the /dental workspace
+        $middleware->appendToGroup('web', \App\Http\Middleware\RedirectDentalUsersFromLegacy::class);
+
         // Stripe webhooks verify via Stripe-Signature, not CSRF session tokens
         $middleware->validateCsrfTokens(except: ['stripe/webhook']);
 
