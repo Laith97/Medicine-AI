@@ -21,6 +21,7 @@ it('serves public booking for dental clinics and blocks general hospitals', func
         'user_id' => $doctorUser->id,
         'is_active' => true,
         'appointment_duration' => 30,
+        'auto_approve_appointments' => false,
     ]);
 
     $tomorrow = now()->addDay();

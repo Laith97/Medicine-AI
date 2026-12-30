@@ -6,6 +6,8 @@ use App\Enums\Dental\DentalAppointmentStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Appointment;
 use App\Models\Hospital;
+use App\Models\User;
+use App\Services\NotificationService;
 use App\Support\DentalClinicContext;
 use App\Support\WhatsAppLink;
 use Carbon\Carbon;
@@ -96,13 +98,16 @@ class PublicDentalBookingController extends Controller
                 ? $validated['patient_email']
                 : ('guest.'.preg_replace('/\D+/', '', $validated['patient_phone']).'.'.Str::lower(Str::random(4)).'@dental.local');
 
+            $autoApprove = (bool) $doctor->auto_approve_appointments;
+
             return Appointment::create([
                 'doctor_id' => $doctor->id,
                 'patient_id' => null,
                 'appointment_date' => $start,
                 'appointment_end' => $end,
                 'duration' => $duration,
-                'status' => DentalAppointmentStatus::Pending->value,
+                'status' => $autoApprove ? DentalAppointmentStatus::Confirmed->value : DentalAppointmentStatus::Pending->value,
+                'confirmed_at' => $autoApprove ? now() : null,
                 'appointment_type' => 'in_person',
                 'reason' => $validated['notes'] ?? 'Dental Consultation',
                 'patient_notes' => $validated['notes'] ?? null,
@@ -117,6 +122,8 @@ class PublicDentalBookingController extends Controller
             return back()->withErrors(['appointment_date' => __('dental.booking.slot_unavailable')])->withInput();
         }
 
+        $this->notifyClinicAboutBooking($doctor, $appointment, $clinic);
+
         return redirect()
             ->route('dental.book.show', ['clinic_slug' => $clinic->slug])
             ->with('dental_booked_appointment', [
@@ -124,5 +131,42 @@ class PublicDentalBookingController extends Controller
                 'date' => $start->format('Y-m-d g:i A'),
                 'doctor_name' => $doctor->user?->name ?? '',
             ]);
+    }
+
+    /**
+     * Create an in-app notification for the clinic doctor about a new public booking.
+     */
+    private function notifyClinicAboutBooking($doctor, Appointment $appointment, Hospital $clinic): void
+    {
+        try {
+            $recipients = collect([$doctor->user])
+                ->filter()
+                ->merge(
+                    User::query()
+                        ->where('hospital_id', $clinic->id)
+                        ->where('role', 'hospital_admin')
+                        ->get()
+                )
+                ->unique('id');
+
+            $statusLabel = $appointment->status === DentalAppointmentStatus::Confirmed->value
+                ? __('dental.statuses.confirmed')
+                : __('dental.statuses.pending');
+
+            $service = app(NotificationService::class);
+
+            foreach ($recipients->filter() as $recipient) {
+                $service->createNotification($recipient, [
+                    'type' => 'appointment',
+                    'title' => __('dental.notifications.types.appointment_booked'),
+                    'message' => trim(($appointment->patient_name ?: __('dental.common.patient_fallback')).' · '
+                        .($appointment->appointment_date?->format('Y-m-d H:i') ?? '').' · '.$statusLabel),
+                    'icon' => 'calendar',
+                    'action_url' => route('dental.appointments.index'),
+                ]);
+            }
+        } catch (\Throwable $e) {
+            report($e);
+        }
     }
 }

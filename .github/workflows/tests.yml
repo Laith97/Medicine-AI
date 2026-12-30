@@ -80,4 +80,4 @@ jobs:
           npm run build
 
       - name: Execute tests
-        run: php artisan test tests/Unit/NoDb tests/Feature/Phase*.php
+        run: php artisan test tests/Unit/NoDb tests/Feature/Phase*.php tests/Feature/Dental tests/Feature/DentalSpecialtySelectionTest.php tests/Feature/DentalP0ParityTest.php tests/Feature/ComprehensiveRouteSweepTest.php

@@ -46,7 +46,7 @@ class WhatsAppLink
         return self::buildUrl($clinic->whatsapp_phone, $message);
     }
 
-    public static function appointmentReminder(Appointment $appointment, Hospital $clinic, string $locale = 'en'): ?string
+    public static function appointmentReminderMessage(Appointment $appointment, Hospital $clinic, string $locale = 'en'): string
     {
         $name = $appointment->patient_name ?: ($locale === 'ar' ? 'عزيزنا المريض' : 'Patient');
         $date = $appointment->appointment_date?->format('Y-m-d') ?? '';
@@ -54,16 +54,22 @@ class WhatsAppLink
         $doctorName = $appointment->doctor?->user?->name ?? '';
 
         if ($locale === 'ar') {
-            $message = "مرحباً {$name}، نذكّركم بموعدكم في {$clinic->name} يوم {$date} الساعة {$time}".
+            return "مرحباً {$name}، نذكّركم بموعدكم في {$clinic->name} يوم {$date} الساعة {$time}".
                 ($doctorName ? " مع د. {$doctorName}" : '').
                 '. نتمنى لكم يوماً سعيداً!';
-        } else {
-            $message = "Hello {$name}, this is a reminder for your appointment at {$clinic->name} on {$date} at {$time}".
-                ($doctorName ? " with Dr. {$doctorName}" : '').
-                '. We look forward to seeing you!';
         }
 
-        return self::buildUrl($appointment->patient_phone, $message);
+        return "Hello {$name}, this is a reminder for your appointment at {$clinic->name} on {$date} at {$time}".
+            ($doctorName ? " with Dr. {$doctorName}" : '').
+            '. We look forward to seeing you!';
+    }
+
+    public static function appointmentReminder(Appointment $appointment, Hospital $clinic, string $locale = 'en'): ?string
+    {
+        return self::buildUrl(
+            $appointment->patient_phone,
+            self::appointmentReminderMessage($appointment, $clinic, $locale)
+        );
     }
 
     public static function paymentReceipt(DentalInstallment $installment, Hospital $clinic, string $locale = 'en'): ?string

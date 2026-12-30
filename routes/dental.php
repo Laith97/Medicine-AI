@@ -2,8 +2,14 @@
 
 use App\Http\Controllers\Dental\DentalChartController;
 use App\Http\Controllers\Dental\DentalLabPortalController;
+use App\Http\Controllers\Dental\DentalMessageController;
+use App\Http\Controllers\Dental\DentalNoteController;
+use App\Http\Controllers\Dental\DentalNotificationController;
 use App\Http\Controllers\Dental\DentalPatientController;
+use App\Http\Controllers\Dental\DentalPrescriptionController;
+use App\Http\Controllers\Dental\DentalProfileController;
 use App\Http\Controllers\Dental\DentalReceiptController;
+use App\Http\Controllers\Dental\DentalScheduleController;
 use App\Http\Controllers\Dental\DentalSettingsController;
 use App\Http\Controllers\Dental\DentalVoiceChartController;
 use App\Http\Controllers\Dental\PublicDentalBookingController;
@@ -104,6 +110,43 @@ Route::middleware(['web', 'auth', 'dental.mode', 'dental.locale'])
         Route::put('/settings/procedures/{procedure}', [DentalSettingsController::class, 'updateProcedure'])->name('procedures.update');
         Route::delete('/settings/procedures/{procedure}', [DentalSettingsController::class, 'destroyProcedure'])->name('procedures.destroy');
         Route::put('/settings/clinic', [DentalSettingsController::class, 'updateClinic'])->name('settings.clinic.update');
+
+        // 6. Schedule & Availability (working hours + auto-approve)
+        Route::get('/availability', [DentalScheduleController::class, 'index'])->name('availability.index');
+        Route::post('/availability', [DentalScheduleController::class, 'store'])->name('availability.store');
+        Route::put('/availability/{slot}', [DentalScheduleController::class, 'update'])->name('availability.update');
+        Route::post('/availability/{slot}/toggle', [DentalScheduleController::class, 'toggle'])->name('availability.toggle');
+        Route::delete('/availability/{slot}', [DentalScheduleController::class, 'destroy'])->name('availability.destroy');
+        Route::put('/appointment-settings', [DentalScheduleController::class, 'updateAppointmentSettings'])->name('appointment-settings.update');
+
+        // 7. Clinical Notes
+        Route::get('/notes', [DentalNoteController::class, 'index'])->name('notes.index');
+        Route::post('/notes', [DentalNoteController::class, 'store'])->name('notes.store');
+        Route::put('/notes/{note}', [DentalNoteController::class, 'update'])->name('notes.update');
+        Route::delete('/notes/{note}', [DentalNoteController::class, 'destroy'])->name('notes.destroy');
+
+        // 8. Prescriptions & Diagnoses
+        Route::get('/prescriptions', [DentalPrescriptionController::class, 'index'])->name('prescriptions.index');
+        Route::post('/prescriptions', [DentalPrescriptionController::class, 'store'])->name('prescriptions.store');
+        Route::delete('/prescriptions/{prescription}', [DentalPrescriptionController::class, 'destroy'])->name('prescriptions.destroy');
+        Route::post('/diagnoses', [DentalPrescriptionController::class, 'storeDiagnosis'])->name('diagnoses.store');
+        Route::delete('/diagnoses/{diagnosis}', [DentalPrescriptionController::class, 'destroyDiagnosis'])->name('diagnoses.destroy');
+
+        // 9. Patient Messaging (SMS + WhatsApp reminders)
+        Route::get('/messages', [DentalMessageController::class, 'index'])->name('messages.index');
+        Route::post('/messages/sms', [DentalMessageController::class, 'sendSms'])->name('messages.sms');
+
+        // 10. Notifications & Preferences
+        Route::get('/notifications', [DentalNotificationController::class, 'index'])->name('notifications.index');
+        Route::post('/notifications/read-all', [DentalNotificationController::class, 'markAllRead'])->name('notifications.read-all');
+        Route::post('/notifications/{id}/read', [DentalNotificationController::class, 'markRead'])->name('notifications.read');
+        Route::get('/notifications/preferences', [DentalNotificationController::class, 'preferences'])->name('notifications.preferences');
+        Route::put('/notifications/preferences', [DentalNotificationController::class, 'updatePreferences'])->name('notifications.preferences.update');
+
+        // 11. Account Profile & Password
+        Route::get('/profile', [DentalProfileController::class, 'edit'])->name('profile.edit');
+        Route::put('/profile', [DentalProfileController::class, 'update'])->name('profile.update');
+        Route::put('/profile/password', [DentalProfileController::class, 'updatePassword'])->name('profile.password');
 
         // JSON API endpoints for React 18 Dental Chart & Voice AI
         Route::prefix('api')->name('api.')->group(function () {

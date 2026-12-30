@@ -48,6 +48,58 @@
             'icon' => '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />',
         ],
     ];
+
+    $unreadNotifications = Auth::user()?->unreadNotifications()->count() ?? 0;
+
+    $practiceNav = [
+        [
+            'route' => 'dental.availability.index',
+            'active' => request()->routeIs('dental.availability.*'),
+            'label' => __('dental.nav.schedule'),
+            'icon' => '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />',
+        ],
+        [
+            'route' => 'dental.notes.index',
+            'active' => request()->routeIs('dental.notes.*'),
+            'label' => __('dental.nav.notes'),
+            'icon' => '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />',
+        ],
+        [
+            'route' => 'dental.prescriptions.index',
+            'active' => request()->routeIs('dental.prescriptions.*', 'dental.diagnoses.*'),
+            'label' => __('dental.nav.prescriptions'),
+            'icon' => '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" />',
+        ],
+        [
+            'route' => 'dental.messages.index',
+            'active' => request()->routeIs('dental.messages.*'),
+            'label' => __('dental.nav.messages'),
+            'icon' => '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />',
+        ],
+    ];
+
+    $accountNav = [
+        [
+            'route' => 'dental.notifications.index',
+            'active' => request()->routeIs('dental.notifications.*'),
+            'label' => __('dental.nav.notifications'),
+            'badge' => $unreadNotifications > 0 ? $unreadNotifications : null,
+            'icon' => '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />',
+        ],
+        [
+            'route' => 'dental.profile.edit',
+            'active' => request()->routeIs('dental.profile.*'),
+            'label' => __('dental.nav.profile'),
+            'icon' => '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />',
+        ],
+        [
+            'route' => 'dental.procedures.index',
+            'active' => request()->routeIs('dental.procedures.*'),
+            'label' => __('dental.nav.settings'),
+            'icon' => '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />',
+        ],
+    ];
+
     $nextLocale = ($dentalLocale ?? 'en') === 'ar' ? 'en' : 'ar';
 @endphp
 
@@ -67,6 +119,31 @@
                         {!! $item['icon'] !!}
                     </svg>
                     <span>{{ $item['label'] }}</span>
+                </a>
+            @endforeach
+
+            <p class="px-3.5 pt-4 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">{{ __('dental.nav.practice') }}</p>
+            @foreach($practiceNav as $item)
+                <a href="{{ $item['href'] ?? route($item['route']) }}"
+                   class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition {{ $item['active'] ? 'bg-primary-50 text-primary-700 shadow-sm ring-1 ring-primary-100' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900' }}">
+                    <svg class="w-5 h-5 shrink-0 {{ $item['active'] ? 'text-primary-600' : 'text-slate-400' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        {!! $item['icon'] !!}
+                    </svg>
+                    <span>{{ $item['label'] }}</span>
+                </a>
+            @endforeach
+
+            <p class="px-3.5 pt-4 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">{{ __('dental.nav.account') }}</p>
+            @foreach($accountNav as $item)
+                <a href="{{ $item['href'] ?? route($item['route']) }}"
+                   class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition {{ $item['active'] ? 'bg-primary-50 text-primary-700 shadow-sm ring-1 ring-primary-100' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900' }}">
+                    <svg class="w-5 h-5 shrink-0 {{ $item['active'] ? 'text-primary-600' : 'text-slate-400' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        {!! $item['icon'] !!}
+                    </svg>
+                    <span class="flex-1">{{ $item['label'] }}</span>
+                    @if(! empty($item['badge']))
+                        <span class="px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-bold">{{ $item['badge'] }}</span>
+                    @endif
                 </a>
             @endforeach
         </nav>
@@ -93,6 +170,16 @@
             </div>
 
             <div class="flex items-center gap-2 shrink-0">
+                <a href="{{ route('dental.notifications.index') }}" aria-label="{{ __('dental.nav.notifications') }}"
+                   class="relative p-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+                    </svg>
+                    @if($unreadNotifications > 0)
+                        <span class="absolute -top-1 -end-1 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center">{{ $unreadNotifications > 9 ? '9+' : $unreadNotifications }}</span>
+                    @endif
+                </a>
+
                 <form method="POST" action="{{ route('dental.locale') }}">
                     @csrf
                     <input type="hidden" name="locale" value="{{ $nextLocale }}">
@@ -108,6 +195,26 @@
                     </span>
                     <span class="text-xs font-medium text-slate-700 max-w-[140px] truncate">{{ Auth::user()->name ?? '' }}</span>
                 </div>
+
+                <details class="relative lg:hidden">
+                    <summary class="list-none cursor-pointer px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700">
+                        {{ __('dental.nav.more') }}
+                    </summary>
+                    <div class="absolute end-0 mt-2 w-56 rounded-xl bg-white border border-slate-200 shadow-lg p-2 z-50 space-y-0.5">
+                        @foreach(array_merge($practiceNav, $accountNav) as $item)
+                            <a href="{{ $item['href'] ?? route($item['route']) }}"
+                               class="flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium {{ $item['active'] ? 'bg-primary-50 text-primary-700' : 'text-slate-600 hover:bg-slate-100' }}">
+                                <svg class="w-4 h-4 shrink-0 {{ $item['active'] ? 'text-primary-600' : 'text-slate-400' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    {!! $item['icon'] !!}
+                                </svg>
+                                <span class="flex-1">{{ $item['label'] }}</span>
+                                @if(! empty($item['badge']))
+                                    <span class="px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-bold">{{ $item['badge'] }}</span>
+                                @endif
+                            </a>
+                        @endforeach
+                    </div>
+                </details>
             </div>
         </header>
 
