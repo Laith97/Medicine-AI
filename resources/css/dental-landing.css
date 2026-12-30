@@ -1,0 +1,171 @@
+/* Dental Clinic landing — MedCura main-landing tokens (rose #F43F5E, navy #070B15/#0F172A, cyan #38BDF8) */
+:root {
+    --dl-rose: #f43f5e;
+    --dl-rose-deep: #e11d48;
+    --dl-rose-bright: #ff627c;
+    --dl-cyan: #38bdf8;
+    --dl-ink: #0f172a;
+    --dl-ink-2: #1e293b;
+    --dl-muted: #64748b;
+    --dl-border: #e5e7eb;
+    --dl-soft: #f8fafc;
+}
+
+html.dental-landing-html {
+    scroll-behavior: smooth;
+}
+
+body.dental-landing-body {
+    margin: 0;
+    overflow-x: clip;
+    background: #fff;
+    color: var(--dl-ink);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+}
+
+.dental-landing-root {
+    overflow-x: clip;
+    width: 100%;
+}
+
+.dental-landing-root,
+.dental-landing-root * {
+    box-sizing: border-box;
+}
+
+.dl-font-en {
+    font-family: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+html[lang='ar'] .dl-font-en {
+    font-family: 'IBM Plex Sans Arabic', 'Cairo', 'Plus Jakarta Sans', system-ui, sans-serif;
+}
+
+.dental-landing-root :lang(ar),
+.dental-landing-root [dir='rtl'] {
+    font-family: 'IBM Plex Sans Arabic', 'Cairo', system-ui, sans-serif;
+}
+
+.dl-display {
+    font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+    letter-spacing: -0.025em;
+}
+
+body.dental-landing-body[data-dl-locale='ar'] .dl-display {
+    font-family: 'IBM Plex Sans Arabic', 'Cairo', system-ui, sans-serif;
+    letter-spacing: 0;
+}
+
+.dl-gradient-text {
+    background: linear-gradient(120deg, #ff8a9b 0%, #f43f5e 55%, #e11d48 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    color: transparent;
+}
+
+.dl-btn-rose {
+    background: linear-gradient(135deg, #ff627c 0%, #f43f5e 55%, #e11d48 100%);
+    box-shadow: 0 6px 20px rgba(244, 63, 94, 0.35);
+    transition: transform 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease;
+}
+
+.dl-btn-rose:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 10px 26px rgba(244, 63, 94, 0.5);
+    filter: brightness(1.05);
+}
+
+.dl-hero-glows {
+    background:
+        radial-gradient(circle at 82% 14%, rgba(244, 63, 94, 0.14) 0%, transparent 44%),
+        radial-gradient(circle at 14% 24%, rgba(56, 189, 248, 0.12) 0%, transparent 42%),
+        radial-gradient(circle at 52% 88%, rgba(225, 29, 72, 0.08) 0%, transparent 46%),
+        linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+}
+
+.dl-dot-grid {
+    background-image: radial-gradient(rgba(15, 23, 42, 0.08) 1px, transparent 1px);
+    background-size: 26px 26px;
+    mask-image: radial-gradient(ellipse 75% 65% at 50% 42%, #000 35%, transparent 100%);
+    -webkit-mask-image: radial-gradient(ellipse 75% 65% at 50% 42%, #000 35%, transparent 100%);
+}
+
+.dl-dark-banner {
+    background:
+        radial-gradient(circle at 16% 28%, rgba(56, 189, 248, 0.22) 0%, transparent 44%),
+        radial-gradient(circle at 84% 72%, rgba(244, 63, 94, 0.24) 0%, transparent 46%),
+        #080d1b;
+}
+
+/* Voice waveform bars */
+@keyframes dl-wave {
+    0%, 100% { transform: scaleY(0.35); }
+    50% { transform: scaleY(1); }
+}
+
+.dl-wave-bar {
+    transform-origin: center;
+    animation: dl-wave 1.4s ease-in-out infinite;
+}
+
+@keyframes dl-pulse-dot {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.35; }
+}
+
+.dl-live-dot {
+    animation: dl-pulse-dot 1.8s ease-in-out infinite;
+}
+
+/* Before / after range */
+.dl-ba-range {
+    -webkit-appearance: none;
+    appearance: none;
+}
+
+.dl-ba-range::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 34px;
+    height: 34px;
+    border-radius: 9999px;
+    background: #fff;
+    border: 2px solid #e11d48;
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.25);
+    cursor: ew-resize;
+}
+
+.dl-ba-range::-moz-range-thumb {
+    width: 34px;
+    height: 34px;
+    border-radius: 9999px;
+    background: #fff;
+    border: 2px solid #e11d48;
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.25);
+    cursor: ew-resize;
+}
+
+.dl-ba-range:focus-visible {
+    outline: 2px solid #f43f5e;
+    outline-offset: 4px;
+}
+
+.dental-landing-root a:focus-visible,
+.dental-landing-root button:focus-visible,
+.dental-landing-root input:focus-visible {
+    outline: 2px solid #f43f5e;
+    outline-offset: 3px;
+    border-radius: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .dl-wave-bar,
+    .dl-live-dot {
+        animation: none;
+    }
+    html.dental-landing-html {
+        scroll-behavior: auto;
+    }
+}

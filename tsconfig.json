@@ -32,7 +32,10 @@
     "resources/js/analytics-dashboard/**/*.tsx",
     "resources/js/dental/**/*",
     "resources/js/dental/**/*.ts",
-    "resources/js/dental/**/*.tsx"
+    "resources/js/dental/**/*.tsx",
+    "resources/js/dental-landing/**/*",
+    "resources/js/dental-landing/**/*.ts",
+    "resources/js/dental-landing/**/*.tsx"
   ],
   "references": [{ "path": "./tsconfig.node.json" }]
 }

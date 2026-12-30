@@ -12,6 +12,7 @@ export default defineConfig(() => {
                 input: [
                     'resources/css/app.css',
                     'resources/css/dental.css',
+                    'resources/css/dental-landing.css',
                     'resources/css/dashboard-enhancements.css',
                     'resources/css/ui-consistency.css',
                     'resources/js/app.js',
@@ -19,6 +20,7 @@ export default defineConfig(() => {
                     'resources/js/analytics-dashboard/main.tsx',
                     'resources/js/voice-assistant-main.jsx',
                     'resources/js/dental/main.tsx',
+                    'resources/js/dental-landing/main.tsx',
                 ],
                 refresh: true,
             }),

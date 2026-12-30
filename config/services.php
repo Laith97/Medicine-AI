@@ -112,4 +112,9 @@ return [
         'tracking_id' => env('GOOGLE_ANALYTICS_TRACKING_ID'),
     ],
 
+    'dental' => [
+        // Digits only (e.g. 962790000000). Blank falls back to the contact page.
+        'support_whatsapp' => env('MEDCURA_SUPPORT_WHATSAPP'),
+    ],
+
 ];

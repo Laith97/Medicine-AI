@@ -20,6 +20,7 @@ use App\Http\Controllers\Admin\AdminInvoiceController;
 use App\Http\Controllers\Admin\AdminAuthController;
 use App\Http\Controllers\Doctor\GoogleController;
 use App\Http\Controllers\Doctor\LandingPageController;
+use App\Http\Controllers\Dental\DentalLandingPageController;
 use App\Http\Controllers\PublicLandingPageController;
 use App\Http\Controllers\Doctor\BlogController;
 use App\Http\Controllers\Doctor\ChatController;
@@ -85,6 +86,10 @@ if (app()->environment('local') && config('app.debug')) {
 }
 
 Route::get('/', [App\Http\Controllers\HomeController::class, 'index']);
+
+// Public Dental Clinic marketing landing page (guests only see marketing; the
+// authenticated workspace stays at /dental/today via routes/dental.php).
+Route::get('/dental-clinic', [DentalLandingPageController::class, 'index'])->name('dental.landing');
 
 // Registration choice page
 Route::view('/register', 'auth.register-choice')->name('register');
