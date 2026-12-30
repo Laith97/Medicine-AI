@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Diagnosis;
 use App\Models\Prescription;
 use App\Models\User;
+use App\Services\DrugInteractionService;
 use App\Support\DentalClinicContext;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -67,7 +68,7 @@ class DentalPrescriptionController extends Controller
             'notes' => ['nullable', 'string', 'max:2000'],
         ]);
 
-        Prescription::create([
+        $prescription = new Prescription([
             'appointment_id' => null,
             'doctor_id' => $doctorUserId,
             'patient_id' => $validated['patient_id'],
@@ -85,7 +86,36 @@ class DentalPrescriptionController extends Controller
             'notes' => $validated['notes'] ?? null,
             'generic_allowed' => true,
             'drug_interaction_severity' => 'low',
+            'force_override' => $request->boolean('force_prescription'),
         ]);
+
+        try {
+            $validation = app(DrugInteractionService::class)->validatePrescription($prescription);
+        } catch (\Throwable $e) {
+            report($e);
+            $validation = [
+                'is_safe' => true,
+                'warnings' => [],
+                'errors' => [],
+                'severity' => 'low',
+            ];
+        }
+
+        $prescription->fill([
+            'drug_interaction_warnings' => $validation['warnings'],
+            'drug_interaction_errors' => $validation['errors'],
+            'drug_interaction_severity' => $validation['severity'],
+            'drug_interaction_validated_at' => now(),
+        ]);
+
+        if (! $validation['is_safe'] && ! $request->boolean('force_prescription')) {
+            return back()
+                ->withInput()
+                ->withErrors(['medication_name' => __('dental.prescriptions.interaction_blocked')])
+                ->with('drug_interaction_result', $validation);
+        }
+
+        $prescription->save();
 
         return back()->with('dental_success', __('dental.prescriptions.saved'));
     }

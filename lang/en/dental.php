@@ -380,6 +380,8 @@ return [
         'diagnosis_saved' => 'Diagnosis saved.',
         'diagnosis_deleted' => 'Diagnosis deleted.',
         'delete_confirm' => 'Delete this record?',
+        'interaction_blocked' => 'This prescription was blocked due to drug interactions or allergies. Review the warnings, or tick override to prescribe anyway.',
+        'interaction_override' => 'Override interaction warnings and prescribe anyway',
     ],
     'messages' => [
         'title' => 'Messages & Reminders',

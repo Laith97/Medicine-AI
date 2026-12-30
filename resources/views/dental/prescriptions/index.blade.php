@@ -12,6 +12,15 @@
             <span class="text-xs text-slate-500">{{ $prescriptions->total() }}</span>
         </div>
 
+        @if(session('drug_interaction_result'))
+            @php $interaction = session('drug_interaction_result'); @endphp
+            <div class="rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-800 space-y-1">
+                @foreach(array_merge($interaction['errors'] ?? [], $interaction['warnings'] ?? []) as $message)
+                    <p>• {{ $message }}</p>
+                @endforeach
+            </div>
+        @endif
+
         <form method="POST" action="{{ route('dental.prescriptions.store') }}" class="grid grid-cols-1 sm:grid-cols-12 gap-2">
             @csrf
             <div class="sm:col-span-3">
@@ -35,6 +44,10 @@
             <button type="submit" class="sm:col-span-2 px-3 py-2 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-sm font-semibold">
                 {{ __('dental.notes.add') }}
             </button>
+            <label class="sm:col-span-12 flex items-center gap-2 text-xs font-semibold text-rose-700">
+                <input type="checkbox" name="force_prescription" value="1" class="rounded border-rose-300 text-rose-600">
+                {{ __('dental.prescriptions.interaction_override') }}
+            </label>
         </form>
 
         @if($prescriptions->isEmpty())
