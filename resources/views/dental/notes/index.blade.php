@@ -37,6 +37,13 @@
                 <label class="block text-xs font-semibold text-slate-600 mb-1">{{ __('dental.notes.note_text') }}</label>
                 <textarea name="note_text" rows="3" required placeholder="{{ __('dental.notes.note_placeholder') }}" class="w-full rounded-xl border-slate-200 text-sm">{{ old('note_text') }}</textarea>
             </div>
+            <div class="sm:col-span-12 flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3">
+                <input type="file" id="note-audio" accept="audio/*" class="text-xs text-slate-600">
+                <button type="button" id="note-dictate" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold">
+                    {{ __('dental.notes.dictate') }}
+                </button>
+                <span id="note-dictate-status" class="text-xs text-slate-500"></span>
+            </div>
             <div class="sm:col-span-12 flex flex-wrap items-center gap-5">
                 <label class="flex items-center gap-2 text-xs font-semibold text-slate-600 cursor-pointer">
                     <input type="hidden" name="is_private" value="0">
@@ -148,3 +155,60 @@
     </div>
 </div>
 @endsection
+
+@push('scripts')
+<script>
+(function () {
+    const input = document.getElementById('note-audio');
+    const button = document.getElementById('note-dictate');
+    const status = document.getElementById('note-dictate-status');
+    const textarea = document.querySelector('textarea[name="note_text"]');
+    if (! input || ! button || ! textarea) {
+        return;
+    }
+
+    const dictatingLabel = @json(__('dental.notes.dictating'));
+    const failedLabel = @json(__('dental.notes.dictation_failed'));
+
+    button.addEventListener('click', async function () {
+        if (! input.files || ! input.files.length) {
+            status.textContent = failedLabel;
+            return;
+        }
+
+        const formData = new FormData();
+        formData.append('audio', input.files[0]);
+        formData.append('language', 'auto');
+
+        button.disabled = true;
+        status.textContent = dictatingLabel;
+
+        try {
+            const response = await fetch(@json(route('dental.notes.transcribe')), {
+                method: 'POST',
+                headers: {
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+                    'Accept': 'application/json',
+                },
+                body: formData,
+            });
+            const data = await response.json().catch(function () { return {}; });
+
+            if (response.ok) {
+                const transcript = data.transcript || '';
+                textarea.value = textarea.value.trim() !== ''
+                    ? textarea.value.replace(/\s+$/, '') + '\n' + transcript
+                    : transcript;
+                status.textContent = '';
+            } else {
+                status.textContent = data.message || failedLabel;
+            }
+        } catch (error) {
+            status.textContent = failedLabel;
+        } finally {
+            button.disabled = false;
+        }
+    });
+})();
+</script>
+@endpush

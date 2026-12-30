@@ -291,6 +291,8 @@ return [
     ],
     'voice' => [
         'missing_input' => 'يرجى تقديم تسجيل صوتي أو نص إملاء.',
+        'unavailable' => 'خدمة التفريغ الصوتي غير مهيأة.',
+        'transcription_failed' => 'تعذّر تفريغ التسجيل الصوتي.',
     ],
     'schedule' => [
         'title' => 'جدول العمل والتوفر',
@@ -351,6 +353,9 @@ return [
         'saved' => 'تم حفظ الملاحظة.',
         'deleted' => 'تم حذف الملاحظة.',
         'delete_confirm' => 'حذف هذه الملاحظة؟',
+        'dictate' => 'إملاء',
+        'dictating' => 'جاري التفريغ النصي…',
+        'dictation_failed' => 'فشل التفريغ النصي',
     ],
     'prescriptions' => [
         'title' => 'الوصفات والتشخيصات',

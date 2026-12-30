@@ -129,6 +129,7 @@ Route::middleware(['web', 'auth', 'dental.mode', 'dental.locale'])
         Route::middleware('dental.permission:clinical')->group(function () {
             Route::get('/notes', [DentalNoteController::class, 'index'])->name('notes.index');
             Route::post('/notes', [DentalNoteController::class, 'store'])->name('notes.store');
+            Route::post('/notes/transcribe', [DentalNoteController::class, 'transcribe'])->name('notes.transcribe');
             Route::put('/notes/{note}', [DentalNoteController::class, 'update'])->name('notes.update');
             Route::delete('/notes/{note}', [DentalNoteController::class, 'destroy'])->name('notes.destroy');
 

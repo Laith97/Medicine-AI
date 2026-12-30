@@ -5,7 +5,9 @@ namespace App\Http\Controllers\Dental;
 use App\Http\Controllers\Controller;
 use App\Models\DoctorNote;
 use App\Models\User;
+use App\Services\Dental\DentalTranscriptionService;
 use App\Support\DentalClinicContext;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -109,6 +111,37 @@ class DentalNoteController extends Controller
         $note->delete();
 
         return back()->with('dental_success', __('dental.notes.deleted'));
+    }
+
+    public function transcribe(Request $request, DentalClinicContext $context): JsonResponse
+    {
+        $validated = $request->validate([
+            'audio' => ['required', 'file', 'max:25600', 'mimes:mp3,wav,m4a,webm,weba,ogg,mpga,mpeg'],
+            'language' => ['nullable', 'in:auto,ar,en'],
+        ]);
+
+        $service = app(DentalTranscriptionService::class);
+
+        if (! $service->available()) {
+            return response()->json([
+                'success' => false,
+                'message' => __('dental.voice.unavailable'),
+            ], 503);
+        }
+
+        $text = $service->transcribe($request->file('audio'), $validated['language'] ?? 'auto');
+
+        if (trim($text) === '') {
+            return response()->json([
+                'success' => false,
+                'message' => __('dental.voice.transcription_failed'),
+            ], 422);
+        }
+
+        return response()->json([
+            'success' => true,
+            'transcript' => $text,
+        ]);
     }
 
     private function actingDoctorUserId(DentalClinicContext $context, ?User $user): ?int

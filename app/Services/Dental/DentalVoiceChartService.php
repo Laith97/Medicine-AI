@@ -11,18 +11,16 @@ use App\Models\Doctor;
 use App\Models\Hospital;
 use App\Models\PatientData;
 use App\Models\User;
-use App\Services\OpenAIClient;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Str;
 use OpenAI\Laravel\Facades\OpenAI;
 
 class DentalVoiceChartService
 {
     public function __construct(
         protected DentalTreatmentPlanService $planService,
-        protected OpenAIClient $openAIClient,
+        protected DentalTranscriptionService $transcriptionService,
         protected DentalVoiceFallbackParser $fallbackParser
     ) {}
 
@@ -40,7 +38,7 @@ class DentalVoiceChartService
         $transcript = trim((string) $transcriptText);
 
         if ($audioFile !== null) {
-            $transcribed = $this->transcribeAudioFile($audioFile, $language);
+            $transcribed = $this->transcriptionService->transcribe($audioFile, $language);
             if ($transcribed !== '') {
                 $transcript = $transcript !== '' ? ($transcript."\n".$transcribed) : $transcribed;
             }
@@ -199,40 +197,6 @@ class DentalVoiceChartService
                 'lab_order' => $createdLabOrder,
             ];
         });
-    }
-
-    private function transcribeAudioFile(UploadedFile $audioFile, string $language): string
-    {
-        $dir = storage_path('app/dental-voice');
-        if (! is_dir($dir)) {
-            @mkdir($dir, 0755, true);
-        }
-
-        $ext = strtolower($audioFile->getClientOriginalExtension() ?: 'webm');
-        $tempPath = $dir.DIRECTORY_SEPARATOR.Str::uuid().'.'.$ext;
-        $audioFile->move($dir, basename($tempPath));
-
-        try {
-            $langParam = in_array($language, ['ar', 'en'], true) ? $language : null;
-            $text = $this->openAIClient->transcribeAudio($tempPath, $langParam);
-
-            if (is_string($text) && trim($text) !== '') {
-                return trim($text);
-            }
-
-            $segments = $this->openAIClient->transcribeAndDiarizeWithGPT4o($tempPath, $langParam ?? 'ar');
-            if (is_array($segments)) {
-                return trim(implode(' ', array_map(fn ($s) => (string) ($s['text'] ?? ''), $segments)));
-            }
-        } catch (\Throwable $e) {
-            Log::warning('Dental voice audio transcription failed', ['error' => $e->getMessage()]);
-        } finally {
-            if (file_exists($tempPath)) {
-                @unlink($tempPath);
-            }
-        }
-
-        return '';
     }
 
     private function extractWithOpenAI(string $transcript, $procedures): ?array

@@ -291,6 +291,8 @@ return [
     ],
     'voice' => [
         'missing_input' => 'Please provide an audio recording or dictation text.',
+        'unavailable' => 'Voice transcription is not configured.',
+        'transcription_failed' => 'Could not transcribe the recording.',
     ],
     'schedule' => [
         'title' => 'Schedule & Availability',
@@ -351,6 +353,9 @@ return [
         'saved' => 'Note saved.',
         'deleted' => 'Note deleted.',
         'delete_confirm' => 'Delete this note?',
+        'dictate' => 'Dictate',
+        'dictating' => 'Transcribing…',
+        'dictation_failed' => 'Dictation failed',
     ],
     'prescriptions' => [
         'title' => 'Prescriptions & Diagnoses',
