@@ -4,7 +4,7 @@
 
 **Goal:** Close Dental Clinic Mode's legacy-route leak, add receptionist accounts with scoped permissions, add practice analytics, and wire dental AI safety (drug interactions + note dictation) so a real clinic can operate safely inside `/dental`.
 
-**Architecture:** Four independently shippable phases on top of the existing `/dental` workspace. Phase 1 adds one web-group middleware redirecting dental users away from legacy medical route names. Phase 2 adds a `DentalStaffRole` enum + `DentalPermissions` matrix + `dental.permission` route middleware, plus owner-only `/dental/staff` CRUD for receptionist sub-users. Phase 3 adds `DentalAnalyticsService` behind `/dental/analytics`. Phase 4 wires `DrugInteractionService` into dental prescriptions and extracts `DentalTranscriptionService` for note dictation. Existing dental tables, models, `DentalClinicContext`, and `forClinic()` scopes are reused; no migrations, no new dependencies.
+**Architecture:** Four independently shippable phases on top of the existing `/dental` workspace. Phase 1 adds default-deny legacy guards (applied to both `web` and `api`) plus global active-account blocking middleware. Phase 2 adds a `DentalStaffRole` enum + `DentalPermissions` matrix + `dental.permission` route/Livewire middleware, plus owner-only `/dental/staff` CRUD for receptionist sub-users. Phase 3 adds `DentalAnalyticsService` behind `/dental/analytics`. Phase 4 wires `DrugInteractionService` into dental prescriptions and extracts `DentalTranscriptionService` for note dictation. Existing dental tables, models, `DentalClinicContext`, and `forClinic()` scopes are reused; one review-hardening migration adds `patient_data.user_id` nullable/`SET NULL` and `prescriptions.drug_interaction_status`; no new dependencies.
 
 **Tech Stack:** Laravel 12, PHP 8.2, Pest, MySQL 8, Livewire 3, Tailwind 3 (`primary`/`slate` palette), Vite 6, vanilla JS `fetch`, existing `OpenAIClient` (Whisper).
 
@@ -17,18 +17,33 @@
 - All new routes live inside the `auth + dental.mode + dental.locale` group in `routes/dental.php`, prefixed `/dental`, named `dental.*`.
 - Every query is tenant-scoped through `DentalClinicContext` / `forClinic()`; no cross-clinic reads or writes.
 - Every new UI string exists in both `lang/en/dental.php` and `lang/ar/dental.php`; layouts use RTL-safe logical utilities (`ms-`, `me-`, `ps-`, `pe-`, `start`, `end`).
-- No new Composer/npm packages, no database migrations, no edits to legacy medical controllers/views (only `bootstrap/app.php`, `routes/dental.php`, `routes/web.php` untouched, and the shared `lang/*/dental.php` + `resources/views/layouts/dental.blade.php`).
+- No new Composer/npm packages. Exactly one migration is allowed (`database/migrations/2026_12_30_000003_dental_review_hardening.php`: `patient_data.user_id` nullable with `ON DELETE SET NULL`, `prescriptions.drug_interaction_status`). No edits to legacy medical controllers/views (only `bootstrap/app.php` middleware registration, `routes/dental.php`, `routes/web.php` untouched, and the shared `lang/*/dental.php` + `resources/views/layouts/dental.blade.php`).
 - Do not commit untracked user files: `CLONE_SPECIFICATION.md`, `public/demos/medical/images/logo-medical-backup-old.png`, `public/downloads/`.
 - Safe production deploy procedure: backup `.env`/`bootstrap/cache`/`public/build`/DB dump → `git pull --ff-only origin main` → `php artisan migrate --force` → `npm run build` → `php artisan optimize` → live checks on medcuraai.com and the co-hosted domains; never restart shared services.
 - Run tests with `php artisan test <paths>` from the repo root.
 
 ## Review Focus
 
-- **R1 — Receptionist opens a legacy bookmark** (`/doctor/appointments`, `/ai/ambient-listening`, `/sub-users`, `/notifications`, `/settings`) or sends an XHR to `/notifications/dropdown`: HTML must redirect to the dental equivalent (`dental.today`, `dental.notifications.index`, `dental.profile.edit`), XHR/JSON must get `403 {success:false}` — never render legacy pages or 500. Pinned in Task 1.
+- **R1 — Receptionist opens a legacy bookmark** (`/doctor/appointments`, `/ai/ambient-listening`, `/sub-users`, `/notifications`, `/settings`) or sends an XHR/API request: the guard is a default-deny allowlist, so any unlisted legacy route redirects HTML to the dental workspace (`dental.today`, `dental.notifications.index`, `dental.profile.edit`) and returns `403 {success:false}` for JSON/XHR/API — never renders legacy pages or 500. Pinned in Task 1.
 - **R2 — Receptionist of clinic A requests clinic B resources by id** (staff toggle/update/delete, patient page, media): must be `403` and clinic B staff must not appear in `/dental/staff`. Pinned in Tasks 2–3.
-- **R3 — Deactivated or orphaned sub-user** (parent doctor missing, `hospital_id` empty, `is_active=false`): must get a clean `403`, not a null-property 500. Pinned in Task 2.
-- **R4 — Voice dictation edge inputs**: unsupported/oversized audio → `422`; OpenAI key missing → `503` JSON; provider returns empty → `422` JSON; drug interaction service throws → prescription still saves. Pinned in Tasks 5–6.
-- **R5 — Analytics boundaries and empty clinic**: payment at `$from` included, at `$to` excluded; zero-data clinic returns all zeros with `no_show_rate` 0 (no division by zero); other clinic's payments excluded. Pinned in Task 4.
+- **R3 — Deactivated or orphaned sub-user** (parent doctor missing, `hospital_id` empty, `is_active=false`): must get a clean `403`, not a null-property 500, and must be blocked on profile/password/Livewire/API as well. Pinned in Task 2.
+- **R4 — Voice dictation edge inputs**: unsupported/oversized/non-audio uploads → `422`; OpenAI key missing → `503` JSON; provider returns empty → `422` JSON; auto language passes `null` to the GPT-4o fallback (no forced Arabic). Drug interaction service throws → fails closed (blocks with validation_unavailable unless explicitly overridden, recording `drug_interaction_status=failed`). Pinned in Tasks 5–6.
+- **R5 — Analytics boundaries and empty clinic**: payment at `$from` included, at `$to` excluded; zero-data clinic returns all zeros with `no_show_rate` 0 (no division by zero); other clinic's payments excluded; revenue preserves legacy paid remainders after later payments; outstanding uses the shared clamped ledger; no-show rate uses `checked_in + completed + no_show`. Pinned in Task 4.
+
+## Post-review hardening addendum (implemented)
+
+A pre-merge review of `cd17f81a..6e62f06a` produced 15 findings (`.review/report.json`); all were fixed before merge. Where earlier task snippets below differ, this addendum and the final spec are authoritative:
+
+- **Default-deny guard (F-07):** `RedirectDentalUsersFromLegacy` now exposes `ALLOWED_ROUTE_PATTERNS` + `ALLOWED_PATHS` (no `LEGACY_PATTERNS`) and is registered on both `web` and `api` in `bootstrap/app.php`; bearer-token API requests resolve the Sanctum user first. Unlisted legacy web and API routes are blocked.
+- **Global active account blocking (F-04/F-05):** `EnsureAccountIsActive` is appended to `web` and `api`, blocking deactivated users on workspace, `/profile`, `/password`, Livewire update, and API.
+- **Permission and Livewire enforcement (F-04/F-05):** all workspace route groups carry `dental.permission:*`; `InteractsWithDentalClinic::context(...$features)` enforces active status + permissions on every Livewire action.
+- **Staff lifecycle and role isolation (F-02/F-08):** staff creation always parents to a clinic doctor (never `hospital_admin`); removal deactivates staff with clinical authorship (`patient_data.user_id`, `doctor_notes`, `diagnoses`, `prescriptions`) or payment history; deactivation purges sessions, API tokens, and rotates `remember_token`; `EnsureUserRole` blocks inactive sub-users and stops dental sub-users inheriting legacy roles; `patient_data.user_id` FK becomes `ON DELETE SET NULL`.
+- **Clinical field gating (F-03):** receptionist patient `PUT` ignores clinical fields server-side; owners/clinical users can still update them.
+- **Prescription safety (F-01/F-13/F-15):** validation + creation run in `DB::transaction` with patient `lockForUpdate`; `DrugInteractionService` preloads `drug_1`/`drug_2` bidirectionally and checks contraindications against `diagnosis_text`; service exceptions fail closed (status `failed`, `validated_at` null, blocked unless overridden); `force_override` is persisted only when validation actually blocked.
+- **Analytics and ledger semantics (F-09..F-12):** revenue sums payment events + positive unattributed legacy remainder; `collectPayment` materializes the legacy remainder into an opening payment row dated at the original `paid_at`; top procedures use `completed_at` and net-of-plan-discount billed value (label `Billed Value` / `قيمة الفوترة`); no-show denominator is `checked_in + completed + no_show`; shared clamped `DentalInstallment::outstandingTotal()` is used by analytics, finance, and patient remaining balance; Today overview yesterday window is half-open `completed_at`.
+- **No-show status (F-11):** `DentalAppointmentStatus::NoShow` plus appointment-board select option and Today no-show button.
+- **Dictation language (F-14):** auto dictation passes `null` language to the GPT-4o fallback instead of `'ar'`.
+- **Verification:** `php -l` clean on all changed files; CI-equivalent suite `187 passed (2,787 assertions)`; `npm run build` succeeds.
 
 ---
 
@@ -41,7 +56,7 @@
 
 **Interfaces:**
 - Consumes: `User::isDentalClinicUser()` (`app/Models/User.php:1566`), route names `dental.today`, `dental.notifications.index`, `dental.profile.edit`.
-- Produces: middleware class `App\Http\Middleware\RedirectDentalUsersFromLegacy` with `public const LEGACY_PATTERNS` and `public function handle(Request $request, Closure $next): Response`; appended via `$middleware->appendToGroup('web', \App\Http\Middleware\RedirectDentalUsersFromLegacy::class);`.
+- Produces: middleware class `App\Http\Middleware\RedirectDentalUsersFromLegacy` with `ALLOWED_ROUTE_PATTERNS` / `ALLOWED_PATHS` and `public function handle(Request $request, Closure $next): Response`; appended to both `web` and `api` groups in `bootstrap/app.php`. `EnsureAccountIsActive` is also appended to both groups.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -133,42 +148,62 @@ Expected: FAIL — first test receives 200 instead of a redirect for `/doctor/ap
 
 namespace App\Http\Middleware;
 
+use App\Models\User;
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Symfony\Component\HttpFoundation\Response;
 
 class RedirectDentalUsersFromLegacy
 {
-    public const LEGACY_PATTERNS = [
-        'dashboard',
-        'doctor.*',
-        'hospital-admin.*',
-        'ai.*',
-        'sub-users.*',
-        'diagnosis.*',
-        'prescriptions.*',
-        'clinical.*',
-        'appointments.*',
-        'reviews.*',
-        'notifications.*',
-        'settings',
-        'settings.update',
-        'api.doctor.*',
+    public const ALLOWED_ROUTE_PATTERNS = [
+        'dental.*',
+        'livewire.*',
+        'default.livewire.update',
+        'storage.*',
+        'login',
+        'logout',
+        'password.*',
+        'password.confirm',
+        'password.update',
+        'verification.*',
+        'profile.*',
+        'register',
+        'register.doctor',
+        'patient.register',
+        'patient.register.store',
+        'sanctum.csrf-cookie',
+        'broadcasting.auth',
+        'api.auth.check-redirect',
+    ];
+
+    public const ALLOWED_PATHS = [
+        'dental', 'dental/*', 'livewire/*', 'storage/*', 'login', 'logout',
+        'register', 'register/*', 'forgot-password', 'reset-password',
+        'reset-password/*', 'verify-email', 'verify-email/*', 'confirm-password',
+        'password', 'profile', 'profile/*', 'sanctum/csrf-cookie',
+        'broadcasting/auth', 'api/auth/check-redirect',
     ];
 
     public function handle(Request $request, Closure $next): Response
     {
         $user = $request->user();
 
-        if (! $user || ! $user->isDentalClinicUser()) {
+        // For bearer-token API requests the auth middleware has not run yet.
+        if (! $user instanceof User && $request->is('api/*') && $request->bearerToken()) {
+            $user = Auth::guard('sanctum')->user();
+        }
+
+        if (! $user instanceof User || ! $user->isDentalClinicUser()) {
             return $next($request);
         }
 
-        if (! $request->routeIs(...self::LEGACY_PATTERNS)) {
+        if ($request->routeIs(...self::ALLOWED_ROUTE_PATTERNS)
+            || $request->is(...self::ALLOWED_PATHS)) {
             return $next($request);
         }
 
-        if ($request->expectsJson() || $request->ajax()) {
+        if ($request->expectsJson() || $request->ajax() || $request->is('api/*')) {
             return response()->json([
                 'success' => false,
                 'message' => 'Dental staff use the Dental Clinic Mode workspace.',
@@ -190,7 +225,10 @@ class RedirectDentalUsersFromLegacy
 In `bootstrap/app.php` inside `withMiddleware`, next to the existing `appendToGroup` calls:
 
 ```php
+$middleware->appendToGroup('web', \App\Http\Middleware\EnsureAccountIsActive::class);
+$middleware->appendToGroup('api', \App\Http\Middleware\EnsureAccountIsActive::class);
 $middleware->appendToGroup('web', \App\Http\Middleware\RedirectDentalUsersFromLegacy::class);
+$middleware->appendToGroup('api', \App\Http\Middleware\RedirectDentalUsersFromLegacy::class);
 ```
 
 - [ ] **Step 4: Run tests to verify they pass**
@@ -780,10 +818,10 @@ private function staffQuery(DentalClinicContext $context): Builder // User::wher
 ```
 
 - `index`: `$staff = $this->staffQuery($context)->orderBy('name')->get();` return `view('dental.staff.index', compact('staff'))`.
-- `store` validation: `name` required string max 255; `email` `required|string|lowercase|email|max:255|unique:users,email`; `phone` nullable string max 30; `password` `required|confirmed` + `Password::defaults()`. Create via `User::create([...])` with `role => 'doctor'`, `parent_user_id => $request->user()->id`, `sub_user_role => DentalStaffRole::Receptionist->value`, `is_sub_user => true`, `hospital_id => $context->clinicId()`, `is_active => true`, `email_verified_at => now()`, `password => $validated['password']` (User casts `password` as `hashed`). Redirect back with `dental_success` `__('dental.staff.created')`.
+- `store` validation: `name` required string max 255; `email` `required|string|lowercase|email|max:255|unique:users,email`; `phone` nullable string max 30; `password` `required|confirmed` + `Password::defaults()`. Create via `User::create([...])` with `role => 'doctor'`, `parent_user_id => $this->ownerDoctorUserId($context, $request->user())` (always a clinic doctor, never a `hospital_admin`), `sub_user_role => DentalStaffRole::Receptionist->value`, `is_sub_user => true`, `hospital_id => $context->clinicId()`, `is_active => true`, `email_verified_at => now()`, `password => $validated['password']` (User casts `password` as `hashed`). Redirect back with `dental_success` `__('dental.staff.created')`.
 - `update`: `authorizeStaff`; validation same but `email` ignores `$staff->id`, `password` nullable+confirmed (update only when filled). Redirect back with `dental_success` `__('dental.staff.updated')`.
 - `toggle`: `authorizeStaff`; `$staff->update(['is_active' => ! $staff->is_active]);` redirect back with `dental_success` `__('dental.staff.updated')`.
-- `destroy`: `authorizeStaff`; if `DentalInstallmentPayment::where('collected_by', $staff->id)->exists() || DentalInstallment::where('collected_by', $staff->id)->exists()` → `$staff->update(['is_active' => false])` and redirect with `dental_success` `__('dental.staff.deactivated_instead')`; else `$staff->delete()` and redirect with `dental_success` `__('dental.staff.deleted')`.
+- `destroy`: `authorizeStaff`; if `DentalInstallmentPayment::where('collected_by', $staff->id)->exists() || DentalInstallment::where('collected_by', $staff->id)->exists()` OR `PatientData::where('user_id', $staff->id)->exists() || DoctorNote::where('doctor_id', $staff->id)->exists() || Diagnosis::where('doctor_id', $staff->id)->exists() || Prescription::where('doctor_id', $staff->id)->exists()` → set `is_active = false`, revoke access, redirect with `dental_success` `__('dental.staff.deactivated_instead')`; else revoke access, `$staff->delete()` and redirect with `dental_success` `__('dental.staff.deleted')`. Deactivation/toggle also revoke access: rotate `remember_token`, delete API tokens, purge `sessions` rows.
 
 View `resources/views/dental/staff/index.blade.php` (`@extends('layouts.dental')`): create form (name, email, phone, password, password_confirmation, submit `{{ __('dental.staff.add') }}`); list each staff with name/email/phone, role badge, active/paused badge, inline edit form (`PUT dental.staff.update`), toggle form (`PATCH dental.staff.toggle`, label activate/deactivate), remove form (`DELETE dental.staff.destroy`, `onsubmit="return confirm('{{ __('dental.staff.delete_confirm') }}')"`). Empty state `{{ __('dental.staff.empty') }}`.
 
@@ -972,7 +1010,7 @@ it('computes clinic analytics for the selected period', function () {
         'price' => 200,
     ]);
 
-    // Today's appointments: 2 completed, 1 confirmed, 1 no_show => no-show rate 25
+    // Today's appointments: 2 completed, 1 confirmed, 1 no_show => eligible 3, no-show rate 33.3
     foreach (['completed', 'completed', 'confirmed', 'no_show'] as $i => $status) {
         Appointment::create([
             'doctor_id' => $this->doctor->id,
@@ -1037,7 +1075,7 @@ it('computes clinic analytics for the selected period', function () {
             'pending' => 0, 'confirmed' => 1, 'checked_in' => 0,
             'completed' => 2, 'cancelled' => 0, 'no_show' => 1,
         ])
-        ->and($summary['no_show_rate'])->toBe(25.0)
+        ->and($summary['no_show_rate'])->toBe(33.3)
         ->and($summary['new_patients'])->toBe(1)
         ->and($summary['top_procedures'])->toBe([
             ['name' => 'Scaling', 'count' => 2, 'revenue' => 100.0],
@@ -1095,13 +1133,13 @@ Expected: FAIL — class `App\Services\Dental\DentalAnalyticsService` not found.
 - [ ] **Step 3: Implement service, controller, route, view, nav and translations**
 
 `DentalAnalyticsService::summary(Hospital $clinic, CarbonInterface $from, CarbonInterface $to): array` rules:
-- `revenue`: `DentalInstallmentPayment::forClinic($clinic)->where('paid_at', '>=', $from)->where('paid_at', '<', $to)->sum('amount')` + `DentalInstallment::forClinic($clinic)->whereDoesntHave('payments')->where('paid_at', '>=', $from)->where('paid_at', '<', $to)->sum('paid_amount')`, cast to float rounded 2.
-- `outstanding`: `DentalInstallment::forClinic($clinic)->where('status', '!=', 'paid')->get(['total_amount', 'paid_amount'])` sum of `total_amount - paid_amount` (float, 2dp).
+- `revenue`: sum of `DentalInstallmentPayment::forClinic($clinic)->where('paid_at', '>=', $from)->where('paid_at', '<', $to)->sum('amount')` + positive unattributed legacy remainder per installment with `paid_at` in `[from, to)`: `max(0, paid_amount - recorded_payments_sum)`; cast to float rounded 2.
+- `outstanding`: `DentalInstallment::outstandingTotal($clinic)` — shared clamped ledger summing `max(0, total_amount - paid_amount)` over all clinic installments in one query; also used by finance and patient remaining balance.
 - `treatments_completed`: `DentalToothRecord::forClinic($clinic)->where('status', 'completed')->where('completed_at', '>=', $from)->where('completed_at', '<', $to)->count()`.
 - `appointment_counts`: doctor IDs from `(new DentalClinicContext($clinic))->clinicDoctorIds()`; when empty return all six statuses => 0. Otherwise `Appointment::whereIn('doctor_id', $ids)->where('appointment_date', '>=', $from)->where('appointment_date', '<', $to)->selectRaw('status, count(*) as aggregate')->groupBy('status')->pluck('aggregate', 'status')`; zero-fill keys `pending, confirmed, checked_in, completed, cancelled, no_show` (ints).
-- `no_show_rate`: total = array_sum(counts); `$total > 0 ? round($counts['no_show'] / $total * 100, 1) : 0.0`.
+- `no_show_rate`: denominator = `checked_in + completed + no_show` (pending/confirmed/cancelled excluded); `$eligible > 0 ? round($counts['no_show'] / $eligible * 100, 1) : 0.0`.
 - `new_patients`: `(new DentalClinicContext($clinic))->clinicPatientsQuery()->where('created_at', '>=', $from)->where('created_at', '<', $to)->count()`.
-- `top_procedures`: `DentalToothRecord::forClinic($clinic)->where('status', 'completed')->where('created_at', '>=', $from)->where('created_at', '<', $to)->whereNotNull('procedure_id')->selectRaw('procedure_id, count(*) as aggregate_count, sum(price) as aggregate_revenue')->groupBy('procedure_id')->orderByDesc('aggregate_revenue')->limit(5)->get()`. Resolve names from `DentalProcedure::forClinic($clinic)->whereIn('id', $rows->pluck('procedure_id'))->get()->keyBy('id')`; name = `app()->getLocale() === 'ar' ? $procedure->name_ar : $procedure->name_en` (fallback `__('dental.common.treatment_fallback')`); return `['name' => string, 'count' => int, 'revenue' => round((float), 2)]`.
+- `top_procedures`: completed `DentalToothRecord` rows dated by `completed_at` in `[from, to)`, left-joined to `dental_treatment_plans` (same clinic) to compute billed value net of plan discount: `case when plans.id is not null and plans.total_amount > 0 then price * (plans.net_amount / plans.total_amount) else price end`; grouped by `procedure_id`, ordered by aggregate revenue desc, limit 5. Resolve names from `DentalProcedure::forClinic($clinic)->whereIn('id', $rows->pluck('procedure_id'))->get()->keyBy('id')` via `localizedName()` (fallback `__('dental.common.treatment_fallback')`); return `['name' => string, 'count' => int, 'revenue' => round((float), 2)]`.
 - `lab_orders_open`: `DentalLabOrder::forClinic($clinic)->where('status', '!=', 'ready')->count()`.
 
 Controller `DentalAnalyticsController@index(Request $request, DentalClinicContext $context)`:
@@ -1241,20 +1279,31 @@ it('saves safe dental prescriptions without override', function () {
         ->and($prescription->drug_interaction_validated_at)->not->toBeNull();
 });
 
-it('fails open when the interaction service throws', function () {
+it('fails closed when the interaction service throws and records a failed validation when overridden', function () {
     $this->mock(DrugInteractionService::class)
         ->shouldReceive('validatePrescription')
-        ->once()
+        ->twice()
         ->andThrow(new RuntimeException('interaction service down'));
 
-    $this->actingAs($this->doctorUser)
-        ->post(route('dental.prescriptions.store'), dentalPrescriptionPayload($this->patient, [
-            'medication_name' => 'Paracetamol',
-        ]))
-        ->assertRedirect()
-        ->assertSessionHasNoErrors();
+    $this->actingAs($this->doctorUser);
 
-    expect(Prescription::count())->toBe(1);
+    $this->post(route('dental.prescriptions.store'), dentalPrescriptionPayload($this->patient, [
+        'medication_name' => 'Paracetamol',
+        'dosage' => '1g',
+    ]))->assertSessionHasErrors('medication_name');
+
+    expect(Prescription::count())->toBe(0);
+
+    $this->post(route('dental.prescriptions.store'), dentalPrescriptionPayload($this->patient, [
+        'medication_name' => 'Paracetamol',
+        'dosage' => '1g',
+        'force_prescription' => '1',
+    ]))->assertRedirect()->assertSessionHasNoErrors();
+
+    $prescription = Prescription::firstOrFail();
+    expect($prescription->force_override)->toBeTrue()
+        ->and($prescription->drug_interaction_validated_at)->toBeNull()
+        ->and($prescription->drug_interaction_status)->toBe(Prescription::INTERACTION_STATUS_FAILED);
 });
 ```
 
@@ -1266,11 +1315,14 @@ Expected: FAIL — first test saves the prescription instead of returning a vali
 - [ ] **Step 3: Implement validation in `DentalPrescriptionController@store` and UI feedback**
 
 Replace the `Prescription::create([...])` in `DentalPrescriptionController@store` with:
-1. `$prescription = new Prescription([...validated fields..., 'appointment_id' => null, 'doctor_id' => $doctorUserId, 'patient_id' => $validated['patient_id'], 'generic_allowed' => true, 'drug_interaction_severity' => 'low', 'force_override' => $request->boolean('force_prescription')]);`
-2. `try { $validation = app(DrugInteractionService::class)->validatePrescription($prescription); } catch (\Throwable $e) { report($e); $validation = ['is_safe' => true, 'warnings' => [], 'errors' => [], 'severity' => 'low']; }`
-3. `$prescription->fill(['drug_interaction_warnings' => $validation['warnings'], 'drug_interaction_errors' => $validation['errors'], 'drug_interaction_severity' => $validation['severity'], 'drug_interaction_validated_at' => now()]);`
-4. If `! $validation['is_safe'] && ! $request->boolean('force_prescription')`: `return back()->withInput()->withErrors(['medication_name' => __('dental.prescriptions.interaction_blocked')])->with('drug_interaction_result', $validation);`
-5. `$prescription->save();` then existing success redirect.
+1. Run inside `DB::transaction` after `User::whereKey($validated['patient_id'])->lockForUpdate()->firstOrFail()` so concurrent prescriptions serialize per patient.
+2. Build `$prescription = new Prescription([...validated fields..., 'appointment_id' => null, 'doctor_id' => $doctorUserId, 'patient_id' => $validated['patient_id'], 'generic_allowed' => true, 'drug_interaction_severity' => 'low', 'force_override' => false]);`
+3. `try { $validation = app(DrugInteractionService::class)->validatePrescription($prescription); } catch (\Throwable $e) { report($e); $validationFailed = true; $validation = ['is_safe' => false, 'warnings' => [], 'errors' => [__('dental.prescriptions.validation_unavailable')], 'severity' => 'high', 'validation_failed' => true]; }` (fail closed).
+4. `$prescription->fill(['drug_interaction_warnings' => $validation['warnings'], 'drug_interaction_errors' => $validation['errors'], 'drug_interaction_severity' => $validation['severity'], 'drug_interaction_validated_at' => $validationFailed ? null : now(), 'drug_interaction_status' => $validationFailed ? Prescription::INTERACTION_STATUS_FAILED : Prescription::INTERACTION_STATUS_VALIDATED, 'force_override' => ! $validation['is_safe'] && $forceRequested]);` (`force_override` only when validation actually blocked).
+5. If `! $validation['is_safe'] && ! $forceRequested`: return from transaction `['blocked' => true, ...]`, then `back()->withInput()->withErrors(['medication_name' => __($validationFailed ? 'dental.prescriptions.validation_unavailable' : 'dental.prescriptions.interaction_blocked')])->with('drug_interaction_result', $validation);`
+6. Otherwise `$prescription->save();` then existing success redirect.
+
+`DrugInteractionService::validatePrescription` must preload active medications using `drug_1`/`drug_2` bidirectional lookup keys (previous `drug_a`/`drug_b` preload SQL failed open) and evaluate contraindications against `diagnosis_text`.
 
 `resources/views/dental/prescriptions/index.blade.php`: above the prescriptions form add:
 ```blade
@@ -1320,7 +1372,7 @@ git commit -m "feat(dental): validate dental prescriptions with drug interaction
 - Test: `tests/Feature/Dental/DentalNoteDictationTest.php`
 
 **Interfaces:**
-- Consumes: `App\Services\OpenAIClient::transcribeAudio(string $audioPath, ?string $language = null): ?string`, `transcribeAndDiarizeWithGPT4o(string $audioPath, string $language = 'ar')`, `config('services.openai.key')`.
+- Consumes: `App\Services\OpenAIClient::transcribeAudio(string $audioPath, ?string $language = null): ?string`, `transcribeAndDiarizeWithGPT4o(string $audioPath, ?string $language = 'ar')`, `config('services.openai.key')`.
 - Produces: `App\Services\Dental\DentalTranscriptionService` with `public function __construct(protected OpenAIClient $openAIClient)`, `public function available(): bool`, `public function transcribe(UploadedFile $audioFile, string $language = 'auto'): string`; route `dental.notes.transcribe` returning `{success: bool, transcript?: string, message?: string}`.
 
 - [ ] **Step 1: Write the failing test**
@@ -1438,7 +1490,7 @@ public function available(): bool
 
 public function transcribe(UploadedFile $audioFile, string $language = 'auto'): string
 ```
-`transcribe()` body is the current `DentalVoiceChartService::transcribeAudioFile` logic: create `storage_path('app/dental-voice')` if missing; `$ext = strtolower($audioFile->getClientOriginalExtension() ?: 'webm'); $tempPath = $dir.DIRECTORY_SEPARATOR.Str::uuid().'.'.$ext; $audioFile->move($dir, basename($tempPath));` `$langParam = in_array($language, ['ar', 'en'], true) ? $language : null;` call `transcribeAudio($tempPath, $langParam)`; if empty call `transcribeAndDiarizeWithGPT4o($tempPath, $langParam ?? 'ar')` and join segment `text`; `finally` unlink temp file; return `''` on failure (catch `\Throwable` + `Log::warning`).
+`transcribe()` body is the current `DentalVoiceChartService::transcribeAudioFile` logic: create `storage_path('app/dental-voice')` if missing; `$ext = strtolower($audioFile->getClientOriginalExtension() ?: 'webm'); $tempPath = $dir.DIRECTORY_SEPARATOR.Str::uuid().'.'.$ext; $audioFile->move($dir, basename($tempPath));` `$langParam = in_array($language, ['ar', 'en'], true) ? $language : null;` call `transcribeAudio($tempPath, $langParam)`; if empty call `transcribeAndDiarizeWithGPT4o($tempPath, $langParam)` (auto passes `null`, letting the provider detect language instead of forcing Arabic) and join segment `text`; `finally` unlink temp file; return `''` on failure (catch `\Throwable` + `Log::warning`).
 
 `DentalVoiceChartService`: constructor becomes `__construct(DentalTreatmentPlanService $planService, DentalTranscriptionService $transcriptionService, DentalVoiceFallbackParser $fallbackParser)`; `transcribeAndExtract` replaces `$this->transcribeAudioFile($audioFile, $language)` with `$this->transcriptionService->transcribe($audioFile, $language)`; remove private `transcribeAudioFile` and unused `OpenAIClient` import/property.
 
@@ -1504,7 +1556,7 @@ Run:
 ```powershell
 php artisan test tests/Unit/NoDb (Get-ChildItem tests/Feature -Filter 'Phase*.php' | ForEach-Object FullName) tests/Feature/Dental tests/Feature/DentalSpecialtySelectionTest.php tests/Feature/DentalP0ParityTest.php tests/Feature/ComprehensiveRouteSweepTest.php
 ```
-Expected: `Tests: N passed` with 0 failures (previous 148 + 20 new = 168+).
+Expected: `Tests: N passed` with 0 failures (after review hardening: 187 passed, 2,787 assertions).
 
 - [ ] **Step 4: Commit any remaining fixes and push**
 
@@ -1546,7 +1598,7 @@ php artisan migrate --force --no-ansi
 npm run build
 php artisan optimize --no-ansi
 ```
-Expected: fast-forward pull, `Nothing to migrate` (no schema changes), Vite build succeeds, optimize completes.
+Expected: fast-forward pull, `2026_12_30_000003_dental_review_hardening` migration applied (idempotent on repeat deploys), Vite build succeeds, optimize completes.
 
 - [ ] **Step 2: Disable production debug mode**
 

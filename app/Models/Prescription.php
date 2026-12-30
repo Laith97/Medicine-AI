@@ -34,8 +34,12 @@ class Prescription extends Model
         'drug_interaction_errors',
         'drug_interaction_severity',
         'drug_interaction_validated_at',
+        'drug_interaction_status',
         'force_override',
     ];
+
+    public const INTERACTION_STATUS_VALIDATED = 'validated';
+    public const INTERACTION_STATUS_FAILED = 'failed';
 
     protected $casts = [
         'start_date' => 'date',
@@ -109,11 +113,18 @@ class Prescription extends Model
 
     /**
      * Get active prescriptions for a patient
+     *
+     * @param  bool  $lockForUpdate  Use a locking read when called inside a transaction
      */
-    public static function getActiveForPatient($patientId)
+    public static function getActiveForPatient($patientId, bool $lockForUpdate = false)
     {
-        return self::where('patient_id', $patientId)
-            ->get()
+        $query = self::where('patient_id', $patientId);
+
+        if ($lockForUpdate) {
+            $query->lockForUpdate();
+        }
+
+        return $query->get()
             ->filter(function ($prescription) {
                 return $prescription->isActive();
             });

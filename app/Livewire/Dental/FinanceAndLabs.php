@@ -58,7 +58,7 @@ class FinanceAndLabs extends Component
 
     public function openCollectModal(int $installmentId): void
     {
-        $ctx = $this->context();
+        $ctx = $this->context('finance');
         $inst = DentalInstallment::forClinic($ctx->clinic)->findOrFail($installmentId);
 
         $this->collectingInstallmentId = $inst->id;
@@ -70,11 +70,12 @@ class FinanceAndLabs extends Component
 
     public function confirmCollection(DentalTreatmentPlanService $planService): void
     {
+        $ctx = $this->context('finance');
+
         if (! $this->collectingInstallmentId) {
             return;
         }
 
-        $ctx = $this->context();
         $inst = DentalInstallment::forClinic($ctx->clinic)->findOrFail($this->collectingInstallmentId);
 
         try {
@@ -96,7 +97,7 @@ class FinanceAndLabs extends Component
 
     public function createLabOrder(): void
     {
-        $ctx = $this->context();
+        $ctx = $this->context('finance');
 
         $this->validate([
             'labPatientId' => ['required', 'integer'],
@@ -139,7 +140,7 @@ class FinanceAndLabs extends Component
             return;
         }
 
-        $ctx = $this->context();
+        $ctx = $this->context('finance');
         $order = DentalLabOrder::forClinic($ctx->clinic)->findOrFail($orderId);
         $order->update([
             'status' => $status,
@@ -150,7 +151,7 @@ class FinanceAndLabs extends Component
 
     public function render()
     {
-        $ctx = $this->context();
+        $ctx = $this->context('finance');
         $clinic = $ctx->clinic;
         $locale = $this->applyDentalLocale();
 
@@ -182,8 +183,7 @@ class FinanceAndLabs extends Component
             });
 
         $totalCollected = (float) DentalInstallment::forClinic($clinic)->sum('paid_amount');
-        $totalScheduled = (float) DentalInstallment::forClinic($clinic)->sum('total_amount');
-        $totalOutstanding = max(0.0, round($totalScheduled - $totalCollected, 2));
+        $totalOutstanding = DentalInstallment::outstandingTotal($clinic);
         $activeLabs = DentalLabOrder::forClinic($clinic)->where('status', '!=', DentalLabOrderStatus::Ready->value)->count();
         $readyLabs = DentalLabOrder::forClinic($clinic)->where('status', DentalLabOrderStatus::Ready->value)->count();
         $patients = $ctx->clinicPatientsQuery()->orderBy('name')->limit(150)->get(['id', 'name', 'phone']);

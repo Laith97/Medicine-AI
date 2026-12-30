@@ -55,7 +55,7 @@ class OpenAIClient
      * Transcribe and diarize audio using GPT-4o Audio.
      * Returns structured JSON with speaker segments.
      */
-    public function transcribeAndDiarizeWithGPT4o(string $audioPath, string $language = 'ar')
+    public function transcribeAndDiarizeWithGPT4o(string $audioPath, ?string $language = 'ar')
     {
         $wavPath = null;
         $activeAudioPath = $audioPath;

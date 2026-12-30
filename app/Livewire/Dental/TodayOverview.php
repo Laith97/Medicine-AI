@@ -4,9 +4,8 @@ namespace App\Livewire\Dental;
 
 use App\Livewire\Dental\Concerns\InteractsWithDentalClinic;
 use App\Models\Appointment;
-use App\Models\Dental\DentalInstallment;
-use App\Models\Dental\DentalInstallmentPayment;
 use App\Models\Dental\DentalToothRecord;
+use App\Services\Dental\DentalAnalyticsService;
 use App\Support\WhatsAppLink;
 use Livewire\Component;
 
@@ -18,6 +17,8 @@ class TodayOverview extends Component
 
     public function updateStatus(int $appointmentId, string $status): void
     {
+        $this->context('appointments', 'dashboard');
+
         if ($this->transitionAppointmentStatus($appointmentId, $status)) {
             $this->feedback = __('dental.settings.saved');
         }
@@ -25,24 +26,19 @@ class TodayOverview extends Component
 
     public function render()
     {
-        $ctx = $this->context();
+        $ctx = $this->context('dashboard');
         $clinic = $ctx->clinic;
         $doctorIds = $ctx->clinicDoctorIds();
         $locale = $this->applyDentalLocale();
 
-        $yesterday = now()->subDay()->toDateString();
-        $paymentEventsTotal = (float) DentalInstallmentPayment::forClinic($clinic)
-            ->whereDate('paid_at', $yesterday)
-            ->sum('amount');
-        $legacyPaymentsTotal = (float) DentalInstallment::forClinic($clinic)
-            ->whereDoesntHave('payments')
-            ->whereDate('paid_at', $yesterday)
-            ->sum('paid_amount');
-        $yesterdayRevenue = round($paymentEventsTotal + $legacyPaymentsTotal, 2);
+        $yesterdayStart = now()->subDay()->startOfDay();
+        $yesterdayEnd = $yesterdayStart->copy()->addDay();
+        $yesterdayRevenue = app(DentalAnalyticsService::class)->revenue($clinic, $yesterdayStart, $yesterdayEnd);
 
         $yesterdayTreatments = DentalToothRecord::forClinic($clinic)
             ->where('status', 'completed')
-            ->whereDate('completed_at', $yesterday)
+            ->where('completed_at', '>=', $yesterdayStart)
+            ->where('completed_at', '<', $yesterdayEnd)
             ->count();
 
         $todayAppointments = empty($doctorIds)

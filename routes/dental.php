@@ -79,32 +79,42 @@ Route::middleware(['web', 'auth', 'dental.mode', 'dental.locale'])
     ->prefix('dental')
     ->name('dental.')
     ->group(function () {
-        Route::get('/', fn () => redirect()->route('dental.today'))->name('home');
+        Route::get('/', fn () => redirect()->route('dental.today'))
+            ->middleware('dental.permission:dashboard')
+            ->name('home');
 
         // 1. Today / Overview
-        Route::view('/today', 'dental.today')->name('today');
+        Route::view('/today', 'dental.today')
+            ->middleware('dental.permission:dashboard')
+            ->name('today');
 
         // 2. Patients (Single-Page Profile, Media, Before/After, CSV/XLSX Import)
-        Route::get('/patients', [DentalPatientController::class, 'index'])->name('patients.index');
-        Route::post('/patients', [DentalPatientController::class, 'store'])->name('patients.store');
-        Route::post('/patients/import/preview', [DentalPatientController::class, 'previewImport'])->name('patients.import.preview');
-        Route::post('/patients/import/commit', [DentalPatientController::class, 'commitImport'])->name('patients.import.commit');
-        Route::get('/patients/{patient}', [DentalPatientController::class, 'show'])->name('patients.show');
-        Route::put('/patients/{patient}', [DentalPatientController::class, 'update'])->name('patients.update');
+        Route::middleware('dental.permission:patients')->group(function () {
+            Route::get('/patients', [DentalPatientController::class, 'index'])->name('patients.index');
+            Route::post('/patients', [DentalPatientController::class, 'store'])->name('patients.store');
+            Route::post('/patients/import/preview', [DentalPatientController::class, 'previewImport'])->name('patients.import.preview');
+            Route::post('/patients/import/commit', [DentalPatientController::class, 'commitImport'])->name('patients.import.commit');
+            Route::get('/patients/{patient}', [DentalPatientController::class, 'show'])->name('patients.show');
+            Route::put('/patients/{patient}', [DentalPatientController::class, 'update'])->name('patients.update');
+        });
         Route::post('/patients/{patient}/media', [DentalPatientController::class, 'storeMedia'])->middleware('dental.permission:clinical')->name('patients.media.store');
         Route::get('/patients/{patient}/media/{media}', [DentalPatientController::class, 'showMedia'])->middleware('dental.permission:clinical')->name('patients.media.show');
         Route::delete('/patients/{patient}/media/{media}', [DentalPatientController::class, 'destroyMedia'])->middleware('dental.permission:clinical')->name('patients.media.destroy');
 
         // 3. Appointments (Per-Doctor Calendar + Live Reception Sync)
-        Route::view('/appointments', 'dental.appointments')->name('appointments.index');
+        Route::view('/appointments', 'dental.appointments')
+            ->middleware('dental.permission:appointments')
+            ->name('appointments.index');
 
         // 4. Dental Chart & Treatment Plans (Interactive React 18 FDI Chart + Voice-to-Chart AI)
         Route::get('/chart', [DentalChartController::class, 'index'])->middleware('dental.permission:clinical')->name('chart.index');
         Route::get('/patients/{patient}/chart', [DentalChartController::class, 'show'])->middleware('dental.permission:clinical')->name('chart.show');
 
         // 5. Payments, Installments & Lab Orders
-        Route::view('/finance', 'dental.finance')->name('finance.index');
-        Route::get('/installments/{installment}/receipt', [DentalReceiptController::class, 'show'])->name('installments.receipt');
+        Route::middleware('dental.permission:finance')->group(function () {
+            Route::view('/finance', 'dental.finance')->name('finance.index');
+            Route::get('/installments/{installment}/receipt', [DentalReceiptController::class, 'show'])->name('installments.receipt');
+        });
 
         // Clinic Price List & Settings
         Route::middleware('dental.permission:settings')->group(function () {
@@ -116,7 +126,9 @@ Route::middleware(['web', 'auth', 'dental.mode', 'dental.locale'])
         });
 
         // 6. Schedule & Availability (working hours + auto-approve)
-        Route::get('/availability', [DentalScheduleController::class, 'index'])->name('availability.index');
+        Route::get('/availability', [DentalScheduleController::class, 'index'])
+            ->middleware('dental.permission:schedule')
+            ->name('availability.index');
         Route::middleware('dental.permission:schedule.manage')->group(function () {
             Route::post('/availability', [DentalScheduleController::class, 'store'])->name('availability.store');
             Route::put('/availability/{slot}', [DentalScheduleController::class, 'update'])->name('availability.update');
@@ -142,8 +154,10 @@ Route::middleware(['web', 'auth', 'dental.mode', 'dental.locale'])
         });
 
         // 9. Patient Messaging (SMS + WhatsApp reminders)
-        Route::get('/messages', [DentalMessageController::class, 'index'])->name('messages.index');
-        Route::post('/messages/sms', [DentalMessageController::class, 'sendSms'])->name('messages.sms');
+        Route::middleware('dental.permission:messages')->group(function () {
+            Route::get('/messages', [DentalMessageController::class, 'index'])->name('messages.index');
+            Route::post('/messages/sms', [DentalMessageController::class, 'sendSms'])->name('messages.sms');
+        });
 
         // Practice Analytics (owner only)
         Route::get('/analytics', [DentalAnalyticsController::class, 'index'])

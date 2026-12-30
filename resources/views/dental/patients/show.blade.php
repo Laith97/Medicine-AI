@@ -8,7 +8,9 @@
     $canClinical = \App\Support\DentalPermissions::can(auth()->user(), 'clinical');
     $allergies = is_array($patientData?->allergies) ? array_values(array_filter($patientData->allergies)) : [];
     $waReview = \App\Support\WhatsAppLink::postVisitReview($patient, $dentalClinic, $dentalLocale ?? 'en');
-    $remaining = max(0, round($totalPlanned - $totalPaid, 2));
+    $remaining = $installments->isNotEmpty()
+        ? $installmentOutstanding
+        : max(0, round($totalPlanned - $totalPaid, 2));
 @endphp
 
 <div class="space-y-6">

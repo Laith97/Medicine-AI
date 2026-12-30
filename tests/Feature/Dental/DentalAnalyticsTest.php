@@ -1,5 +1,7 @@
 <?php
 
+use App\Livewire\Dental\AppointmentBoard;
+use App\Livewire\Dental\FinanceAndLabs;
 use App\Models\Appointment;
 use App\Models\Dental\DentalChart;
 use App\Models\Dental\DentalInstallment;
@@ -7,13 +9,17 @@ use App\Models\Dental\DentalInstallmentPayment;
 use App\Models\Dental\DentalLabOrder;
 use App\Models\Dental\DentalProcedure;
 use App\Models\Dental\DentalToothRecord;
+use App\Models\Dental\DentalTreatmentPlan;
 use App\Models\Doctor;
 use App\Models\Hospital;
 use App\Models\User;
 use App\Services\Dental\DentalAnalyticsService;
+use App\Services\Dental\DentalTreatmentPlanService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
+use Livewire\Livewire;
 
 uses(RefreshDatabase::class);
 
@@ -212,7 +218,7 @@ it('computes clinic analytics for the selected period', function () {
             'pending' => 0, 'confirmed' => 1, 'checked_in' => 0,
             'completed' => 2, 'cancelled' => 0, 'no_show' => 1,
         ])
-        ->and($summary['no_show_rate'])->toBe(25.0)
+        ->and($summary['no_show_rate'])->toBe(33.3)
         ->and($summary['new_patients'])->toBe(1)
         ->and($summary['top_procedures'])->toBe([
             ['name' => 'Scaling', 'count' => 2, 'revenue' => 100.0],
@@ -290,4 +296,199 @@ it('shows analytics to the owner only', function () {
     $this->actingAs($receptionist)
         ->get(route('dental.analytics.index'))
         ->assertForbidden();
+});
+
+it('preserves legacy paid amount revenue after a later payment is collected', function () {
+    $legacy = DentalInstallment::create([
+        'hospital_id' => $this->clinic->id,
+        'patient_id' => $this->patient->id,
+        'total_amount' => 500,
+        'paid_amount' => 150,
+        'status' => 'partial',
+        'paid_at' => now()->subDays(40),
+        'due_date' => now()->subDays(40)->toDateString(),
+    ]);
+
+    $service = app(DentalAnalyticsService::class);
+    $oldFrom = now()->startOfDay()->subDays(46);
+    $oldTo = now()->startOfDay()->subDays(39);
+    $todayFrom = now()->startOfDay();
+    $todayTo = $todayFrom->copy()->addDay();
+
+    expect($service->revenue($this->clinic, $oldFrom, $oldTo))->toBe(150.0)
+        ->and($service->revenue($this->clinic, $todayFrom, $todayTo))->toBe(0.0);
+
+    app(DentalTreatmentPlanService::class)->collectPayment($legacy, 350.0, 'cash', $this->doctorUser);
+
+    expect($service->revenue($this->clinic, $oldFrom, $oldTo))->toBe(150.0)
+        ->and($service->revenue($this->clinic, $todayFrom, $todayTo))->toBe(350.0)
+        ->and((float) $legacy->fresh()->paid_amount)->toBe(500.0);
+});
+
+it('attributes top procedures to completed_at and nets treatment plan discounts', function () {
+    $scaling = DentalProcedure::create([
+        'hospital_id' => $this->clinic->id,
+        'name_en' => 'Scaling',
+        'name_ar' => 'تنظيف',
+        'category' => 'general',
+        'default_price' => 50,
+        'color_code' => '#DE6262',
+        'is_active' => true,
+    ]);
+
+    $plan = DentalTreatmentPlan::create([
+        'hospital_id' => $this->clinic->id,
+        'patient_id' => $this->patient->id,
+        'doctor_id' => $this->doctor->id,
+        'title' => 'Discounted Plan',
+        'status' => 'active',
+        'total_amount' => 200,
+        'discount_amount' => 50,
+        'net_amount' => 150,
+    ]);
+
+    $chart = DentalChart::create([
+        'hospital_id' => $this->clinic->id,
+        'patient_id' => $this->patient->id,
+    ]);
+
+    foreach ([16, 17] as $tooth) {
+        $record = DentalToothRecord::create([
+            'hospital_id' => $this->clinic->id,
+            'dental_chart_id' => $chart->id,
+            'treatment_plan_id' => $plan->id,
+            'patient_id' => $this->patient->id,
+            'doctor_id' => $this->doctor->id,
+            'tooth_number' => $tooth,
+            'procedure_id' => $scaling->id,
+            'status' => 'completed',
+            'price' => 100,
+            'completed_at' => now(),
+        ]);
+        $record->forceFill(['created_at' => now()->subDays(40)])->save();
+    }
+
+    $from = now()->startOfDay()->subDays(6);
+    $to = now()->startOfDay()->addDay();
+    $summary = app(DentalAnalyticsService::class)->summary($this->clinic, $from, $to);
+
+    expect($summary['treatments_completed'])->toBe(2)
+        ->and($summary['top_procedures'])->toBe([
+            ['name' => 'Scaling', 'count' => 2, 'revenue' => 150.0],
+        ]);
+});
+
+it('computes no-show rate from eligible statuses and supports dental no_show transitions', function () {
+    $statuses = ['no_show', 'completed', 'cancelled', 'cancelled', 'cancelled', 'confirmed', 'confirmed'];
+    foreach ($statuses as $i => $status) {
+        Appointment::create([
+            'doctor_id' => $this->doctor->id,
+            'patient_id' => $this->patient->id,
+            'appointment_number' => 'APT-'.Str::upper(Str::random(8)),
+            'appointment_date' => now()->setTime(9 + $i, 0),
+            'appointment_end' => now()->setTime(9 + $i, 30),
+            'status' => $status,
+            'appointment_type' => 'in_person',
+            'is_verified' => true,
+            'reminder_sent' => false,
+            'follow_up_required' => false,
+            'prescription_given' => false,
+        ]);
+    }
+
+    $from = now()->startOfDay();
+    $to = $from->copy()->addDay();
+    $service = app(DentalAnalyticsService::class);
+
+    // 1 no-show / (1 no-show + 1 completed) = 50%; cancelled and confirmed excluded.
+    expect($service->summary($this->clinic, $from, $to)['no_show_rate'])->toBe(50.0);
+
+    Appointment::create([
+        'doctor_id' => $this->doctor->id,
+        'patient_id' => $this->patient->id,
+        'appointment_number' => 'APT-'.Str::upper(Str::random(8)),
+        'appointment_date' => now()->setTime(23, 0),
+        'appointment_end' => now()->setTime(23, 30),
+        'status' => 'confirmed',
+        'appointment_type' => 'in_person',
+        'is_verified' => true,
+        'reminder_sent' => false,
+        'follow_up_required' => false,
+        'prescription_given' => false,
+    ]);
+
+    expect($service->summary($this->clinic, $from, $to)['no_show_rate'])->toBe(50.0);
+
+    $pending = Appointment::create([
+        'doctor_id' => $this->doctor->id,
+        'patient_id' => $this->patient->id,
+        'appointment_number' => 'APT-'.Str::upper(Str::random(8)),
+        'appointment_date' => now()->setTime(12, 0),
+        'appointment_end' => now()->setTime(12, 30),
+        'status' => 'pending',
+        'appointment_type' => 'in_person',
+        'is_verified' => true,
+        'reminder_sent' => false,
+        'follow_up_required' => false,
+        'prescription_given' => false,
+    ]);
+
+    Livewire::actingAs($this->doctorUser)
+        ->test(AppointmentBoard::class)
+        ->call('updateStatus', $pending->id, 'no_show');
+
+    expect($pending->fresh()->status)->toBe('no_show')
+        ->and($service->summary($this->clinic, $from, $to)['no_show_rate'])->toBe(66.7);
+});
+
+it('uses a shared clamped outstanding ledger definition across analytics, finance and patients', function () {
+    // Paid residual (60), overpaid partial (0), pending (300) => 360 outstanding.
+    DentalInstallment::create([
+        'hospital_id' => $this->clinic->id,
+        'patient_id' => $this->patient->id,
+        'total_amount' => 100,
+        'paid_amount' => 40,
+        'status' => 'paid',
+        'due_date' => now()->toDateString(),
+    ]);
+    DentalInstallment::create([
+        'hospital_id' => $this->clinic->id,
+        'patient_id' => $this->patient->id,
+        'total_amount' => 100,
+        'paid_amount' => 120,
+        'status' => 'partial',
+        'due_date' => now()->toDateString(),
+    ]);
+    DentalInstallment::create([
+        'hospital_id' => $this->clinic->id,
+        'patient_id' => $this->patient->id,
+        'total_amount' => 300,
+        'paid_amount' => 0,
+        'status' => 'pending',
+        'due_date' => now()->toDateString(),
+    ]);
+
+    $from = now()->startOfDay();
+    $to = $from->copy()->addDay();
+    $summary = app(DentalAnalyticsService::class)->summary($this->clinic, $from, $to);
+
+    expect($summary['outstanding'])->toBe(360.0)
+        ->and(DentalInstallment::outstandingTotal($this->clinic))->toBe(360.0);
+
+    Livewire::actingAs($this->doctorUser)
+        ->test(FinanceAndLabs::class)
+        ->assertViewHas('totalOutstanding', 360.0);
+
+    $this->actingAs($this->doctorUser)
+        ->get(route('dental.patients.show', $this->patient))
+        ->assertOk()
+        ->assertSee('360.00');
+
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+    DentalInstallment::outstandingTotal($this->clinic);
+    $log = DB::getQueryLog();
+    DB::disableQueryLog();
+
+    expect($log)->toHaveCount(1);
 });

@@ -60,6 +60,7 @@ return [
         'allergy_prefix' => 'Allergy',
         'mark_in_clinic' => 'In Clinic',
         'mark_completed' => 'Complete',
+        'mark_no_show' => 'No Show',
         'open_chart' => 'Open Chart',
         'whatsapp_reminder' => 'WhatsApp Reminder',
         'whatsapp_review' => 'Thank You & Review',
@@ -386,6 +387,7 @@ return [
         'diagnosis_deleted' => 'Diagnosis deleted.',
         'delete_confirm' => 'Delete this record?',
         'interaction_blocked' => 'This prescription was blocked due to drug interactions or allergies. Review the warnings, or tick override to prescribe anyway.',
+        'validation_unavailable' => 'Prescription safety validation could not be completed. Try again, or tick override to prescribe anyway.',
         'interaction_override' => 'Override interaction warnings and prescribe anyway',
     ],
     'messages' => [
@@ -476,7 +478,7 @@ return [
         'top_procedures' => 'Top Procedures',
         'procedure' => 'Procedure',
         'count' => 'Count',
-        'revenue_column' => 'Revenue',
+        'revenue_column' => 'Billed Value',
         'no_data' => 'No completed procedures in this period.',
     ],
     'staff' => [
@@ -497,7 +499,7 @@ return [
         'created' => 'Receptionist account created.',
         'updated' => 'Staff member updated.',
         'deleted' => 'Staff member removed.',
-        'deactivated_instead' => 'Staff member was deactivated instead of deleted because they have payment collection history.',
+        'deactivated_instead' => 'Staff member was deactivated instead of deleted because they have clinical or payment history.',
         'delete_confirm' => 'Remove this staff member?',
     ],
     'profile' => [

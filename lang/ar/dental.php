@@ -60,6 +60,7 @@ return [
         'allergy_prefix' => 'حساسية',
         'mark_in_clinic' => 'في العيادة',
         'mark_completed' => 'إكمال',
+        'mark_no_show' => 'لم يحضر',
         'open_chart' => 'المخطط',
         'whatsapp_reminder' => 'تذكير واتساب',
         'whatsapp_review' => 'شكر وتقييم جوجل',
@@ -386,6 +387,7 @@ return [
         'diagnosis_deleted' => 'تم حذف التشخيص.',
         'delete_confirm' => 'حذف هذا السجل؟',
         'interaction_blocked' => 'تم حظر هذه الوصفة بسبب تفاعلات دوائية أو حساسية. راجع التحذيرات، أو اختر التجاوز للوصف رغم ذلك.',
+        'validation_unavailable' => 'تعذر إكمال التحقق من سلامة الوصفة. حاول مرة أخرى، أو اختر التجاوز للوصف رغم ذلك.',
         'interaction_override' => 'تجاوز تحذيرات التفاعل والوصف رغم ذلك',
     ],
     'messages' => [
@@ -476,7 +478,7 @@ return [
         'top_procedures' => 'أكثر الإجراءات',
         'procedure' => 'الإجراء',
         'count' => 'العدد',
-        'revenue_column' => 'الإيرادات',
+        'revenue_column' => 'قيمة الفوترة',
         'no_data' => 'لا توجد إجراءات مكتملة في هذه الفترة.',
     ],
     'staff' => [
@@ -497,7 +499,7 @@ return [
         'created' => 'تمت إضافة موظف الاستقبال.',
         'updated' => 'تم تحديث بيانات الموظف.',
         'deleted' => 'تم حذف الموظف.',
-        'deactivated_instead' => 'تم إيقاف الموظف بدلاً من حذفه لوجود سجل تحصيلات مالية.',
+        'deactivated_instead' => 'تم إيقاف الموظف بدلاً من حذفه لوجود سجلات سريرية أو مالية.',
         'delete_confirm' => 'حذف هذا الموظف؟',
     ],
     'profile' => [

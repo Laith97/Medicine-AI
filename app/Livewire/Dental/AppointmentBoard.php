@@ -39,7 +39,7 @@ class AppointmentBoard extends Component
     public function mount(): void
     {
         $this->selectedDate = today()->toDateString();
-        $ctx = $this->context();
+        $ctx = $this->context('appointments');
         $defaultDoc = $ctx->resolveDoctorForUser(Auth::user());
         if ($defaultDoc) {
             $this->newDoctorId = (string) $defaultDoc->id;
@@ -97,7 +97,7 @@ class AppointmentBoard extends Component
 
     public function createAppointment(): void
     {
-        $ctx = $this->context();
+        $ctx = $this->context('appointments');
         $this->applyDentalLocale();
         $doctorIds = $ctx->clinicDoctorIds();
 
@@ -148,7 +148,7 @@ class AppointmentBoard extends Component
 
     public function render()
     {
-        $ctx = $this->context();
+        $ctx = $this->context('appointments');
         $clinic = $ctx->clinic;
         $locale = $this->applyDentalLocale();
 

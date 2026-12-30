@@ -94,16 +94,20 @@
                         </div>
 
                         <div class="flex flex-wrap items-center gap-2 shrink-0">
-                            @if($apt->status !== 'checked_in' && $apt->status !== 'completed' && $apt->status !== 'cancelled')
+                            @if(!in_array($apt->status, ['checked_in', 'completed', 'cancelled', 'no_show'], true))
                                 <button type="button" wire:click="updateStatus({{ $apt->id }}, 'checked_in')"
                                         class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold transition">
                                     {{ __('dental.today.mark_in_clinic') }}
                                 </button>
                             @endif
-                            @if($apt->status !== 'completed' && $apt->status !== 'cancelled')
+                            @if(!in_array($apt->status, ['completed', 'cancelled', 'no_show'], true))
                                 <button type="button" wire:click="updateStatus({{ $apt->id }}, 'completed')"
                                         class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition">
                                     {{ __('dental.today.mark_completed') }}
+                                </button>
+                                <button type="button" wire:click="updateStatus({{ $apt->id }}, 'no_show')"
+                                        class="px-3 py-1.5 rounded-lg bg-slate-600 hover:bg-slate-700 text-white text-xs font-semibold transition">
+                                    {{ __('dental.today.mark_no_show') }}
                                 </button>
                             @endif
                             @if($apt->patient_id && \App\Support\DentalPermissions::can(auth()->user(), 'clinical'))

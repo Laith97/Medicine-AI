@@ -10,6 +10,7 @@ use App\Services\DrugInteractionService;
 use App\Support\DentalClinicContext;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class DentalPrescriptionController extends Controller
@@ -68,54 +69,83 @@ class DentalPrescriptionController extends Controller
             'notes' => ['nullable', 'string', 'max:2000'],
         ]);
 
-        $prescription = new Prescription([
-            'appointment_id' => null,
-            'doctor_id' => $doctorUserId,
-            'patient_id' => $validated['patient_id'],
-            'medication_name' => $validated['medication_name'],
-            'dosage' => $validated['dosage'],
-            'frequency' => $validated['frequency'],
-            'duration' => $validated['duration'],
-            'quantity' => $validated['quantity'] ?? null,
-            'refills' => $validated['refills'] ?? 0,
-            'route' => $validated['route'] ?? null,
-            'form' => $validated['form'] ?? null,
-            'instructions' => $validated['instructions'] ?? null,
-            'indication' => $validated['indication'] ?? null,
-            'start_date' => $validated['start_date'] ?? null,
-            'notes' => $validated['notes'] ?? null,
-            'generic_allowed' => true,
-            'drug_interaction_severity' => 'low',
-            'force_override' => $request->boolean('force_prescription'),
-        ]);
+        $forceRequested = $request->boolean('force_prescription');
 
-        try {
-            $validation = app(DrugInteractionService::class)->validatePrescription($prescription);
-        } catch (\Throwable $e) {
-            report($e);
-            $validation = [
-                'is_safe' => true,
-                'warnings' => [],
-                'errors' => [],
-                'severity' => 'low',
-            ];
-        }
+        $result = DB::transaction(function () use ($validated, $doctorUserId, $forceRequested) {
+            // Serialize validation + insert per patient so concurrent prescriptions
+            // cannot both validate against an empty active-medication set.
+            User::whereKey($validated['patient_id'])->lockForUpdate()->firstOrFail();
 
-        $prescription->fill([
-            'drug_interaction_warnings' => $validation['warnings'],
-            'drug_interaction_errors' => $validation['errors'],
-            'drug_interaction_severity' => $validation['severity'],
-            'drug_interaction_validated_at' => now(),
-        ]);
+            $prescription = new Prescription([
+                'appointment_id' => null,
+                'doctor_id' => $doctorUserId,
+                'patient_id' => $validated['patient_id'],
+                'medication_name' => $validated['medication_name'],
+                'dosage' => $validated['dosage'],
+                'frequency' => $validated['frequency'],
+                'duration' => $validated['duration'],
+                'quantity' => $validated['quantity'] ?? null,
+                'refills' => $validated['refills'] ?? 0,
+                'route' => $validated['route'] ?? null,
+                'form' => $validated['form'] ?? null,
+                'instructions' => $validated['instructions'] ?? null,
+                'indication' => $validated['indication'] ?? null,
+                'start_date' => $validated['start_date'] ?? null,
+                'notes' => $validated['notes'] ?? null,
+                'generic_allowed' => true,
+                'drug_interaction_severity' => 'low',
+                'force_override' => false,
+            ]);
 
-        if (! $validation['is_safe'] && ! $request->boolean('force_prescription')) {
+            $validationFailed = false;
+
+            try {
+                $validation = app(DrugInteractionService::class)->validatePrescription($prescription);
+            } catch (\Throwable $e) {
+                report($e);
+                $validationFailed = true;
+                $validation = [
+                    'is_safe' => false,
+                    'warnings' => [],
+                    'errors' => [__('dental.prescriptions.validation_unavailable')],
+                    'severity' => 'high',
+                    'validation_failed' => true,
+                ];
+            }
+
+            $isBlocked = ! $validation['is_safe'];
+
+            $prescription->fill([
+                'drug_interaction_warnings' => $validation['warnings'],
+                'drug_interaction_errors' => $validation['errors'],
+                'drug_interaction_severity' => $validation['severity'],
+                'drug_interaction_validated_at' => $validationFailed ? null : now(),
+                'drug_interaction_status' => $validationFailed
+                    ? Prescription::INTERACTION_STATUS_FAILED
+                    : Prescription::INTERACTION_STATUS_VALIDATED,
+                // Only record an override when validation actually blocked the prescription.
+                'force_override' => $isBlocked && $forceRequested,
+            ]);
+
+            if ($isBlocked && ! $forceRequested) {
+                return ['blocked' => true, 'validation' => $validation];
+            }
+
+            $prescription->save();
+
+            return ['blocked' => false, 'validation' => $validation];
+        });
+
+        if ($result['blocked']) {
+            $errorKey = ($result['validation']['validation_failed'] ?? false)
+                ? 'dental.prescriptions.validation_unavailable'
+                : 'dental.prescriptions.interaction_blocked';
+
             return back()
                 ->withInput()
-                ->withErrors(['medication_name' => __('dental.prescriptions.interaction_blocked')])
-                ->with('drug_interaction_result', $validation);
+                ->withErrors(['medication_name' => __($errorKey)])
+                ->with('drug_interaction_result', $result['validation']);
         }
-
-        $prescription->save();
 
         return back()->with('dental_success', __('dental.prescriptions.saved'));
     }

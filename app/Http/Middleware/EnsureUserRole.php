@@ -39,10 +39,26 @@ class EnsureUserRole
 
         $user = auth()->user();
 
-        // Handle sub-users - they inherit their parent's role for access purposes
+        if ($user->isSubUser() && $user->is_active === false) {
+            if ($request->wantsJson() || $request->ajax() || $request->expectsJson()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Access denied. Your account has been deactivated.',
+                    'error' => 'Account deactivated'
+                ], 403);
+            }
+            abort(403, 'Access denied. Your account has been deactivated.');
+        }
+
+        // Handle sub-users - legacy sub-users inherit their parent's role for access purposes.
+        // Dental Clinic Mode sub-users never inherit legacy medical roles.
         $effectiveRole = $user->role;
-        if ($user->isSubUser() && $user->parentUser) {
-            $effectiveRole = $user->parentUser->role;
+        if ($user->isSubUser()) {
+            if ($user->isDentalClinicUser() || $user->sub_user_role === 'receptionist') {
+                $effectiveRole = 'dental_sub_user';
+            } elseif ($user->parentUser) {
+                $effectiveRole = $user->parentUser->role;
+            }
         }
 
         if (!in_array($effectiveRole, $allowedRoles, true)) {

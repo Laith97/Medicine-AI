@@ -5,13 +5,22 @@ namespace App\Livewire\Dental\Concerns;
 use App\Enums\Dental\DentalAppointmentStatus;
 use App\Models\Appointment;
 use App\Support\DentalClinicContext;
+use App\Support\DentalPermissions;
 use Illuminate\Support\Facades\Auth;
 
 trait InteractsWithDentalClinic
 {
-    protected function context(): DentalClinicContext
+    protected function context(string ...$features): DentalClinicContext
     {
-        $clinic = Auth::user()?->resolveDentalClinic();
+        $user = Auth::user();
+        abort_if(! $user, 403);
+        abort_if($user->is_active === false, 403, 'Access denied. Your account has been deactivated.');
+
+        foreach ($features as $feature) {
+            abort_unless(DentalPermissions::can($user, $feature), 403, 'Access denied for your role.');
+        }
+
+        $clinic = $user->resolveDentalClinic();
         abort_if(! $clinic, 403);
 
         return new DentalClinicContext($clinic);
@@ -35,7 +44,7 @@ trait InteractsWithDentalClinic
             return null;
         }
 
-        $ctx = $this->context();
+        $ctx = $this->context('appointments');
         $doctorIds = $ctx->clinicDoctorIds();
         if (empty($doctorIds)) {
             return null;

@@ -35,7 +35,7 @@ class DentalTranscriptionService
                 return trim($text);
             }
 
-            $segments = $this->openAIClient->transcribeAndDiarizeWithGPT4o($tempPath, $langParam ?? 'ar');
+            $segments = $this->openAIClient->transcribeAndDiarizeWithGPT4o($tempPath, $langParam);
             if (is_array($segments)) {
                 return trim(implode(' ', array_map(fn ($s) => (string) ($s['text'] ?? ''), $segments)));
             }

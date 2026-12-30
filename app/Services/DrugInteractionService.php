@@ -6,10 +6,18 @@ use App\Models\Prescription;
 use App\Models\PatientData;
 use App\Models\User;
 use App\Models\Diagnosis;
+use App\Models\DrugInteraction;
 use Illuminate\Support\Facades\Log;
 
 class DrugInteractionService
 {
+    /**
+     * Preloaded drug-drug interactions keyed by normalized drug pair.
+     *
+     * @var array<string, DrugInteraction>
+     */
+    private array $preloadedInteractions = [];
+
     /**
      * Validate a prescription for drug interactions, allergies, and contraindications
      *
@@ -32,7 +40,7 @@ class DrugInteractionService
         }
 
         // Get patient's active prescriptions (excluding current if updating)
-        $activePrescriptions = Prescription::getActiveForPatient($patient->id)
+        $activePrescriptions = Prescription::getActiveForPatient($patient->id, true)
             ->filter(function ($p) use ($prescription) {
                 return $p->id !== $prescription->id;
             });
@@ -71,23 +79,39 @@ class DrugInteractionService
      */
     private function preloadInteractionData($activePrescriptions, User $patient): void
     {
+        $this->preloadedInteractions = [];
+
         // Preload drug interactions for all drug combinations
         $drugNames = collect($activePrescriptions)->pluck('medication_name')
-            ->map(fn($name) => strtolower(trim($name)))
+            ->map(fn($name) => strtolower(trim((string) $name)))
+            ->filter()
             ->unique()
-            ->toArray();
+            ->values()
+            ->all();
 
-        if (!empty($drugNames)) {
-            // Preload interactions for faster lookups
-            $interactions = \App\Models\DrugInteraction::whereIn('drug1_name', $drugNames)
-                ->orWhereIn('drug2_name', $drugNames)
-                ->get()
-                ->groupBy(function($interaction) {
-                    return $interaction->drug1_name . '|' . $interaction->drug2_name;
-                });
+        if (empty($drugNames)) {
+            return;
         }
 
-        // Preload contraindications
+        // The drug_interactions table stores the pair in drug_1 / drug_2.
+        $interactions = DrugInteraction::query()
+            ->where(function ($query) use ($drugNames) {
+                $query->whereIn('drug_1', $drugNames)
+                    ->orWhereIn('drug_2', $drugNames);
+            })
+            ->get();
+
+        foreach ($interactions as $interaction) {
+            $first = strtolower(trim((string) $interaction->drug_1));
+            $second = strtolower(trim((string) $interaction->drug_2));
+
+            if ($first === '' || $second === '') {
+                continue;
+            }
+
+            $this->preloadedInteractions[$first.'|'.$second] = $interaction;
+            $this->preloadedInteractions[$second.'|'.$first] = $interaction;
+        }
     }
 
     /**
@@ -161,12 +185,17 @@ class DrugInteractionService
             ->get();
 
         foreach ($recentDiagnoses as $diagnosis) {
-            $condition = strtolower(trim($diagnosis->diagnosis ?? ''));
+            $diagnosisText = trim((string) ($diagnosis->diagnosis_text ?? ''));
+            $condition = strtolower($diagnosisText);
+
+            if ($condition === '') {
+                continue;
+            }
 
             $contraindication = $this->getContraindication($medication, $condition);
 
             if ($contraindication) {
-                $message = "Potential contraindication: '{$prescription->medication_name}' may not be suitable for patient with '{$diagnosis->diagnosis}' - {$contraindication['reason']}";
+                $message = "Potential contraindication: '{$prescription->medication_name}' may not be suitable for patient with '{$diagnosisText}' - {$contraindication['reason']}";
 
                 if ($contraindication['severity'] === 'severe') {
                     $errors[] = $message;
@@ -184,7 +213,10 @@ class DrugInteractionService
      */
     private function getDrugInteraction(string $drug1, string $drug2): ?array
     {
-        $interaction = \App\Models\DrugInteraction::findInteraction(strtolower($drug1), strtolower($drug2));
+        $first = strtolower(trim($drug1));
+        $second = strtolower(trim($drug2));
+        $interaction = $this->preloadedInteractions[$first.'|'.$second]
+            ?? DrugInteraction::findInteraction($first, $second);
 
         if ($interaction) {
             return [

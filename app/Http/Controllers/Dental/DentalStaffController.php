@@ -6,11 +6,18 @@ use App\Enums\Dental\DentalStaffRole;
 use App\Http\Controllers\Controller;
 use App\Models\Dental\DentalInstallment;
 use App\Models\Dental\DentalInstallmentPayment;
+use App\Models\Diagnosis;
+use App\Models\DoctorNote;
+use App\Models\PatientData;
+use App\Models\Prescription;
 use App\Models\User;
 use App\Support\DentalClinicContext;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class DentalStaffController extends Controller
@@ -31,13 +38,16 @@ class DentalStaffController extends Controller
             'password' => ['required', 'confirmed', \Illuminate\Validation\Rules\Password::defaults()],
         ]);
 
+        $parentUserId = $this->ownerDoctorUserId($context, $request->user());
+        abort_if(! $parentUserId, 403, 'No clinic doctor profile available.');
+
         $staff = User::create([
             'name' => $validated['name'],
             'email' => $validated['email'],
             'phone' => $validated['phone'] ?? null,
             'password' => $validated['password'],
             'role' => 'doctor',
-            'parent_user_id' => $request->user()->id,
+            'parent_user_id' => $parentUserId,
             'sub_user_role' => DentalStaffRole::Receptionist->value,
             'is_sub_user' => true,
             'hospital_id' => $context->clinicId(),
@@ -68,11 +78,17 @@ class DentalStaffController extends Controller
             'phone' => $validated['phone'] ?? null,
         ]);
 
-        if (! empty($validated['password'])) {
+        $passwordChanged = ! empty($validated['password']);
+
+        if ($passwordChanged) {
             $staff->password = $validated['password'];
         }
 
         $staff->save();
+
+        if ($passwordChanged) {
+            $this->revokeAccess($staff);
+        }
 
         return back()->with('dental_success', __('dental.staff.updated'));
     }
@@ -84,6 +100,10 @@ class DentalStaffController extends Controller
         $staff->is_active = ! $staff->is_active;
         $staff->save();
 
+        if (! $staff->is_active) {
+            $this->revokeAccess($staff);
+        }
+
         return back()->with('dental_success', __('dental.staff.updated'));
     }
 
@@ -94,16 +114,50 @@ class DentalStaffController extends Controller
         $hasCollectionHistory = DentalInstallmentPayment::where('collected_by', $staff->id)->exists()
             || DentalInstallment::where('collected_by', $staff->id)->exists();
 
-        if ($hasCollectionHistory) {
+        $hasClinicalAuthorship = PatientData::where('user_id', $staff->id)->exists()
+            || DoctorNote::where('doctor_id', $staff->id)->exists()
+            || Diagnosis::where('doctor_id', $staff->id)->exists()
+            || Prescription::where('doctor_id', $staff->id)->exists();
+
+        if ($hasCollectionHistory || $hasClinicalAuthorship) {
             $staff->is_active = false;
             $staff->save();
+            $this->revokeAccess($staff);
 
             return back()->with('dental_success', __('dental.staff.deactivated_instead'));
         }
 
+        $this->revokeAccess($staff);
         $staff->delete();
 
         return back()->with('dental_success', __('dental.staff.deleted'));
+    }
+
+    private function ownerDoctorUserId(DentalClinicContext $context, ?User $user): ?int
+    {
+        if ($user && ! $user->isSubUser()) {
+            $doctor = $user->getEffectiveDoctor();
+            if ($doctor && in_array((int) $doctor->id, $context->clinicDoctorIds(), true)) {
+                return (int) $doctor->user_id;
+            }
+        }
+
+        return $context->clinicDoctorUserIds()[0] ?? null;
+    }
+
+    private function revokeAccess(User $staff): void
+    {
+        $staff->forceFill(['remember_token' => Str::random(60)])->save();
+
+        try {
+            $staff->tokens()->delete();
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
+        if (Schema::hasTable('sessions')) {
+            DB::table('sessions')->where('user_id', $staff->id)->delete();
+        }
     }
 
     private function authorizeStaff(User $staff, DentalClinicContext $context): void

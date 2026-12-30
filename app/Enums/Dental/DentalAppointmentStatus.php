@@ -9,6 +9,7 @@ enum DentalAppointmentStatus: string
     case CheckedIn = 'checked_in';
     case Completed = 'completed';
     case Cancelled = 'cancelled';
+    case NoShow = 'no_show';
 
     /**
      * @return array<int, string>

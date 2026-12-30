@@ -212,6 +212,26 @@ class DentalTreatmentPlanService
 
         return DB::transaction(function () use ($installment, $amount, $paymentMethod, $collector, $notes) {
             $locked = DentalInstallment::whereKey($installment->id)->lockForUpdate()->firstOrFail();
+
+            // Legacy installments can carry recorded paid_amount without payment rows.
+            // Materialize that remainder once (dated to the original paid_at) before the
+            // installment's paid_at is advanced by this new payment.
+            $recordedPayments = round((float) $locked->payments()->sum('amount'), 2);
+            $legacyRemainder = round((float) $locked->paid_amount - $recordedPayments, 2);
+
+            if ($legacyRemainder > 0.001) {
+                DentalInstallmentPayment::create([
+                    'hospital_id' => $locked->hospital_id,
+                    'dental_installment_id' => $locked->id,
+                    'patient_id' => $locked->patient_id,
+                    'amount' => $legacyRemainder,
+                    'payment_method' => $locked->payment_method ?: $paymentMethod,
+                    'receipt_number' => $locked->receipt_number,
+                    'collected_by' => $locked->collected_by,
+                    'paid_at' => $locked->paid_at ?? $locked->created_at ?? now(),
+                ]);
+            }
+
             $remaining = $locked->remaining_amount;
             $roundedAmount = round($amount, 2);
 

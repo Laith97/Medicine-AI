@@ -129,10 +129,11 @@
                                                                     <option value="checked_in" @selected($apt->status === 'checked_in')>{{ __('dental.statuses.checked_in') }}</option>
                                                                     <option value="completed" @selected($apt->status === 'completed')>{{ __('dental.statuses.completed') }}</option>
                                                                     <option value="cancelled" @selected($apt->status === 'cancelled')>{{ __('dental.statuses.cancelled') }}</option>
+                                                                    <option value="no_show" @selected($apt->status === 'no_show')>{{ __('dental.statuses.no_show') }}</option>
                                                                 </select>
                                                             </div>
                                                             <div class="flex flex-wrap items-center gap-1.5">
-                                                                @if(!in_array($apt->status, ['checked_in', 'completed', 'cancelled'], true))
+                                                                @if(!in_array($apt->status, ['checked_in', 'completed', 'cancelled', 'no_show'], true))
                                                                     <button type="button" wire:click="updateStatus({{ $apt->id }}, 'checked_in')"
                                                                             class="px-2 py-0.5 rounded-md bg-amber-500 hover:bg-amber-600 text-white text-[10px] font-semibold">
                                                                         {{ __('dental.today.mark_in_clinic') }}
@@ -265,9 +266,10 @@
                                     <option value="checked_in" @selected($apt->status === 'checked_in')>{{ __('dental.statuses.checked_in') }}</option>
                                     <option value="completed" @selected($apt->status === 'completed')>{{ __('dental.statuses.completed') }}</option>
                                     <option value="cancelled" @selected($apt->status === 'cancelled')>{{ __('dental.statuses.cancelled') }}</option>
+                                    <option value="no_show" @selected($apt->status === 'no_show')>{{ __('dental.statuses.no_show') }}</option>
                                 </select>
 
-                                @if(!in_array($apt->status, ['checked_in', 'completed', 'cancelled'], true))
+                                @if(!in_array($apt->status, ['checked_in', 'completed', 'cancelled', 'no_show'], true))
                                     <button type="button" wire:click="updateStatus({{ $apt->id }}, 'checked_in')"
                                             class="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold">
                                         {{ __('dental.today.mark_in_clinic') }}

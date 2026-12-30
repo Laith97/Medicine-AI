@@ -4,6 +4,7 @@ use App\Models\Doctor;
 use App\Models\Hospital;
 use App\Models\User;
 use App\Services\Dental\DentalTranscriptionService;
+use App\Services\OpenAIClient;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 
@@ -89,4 +90,30 @@ it('denies note dictation to receptionists', function () {
     $this->actingAs($receptionist)
         ->post(route('dental.notes.transcribe'), ['audio' => $file], ['Accept' => 'application/json'])
         ->assertForbidden();
+});
+
+it('passes auto language as null to the GPT-4o fallback instead of Arabic', function () {
+    $fake = \Mockery::mock(OpenAIClient::class);
+    $fake->shouldReceive('transcribeAudio')
+        ->once()
+        ->with(\Mockery::type('string'), null)
+        ->andReturn(null);
+    $fake->shouldReceive('transcribeAndDiarizeWithGPT4o')
+        ->once()
+        ->with(\Mockery::type('string'), null)
+        ->andReturn([['speaker_tag' => 1, 'text' => 'Patient reports pain.']]);
+
+    $service = new DentalTranscriptionService($fake);
+    $file = UploadedFile::fake()->create('note.webm', 120, 'audio/webm');
+
+    expect($service->transcribe($file, 'auto'))->toBe('Patient reports pain.');
+});
+
+it('rejects non-audio uploads on dictation', function () {
+    $file = UploadedFile::fake()->create('note.txt', 1, 'text/plain');
+
+    $this->actingAs($this->doctorUser)
+        ->post(route('dental.notes.transcribe'), ['audio' => $file, 'language' => 'en'], ['Accept' => 'application/json'])
+        ->assertStatus(422)
+        ->assertJsonValidationErrors('audio');
 });

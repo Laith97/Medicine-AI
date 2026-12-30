@@ -1,11 +1,15 @@
 <?php
 
+use App\Livewire\Dental\FinanceAndLabs;
+use App\Models\Dental\DentalInstallment;
 use App\Models\Doctor;
 use App\Models\Hospital;
+use App\Models\PatientData;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Livewire\Livewire;
 
 uses(RefreshDatabase::class);
 
@@ -134,4 +138,96 @@ it('blocks inactive and orphaned sub-users cleanly', function () {
         'is_active' => true,
     ]);
     $this->actingAs($orphan)->get(route('dental.today'))->assertForbidden();
+});
+
+it('ignores clinical field updates from receptionists while allowing owners to update them', function () {
+    PatientData::create([
+        'name' => $this->patient->name,
+        'age' => 30,
+        'gender' => 'male',
+        'user_id' => $this->owner->id,
+        'assigned_patient_id' => $this->patient->id,
+        'allergies' => ['Penicillin'],
+        'past_medical_history' => 'Asthma',
+    ]);
+
+    $this->actingAs($this->receptionist)->put(route('dental.patients.update', $this->patient), [
+        'name' => 'Updated By Desk',
+        'phone' => '+15550000001',
+        'allergies' => '',
+        'past_medical_history' => 'Tampered',
+        'medication_history' => 'Tampered',
+    ])->assertRedirect();
+
+    $patientData = PatientData::where('assigned_patient_id', $this->patient->id)->latest('id')->firstOrFail();
+    expect($this->patient->fresh()->name)->toBe('Updated By Desk')
+        ->and($patientData->allergies)->toBe(['Penicillin'])
+        ->and($patientData->past_medical_history)->toBe('Asthma')
+        ->and($patientData->medication_history)->toBeNull();
+
+    $this->actingAs($this->owner)->put(route('dental.patients.update', $this->patient), [
+        'name' => 'Updated By Owner',
+        'allergies' => 'Ibuprofen',
+        'past_medical_history' => 'Hypertension',
+        'medication_history' => 'Amlodipine',
+    ])->assertRedirect();
+
+    $patientData->refresh();
+    expect($this->patient->fresh()->name)->toBe('Updated By Owner')
+        ->and($patientData->allergies)->toBe(['Ibuprofen'])
+        ->and($patientData->past_medical_history)->toBe('Hypertension');
+});
+
+it('denies ungated workspace routes and Livewire actions to restricted sub-users', function () {
+    $assistant = makeDentalReceptionist($this->clinic, $this->owner, [
+        'sub_user_role' => 'assistant',
+        'email' => 'assistant.'.uniqid().'@medcura.test',
+    ]);
+
+    $this->actingAs($assistant);
+
+    foreach ([
+        route('dental.today'),
+        route('dental.patients.index'),
+        route('dental.patients.show', $this->patient),
+        route('dental.appointments.index'),
+        route('dental.finance.index'),
+        route('dental.availability.index'),
+        route('dental.messages.index'),
+    ] as $url) {
+        $this->get($url)->assertForbidden();
+    }
+
+    $this->post(route('dental.messages.sms'), [
+        'phone' => '+15550000002',
+        'message' => 'Hello',
+    ])->assertForbidden();
+
+    $this->get(route('dental.notifications.index'))->assertOk();
+    $this->get(route('dental.profile.edit'))->assertOk();
+
+    Livewire::actingAs($assistant)
+        ->test(FinanceAndLabs::class)
+        ->assertForbidden();
+});
+
+it('blocks deactivated staff on profile, password and Livewire actions', function () {
+    $inactive = makeDentalReceptionist($this->clinic, $this->owner, [
+        'is_active' => false,
+        'email' => 'inactive.'.uniqid().'@medcura.test',
+    ]);
+
+    $this->actingAs($inactive)->get('/profile')->assertForbidden();
+    $this->actingAs($inactive)->patch('/profile', ['name' => 'Tampered'])->assertForbidden();
+    $this->actingAs($inactive)->put('/password', [
+        'current_password' => 'Password123!',
+        'password' => 'NewPassword123!',
+        'password_confirmation' => 'NewPassword123!',
+    ])->assertForbidden();
+
+    Livewire::actingAs($inactive)
+        ->test(FinanceAndLabs::class)
+        ->assertForbidden();
+
+    expect(DentalInstallment::count())->toBe(0);
 });

@@ -3,6 +3,7 @@
 namespace App\Models\Dental;
 
 use App\Models\Dental\Concerns\BelongsToDentalClinic;
+use App\Models\Hospital;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -62,6 +63,25 @@ class DentalInstallment extends Model
     public function getRemainingAmountAttribute(): float
     {
         return max(0.0, round((float) $this->total_amount - (float) $this->paid_amount, 2));
+    }
+
+    /**
+     * Shared outstanding-balance definition for analytics, finance and patient screens.
+     *
+     * Sums the positive per-row remainder across all installments so overpaid rows
+     * clamp at zero and stale paid rows with a residual still count consistently.
+     */
+    public static function outstandingTotal(int|Hospital $clinic, ?int $patientId = null): float
+    {
+        $clinicId = $clinic instanceof Hospital ? (int) $clinic->id : $clinic;
+
+        $row = static::query()
+            ->where('hospital_id', $clinicId)
+            ->when($patientId !== null, fn ($query) => $query->where('patient_id', $patientId))
+            ->selectRaw('COALESCE(SUM(CASE WHEN total_amount > paid_amount THEN total_amount - paid_amount ELSE 0 END), 0) as outstanding_total')
+            ->first();
+
+        return round((float) ($row?->outstanding_total ?? 0), 2);
     }
 
     public function getIsOverdueAttribute(): bool

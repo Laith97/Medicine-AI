@@ -11,6 +11,7 @@ use App\Models\PatientData;
 use App\Models\User;
 use App\Services\Dental\DentalPatientImportService;
 use App\Support\DentalClinicContext;
+use App\Support\DentalPermissions;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
@@ -148,6 +149,7 @@ class DentalPatientController extends Controller
             ? round((float) $plans->sum('net_amount'), 2)
             : round((float) $treatments->sum('price'), 2);
         $totalPaid = round((float) $installments->sum('paid_amount'), 2);
+        $installmentOutstanding = DentalInstallment::outstandingTotal($clinic, (int) $patient->id);
 
         return view('dental.patients.show', compact(
             'patient',
@@ -157,7 +159,8 @@ class DentalPatientController extends Controller
             'xrays',
             'beforeAfterPairs',
             'totalPlanned',
-            'totalPaid'
+            'totalPaid',
+            'installmentOutstanding'
         ));
     }
 
@@ -165,16 +168,25 @@ class DentalPatientController extends Controller
     {
         abort_unless($context->canAccessPatient($patient), 403);
 
-        $validated = $request->validate([
+        $canClinical = DentalPermissions::can($request->user(), 'clinical');
+
+        $rules = [
             'name' => ['required', 'string', 'max:255'],
             'phone' => ['nullable', 'string', 'max:40'],
             'date_of_birth' => ['nullable', 'date'],
             'gender' => ['nullable', 'in:male,female,other'],
-            'allergies' => ['nullable', 'string', 'max:500'],
-            'past_medical_history' => ['nullable', 'string', 'max:2000'],
-            'medication_history' => ['nullable', 'string', 'max:2000'],
-            'additional_notes' => ['nullable', 'string', 'max:2000'],
-        ]);
+        ];
+
+        if ($canClinical) {
+            $rules += [
+                'allergies' => ['nullable', 'string', 'max:500'],
+                'past_medical_history' => ['nullable', 'string', 'max:2000'],
+                'medication_history' => ['nullable', 'string', 'max:2000'],
+                'additional_notes' => ['nullable', 'string', 'max:2000'],
+            ];
+        }
+
+        $validated = $request->validate($rules);
 
         $patient->forceFill([
             'name' => $validated['name'],
@@ -183,25 +195,27 @@ class DentalPatientController extends Controller
             'gender' => $validated['gender'] ?? null,
         ])->save();
 
-        $allergies = DentalClinicContext::parseAllergies($validated['allergies'] ?? null);
+        if ($canClinical) {
+            $allergies = DentalClinicContext::parseAllergies($validated['allergies'] ?? null);
 
-        $patientData = PatientData::where('assigned_patient_id', $patient->id)->latest('id')->first();
-        if (! $patientData) {
-            $patientData = new PatientData([
-                'user_id' => Auth::id(),
-                'assigned_patient_id' => $patient->id,
-            ]);
+            $patientData = PatientData::where('assigned_patient_id', $patient->id)->latest('id')->first();
+            if (! $patientData) {
+                $patientData = new PatientData([
+                    'user_id' => Auth::id(),
+                    'assigned_patient_id' => $patient->id,
+                ]);
+            }
+
+            $patientData->fill([
+                'name' => $patient->name,
+                'age' => $patient->age ?? 0,
+                'gender' => $patient->gender ?? 'other',
+                'allergies' => $allergies,
+                'past_medical_history' => $validated['past_medical_history'] ?? null,
+                'medication_history' => $validated['medication_history'] ?? null,
+                'additional_notes' => $validated['additional_notes'] ?? null,
+            ])->save();
         }
-
-        $patientData->fill([
-            'name' => $patient->name,
-            'age' => $patient->age ?? 0,
-            'gender' => $patient->gender ?? 'other',
-            'allergies' => $allergies,
-            'past_medical_history' => $validated['past_medical_history'] ?? null,
-            'medication_history' => $validated['medication_history'] ?? null,
-            'additional_notes' => $validated['additional_notes'] ?? null,
-        ])->save();
 
         return back()->with('dental_success', __('dental.settings.saved'));
     }

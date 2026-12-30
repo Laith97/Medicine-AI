@@ -4,6 +4,7 @@ use App\Models\Dental\DentalInstallment;
 use App\Models\Dental\DentalInstallmentPayment;
 use App\Models\Doctor;
 use App\Models\Hospital;
+use App\Models\PatientData;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
@@ -181,4 +182,82 @@ it('denies staff management to receptionists and rejects cross-clinic staff ids'
     $this->actingAs($this->owner)
         ->delete(route('dental.staff.destroy', $otherStaff))
         ->assertForbidden();
+});
+
+it('deactivates staff with authored clinical data and preserves patient_data', function () {
+    $this->actingAs($this->owner)->post(route('dental.staff.store'), [
+        'name' => 'Clinical Author',
+        'email' => 'clinical.author@medcura.test',
+        'password' => 'Password123!',
+        'password_confirmation' => 'Password123!',
+    ])->assertRedirect()->assertSessionHasNoErrors();
+
+    $receptionist = User::where('email', 'clinical.author@medcura.test')->firstOrFail();
+
+    $this->actingAs($receptionist)->post(route('dental.patients.store'), [
+        'name' => 'Clinical Author Patient',
+        'phone' => '+15550001111',
+        'allergies' => 'Penicillin',
+    ])->assertRedirect();
+
+    $patientData = PatientData::where('user_id', $receptionist->id)->firstOrFail();
+    expect($patientData->allergies)->toBe(['Penicillin']);
+
+    $this->actingAs($this->owner)
+        ->delete(route('dental.staff.destroy', $receptionist))
+        ->assertRedirect();
+
+    $surviving = PatientData::find($patientData->id);
+    expect($receptionist->fresh()->is_active)->toBeFalse()
+        ->and($surviving)->not->toBeNull()
+        ->and($surviving->allergies)->toBe(['Penicillin']);
+});
+
+it('parents receptionist accounts to a clinic doctor when created by a hospital admin and blocks legacy API roles', function () {
+    $clinicAdmin = User::factory()->create([
+        'role' => 'hospital_admin',
+        'hospital_id' => $this->clinic->id,
+        'subscription_active' => true,
+        'email_verified_at' => now(),
+    ]);
+
+    $this->actingAs($clinicAdmin)->post(route('dental.staff.store'), [
+        'name' => 'Admin Created Desk',
+        'email' => 'admin.desk@medcura.test',
+        'password' => 'Password123!',
+        'password_confirmation' => 'Password123!',
+    ])->assertRedirect()->assertSessionHasNoErrors();
+
+    $staff = User::where('email', 'admin.desk@medcura.test')->firstOrFail();
+    expect((int) $staff->parent_user_id)->toBe($this->owner->id);
+
+    $this->actingAs($staff)->postJson('/api/kiosks/register', [
+        'serial_number' => 'KIOSK-TEST-001',
+        'name' => 'Reception Kiosk',
+    ])->assertForbidden();
+});
+
+it('revokes tokens and remember_token when deactivating staff', function () {
+    $this->actingAs($this->owner)->post(route('dental.staff.store'), [
+        'name' => 'Token Desk',
+        'email' => 'token.desk@medcura.test',
+        'password' => 'Password123!',
+        'password_confirmation' => 'Password123!',
+    ])->assertRedirect()->assertSessionHasNoErrors();
+
+    $staff = User::where('email', 'token.desk@medcura.test')->firstOrFail();
+    $token = $staff->createToken('desktop');
+    $staff->forceFill(['remember_token' => 'old-remember-token'])->save();
+
+    $this->actingAs($this->owner)
+        ->patch(route('dental.staff.toggle', $staff))
+        ->assertRedirect();
+
+    $staff->refresh();
+    expect($staff->is_active)->toBeFalse()
+        ->and($staff->remember_token)->not->toBe('old-remember-token');
+
+    $this->assertDatabaseMissing('personal_access_tokens', [
+        'id' => $token->accessToken->id,
+    ]);
 });
