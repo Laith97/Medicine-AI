@@ -11,6 +11,7 @@ use App\Http\Controllers\Dental\DentalProfileController;
 use App\Http\Controllers\Dental\DentalReceiptController;
 use App\Http\Controllers\Dental\DentalScheduleController;
 use App\Http\Controllers\Dental\DentalSettingsController;
+use App\Http\Controllers\Dental\DentalStaffController;
 use App\Http\Controllers\Dental\DentalVoiceChartController;
 use App\Http\Controllers\Dental\PublicDentalBookingController;
 use Illuminate\Http\Request;
@@ -153,6 +154,15 @@ Route::middleware(['web', 'auth', 'dental.mode', 'dental.locale'])
         Route::get('/profile', [DentalProfileController::class, 'edit'])->name('profile.edit');
         Route::put('/profile', [DentalProfileController::class, 'update'])->name('profile.update');
         Route::put('/profile/password', [DentalProfileController::class, 'updatePassword'])->name('profile.password');
+
+        // 12. Receptionist Staff Management (owner only)
+        Route::middleware('dental.permission:staff')->prefix('staff')->name('staff.')->group(function () {
+            Route::get('/', [DentalStaffController::class, 'index'])->name('index');
+            Route::post('/', [DentalStaffController::class, 'store'])->name('store');
+            Route::put('/{staff}', [DentalStaffController::class, 'update'])->name('update');
+            Route::patch('/{staff}/toggle', [DentalStaffController::class, 'toggle'])->name('toggle');
+            Route::delete('/{staff}', [DentalStaffController::class, 'destroy'])->name('destroy');
+        });
 
         // JSON API endpoints for React 18 Dental Chart & Voice AI
         Route::prefix('api')->name('api.')->middleware('dental.permission:clinical')->group(function () {

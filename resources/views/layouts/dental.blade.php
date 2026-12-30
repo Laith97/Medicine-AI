@@ -104,6 +104,13 @@
             'icon' => '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />',
         ],
         [
+            'route' => 'dental.staff.index',
+            'feature' => 'staff',
+            'active' => request()->routeIs('dental.staff.*'),
+            'label' => __('dental.nav.staff'),
+            'icon' => '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />',
+        ],
+        [
             'route' => 'dental.procedures.index',
             'feature' => 'settings',
             'active' => request()->routeIs('dental.procedures.*'),
