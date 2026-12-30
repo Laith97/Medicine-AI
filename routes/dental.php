@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Dental\DentalAnalyticsController;
 use App\Http\Controllers\Dental\DentalChartController;
 use App\Http\Controllers\Dental\DentalLabPortalController;
 use App\Http\Controllers\Dental\DentalMessageController;
@@ -142,6 +143,11 @@ Route::middleware(['web', 'auth', 'dental.mode', 'dental.locale'])
         // 9. Patient Messaging (SMS + WhatsApp reminders)
         Route::get('/messages', [DentalMessageController::class, 'index'])->name('messages.index');
         Route::post('/messages/sms', [DentalMessageController::class, 'sendSms'])->name('messages.sms');
+
+        // Practice Analytics (owner only)
+        Route::get('/analytics', [DentalAnalyticsController::class, 'index'])
+            ->middleware('dental.permission:analytics')
+            ->name('analytics.index');
 
         // 10. Notifications & Preferences
         Route::get('/notifications', [DentalNotificationController::class, 'index'])->name('notifications.index');
