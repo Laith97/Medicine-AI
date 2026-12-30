@@ -144,7 +144,7 @@
                                                                         {{ __('dental.appointments.whatsapp') }}
                                                                     </a>
                                                                 @endif
-                                                                @if($apt->patient_id)
+                                                                @if($apt->patient_id && \App\Support\DentalPermissions::can(auth()->user(), 'clinical'))
                                                                     <a href="{{ route('dental.chart.show', $apt->patient_id) }}"
                                                                        class="px-2 py-0.5 rounded-md border border-slate-200 bg-white text-slate-700 text-[10px] font-semibold">
                                                                         {{ __('dental.today.open_chart') }}
@@ -281,7 +281,7 @@
                                     </a>
                                 @endif
 
-                                @if($apt->patient_id)
+                                @if($apt->patient_id && \App\Support\DentalPermissions::can(auth()->user(), 'clinical'))
                                     <a href="{{ route('dental.chart.show', $apt->patient_id) }}"
                                        class="px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold">
                                         {{ __('dental.today.open_chart') }}

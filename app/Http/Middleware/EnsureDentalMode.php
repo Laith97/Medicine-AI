@@ -21,6 +21,18 @@ class EnsureDentalMode
 
         $user = Auth::user();
 
+        if ($user->isSubUser() && $user->is_active === false) {
+            Auth::guard('web')->logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+
+            if ($request->expectsJson() || $request->is('dental/api/*')) {
+                return response()->json(['success' => false, 'message' => 'Account deactivated.'], 403);
+            }
+
+            abort(403, 'Access denied. Your account has been deactivated.');
+        }
+
         if ($user->isPatient() || $user->isAdmin()) {
             return $this->deny($request, 'Access denied. Dental Clinic Mode is restricted to dental clinic staff.');
         }

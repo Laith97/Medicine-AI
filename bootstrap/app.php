@@ -56,6 +56,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'metrics.collection' => \App\Http\Middleware\MetricsCollectionMiddleware::class,
             'dental.mode' => \App\Http\Middleware\EnsureDentalMode::class,
             'dental.locale' => \App\Http\Middleware\SetDentalLocale::class,
+            'dental.permission' => \App\Http\Middleware\EnsureDentalPermission::class,
         ]);
 
         // Apply access restrictions to authenticated routes

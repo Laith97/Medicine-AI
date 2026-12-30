@@ -122,6 +122,7 @@ return [
         'col_gender' => 'Gender',
         'col_allergies' => 'Allergies',
         'col_notes' => 'Notes',
+        'clinical_restricted' => 'Clinical records are restricted to dentists.',
     ],
     'appointments' => [
         'title' => 'Appointments',

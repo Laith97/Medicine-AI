@@ -5,6 +5,7 @@
 
 @section('content')
 @php
+    $canClinical = \App\Support\DentalPermissions::can(auth()->user(), 'clinical');
     $allergies = is_array($patientData?->allergies) ? array_values(array_filter($patientData->allergies)) : [];
     $waReview = \App\Support\WhatsAppLink::postVisitReview($patient, $dentalClinic, $dentalLocale ?? 'en');
     $remaining = max(0, round($totalPlanned - $totalPaid, 2));
@@ -28,10 +29,12 @@
             </p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
-            <a href="{{ route('dental.chart.show', $patient) }}"
-               class="px-4 py-2 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-sm font-semibold shadow-sm">
-                {{ __('dental.patients.open_chart') }}
-            </a>
+            @if($canClinical)
+                <a href="{{ route('dental.chart.show', $patient) }}"
+                   class="px-4 py-2 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-sm font-semibold shadow-sm">
+                    {{ __('dental.patients.open_chart') }}
+                </a>
+            @endif
             @if($waReview)
                 <a href="{{ $waReview }}" target="_blank" rel="noopener"
                    class="px-4 py-2 rounded-xl bg-green-600 hover:bg-green-700 text-white text-sm font-semibold">
@@ -57,6 +60,9 @@
         </div>
     </div>
 
+    @if(! $canClinical)
+        <p class="text-xs text-slate-500">{{ __('dental.patients.clinical_restricted') }}</p>
+    @else
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {{-- Medical History & Allergies Form --}}
         <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
@@ -189,8 +195,10 @@
             </div>
         </div>
     </div>
+    @endif
 
     {{-- Treatment History --}}
+    @if($canClinical)
     <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
         <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
             <h3 class="text-sm font-bold text-slate-900">{{ __('dental.patients.treatment_history') }}</h3>
@@ -220,5 +228,6 @@
             </div>
         @endif
     </div>
+    @endif
 </div>
 @endsection

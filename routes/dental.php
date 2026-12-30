@@ -89,48 +89,54 @@ Route::middleware(['web', 'auth', 'dental.mode', 'dental.locale'])
         Route::post('/patients/import/commit', [DentalPatientController::class, 'commitImport'])->name('patients.import.commit');
         Route::get('/patients/{patient}', [DentalPatientController::class, 'show'])->name('patients.show');
         Route::put('/patients/{patient}', [DentalPatientController::class, 'update'])->name('patients.update');
-        Route::post('/patients/{patient}/media', [DentalPatientController::class, 'storeMedia'])->name('patients.media.store');
-        Route::get('/patients/{patient}/media/{media}', [DentalPatientController::class, 'showMedia'])->name('patients.media.show');
-        Route::delete('/patients/{patient}/media/{media}', [DentalPatientController::class, 'destroyMedia'])->name('patients.media.destroy');
+        Route::post('/patients/{patient}/media', [DentalPatientController::class, 'storeMedia'])->middleware('dental.permission:clinical')->name('patients.media.store');
+        Route::get('/patients/{patient}/media/{media}', [DentalPatientController::class, 'showMedia'])->middleware('dental.permission:clinical')->name('patients.media.show');
+        Route::delete('/patients/{patient}/media/{media}', [DentalPatientController::class, 'destroyMedia'])->middleware('dental.permission:clinical')->name('patients.media.destroy');
 
         // 3. Appointments (Per-Doctor Calendar + Live Reception Sync)
         Route::view('/appointments', 'dental.appointments')->name('appointments.index');
 
         // 4. Dental Chart & Treatment Plans (Interactive React 18 FDI Chart + Voice-to-Chart AI)
-        Route::get('/chart', [DentalChartController::class, 'index'])->name('chart.index');
-        Route::get('/patients/{patient}/chart', [DentalChartController::class, 'show'])->name('chart.show');
+        Route::get('/chart', [DentalChartController::class, 'index'])->middleware('dental.permission:clinical')->name('chart.index');
+        Route::get('/patients/{patient}/chart', [DentalChartController::class, 'show'])->middleware('dental.permission:clinical')->name('chart.show');
 
         // 5. Payments, Installments & Lab Orders
         Route::view('/finance', 'dental.finance')->name('finance.index');
         Route::get('/installments/{installment}/receipt', [DentalReceiptController::class, 'show'])->name('installments.receipt');
 
         // Clinic Price List & Settings
-        Route::get('/settings/procedures', [DentalSettingsController::class, 'index'])->name('procedures.index');
-        Route::post('/settings/procedures', [DentalSettingsController::class, 'storeProcedure'])->name('procedures.store');
-        Route::put('/settings/procedures/{procedure}', [DentalSettingsController::class, 'updateProcedure'])->name('procedures.update');
-        Route::delete('/settings/procedures/{procedure}', [DentalSettingsController::class, 'destroyProcedure'])->name('procedures.destroy');
-        Route::put('/settings/clinic', [DentalSettingsController::class, 'updateClinic'])->name('settings.clinic.update');
+        Route::middleware('dental.permission:settings')->group(function () {
+            Route::get('/settings/procedures', [DentalSettingsController::class, 'index'])->name('procedures.index');
+            Route::post('/settings/procedures', [DentalSettingsController::class, 'storeProcedure'])->name('procedures.store');
+            Route::put('/settings/procedures/{procedure}', [DentalSettingsController::class, 'updateProcedure'])->name('procedures.update');
+            Route::delete('/settings/procedures/{procedure}', [DentalSettingsController::class, 'destroyProcedure'])->name('procedures.destroy');
+            Route::put('/settings/clinic', [DentalSettingsController::class, 'updateClinic'])->name('settings.clinic.update');
+        });
 
         // 6. Schedule & Availability (working hours + auto-approve)
         Route::get('/availability', [DentalScheduleController::class, 'index'])->name('availability.index');
-        Route::post('/availability', [DentalScheduleController::class, 'store'])->name('availability.store');
-        Route::put('/availability/{slot}', [DentalScheduleController::class, 'update'])->name('availability.update');
-        Route::post('/availability/{slot}/toggle', [DentalScheduleController::class, 'toggle'])->name('availability.toggle');
-        Route::delete('/availability/{slot}', [DentalScheduleController::class, 'destroy'])->name('availability.destroy');
-        Route::put('/appointment-settings', [DentalScheduleController::class, 'updateAppointmentSettings'])->name('appointment-settings.update');
+        Route::middleware('dental.permission:schedule.manage')->group(function () {
+            Route::post('/availability', [DentalScheduleController::class, 'store'])->name('availability.store');
+            Route::put('/availability/{slot}', [DentalScheduleController::class, 'update'])->name('availability.update');
+            Route::post('/availability/{slot}/toggle', [DentalScheduleController::class, 'toggle'])->name('availability.toggle');
+            Route::delete('/availability/{slot}', [DentalScheduleController::class, 'destroy'])->name('availability.destroy');
+            Route::put('/appointment-settings', [DentalScheduleController::class, 'updateAppointmentSettings'])->name('appointment-settings.update');
+        });
 
         // 7. Clinical Notes
-        Route::get('/notes', [DentalNoteController::class, 'index'])->name('notes.index');
-        Route::post('/notes', [DentalNoteController::class, 'store'])->name('notes.store');
-        Route::put('/notes/{note}', [DentalNoteController::class, 'update'])->name('notes.update');
-        Route::delete('/notes/{note}', [DentalNoteController::class, 'destroy'])->name('notes.destroy');
+        Route::middleware('dental.permission:clinical')->group(function () {
+            Route::get('/notes', [DentalNoteController::class, 'index'])->name('notes.index');
+            Route::post('/notes', [DentalNoteController::class, 'store'])->name('notes.store');
+            Route::put('/notes/{note}', [DentalNoteController::class, 'update'])->name('notes.update');
+            Route::delete('/notes/{note}', [DentalNoteController::class, 'destroy'])->name('notes.destroy');
 
-        // 8. Prescriptions & Diagnoses
-        Route::get('/prescriptions', [DentalPrescriptionController::class, 'index'])->name('prescriptions.index');
-        Route::post('/prescriptions', [DentalPrescriptionController::class, 'store'])->name('prescriptions.store');
-        Route::delete('/prescriptions/{prescription}', [DentalPrescriptionController::class, 'destroy'])->name('prescriptions.destroy');
-        Route::post('/diagnoses', [DentalPrescriptionController::class, 'storeDiagnosis'])->name('diagnoses.store');
-        Route::delete('/diagnoses/{diagnosis}', [DentalPrescriptionController::class, 'destroyDiagnosis'])->name('diagnoses.destroy');
+            // 8. Prescriptions & Diagnoses
+            Route::get('/prescriptions', [DentalPrescriptionController::class, 'index'])->name('prescriptions.index');
+            Route::post('/prescriptions', [DentalPrescriptionController::class, 'store'])->name('prescriptions.store');
+            Route::delete('/prescriptions/{prescription}', [DentalPrescriptionController::class, 'destroy'])->name('prescriptions.destroy');
+            Route::post('/diagnoses', [DentalPrescriptionController::class, 'storeDiagnosis'])->name('diagnoses.store');
+            Route::delete('/diagnoses/{diagnosis}', [DentalPrescriptionController::class, 'destroyDiagnosis'])->name('diagnoses.destroy');
+        });
 
         // 9. Patient Messaging (SMS + WhatsApp reminders)
         Route::get('/messages', [DentalMessageController::class, 'index'])->name('messages.index');
@@ -149,7 +155,7 @@ Route::middleware(['web', 'auth', 'dental.mode', 'dental.locale'])
         Route::put('/profile/password', [DentalProfileController::class, 'updatePassword'])->name('profile.password');
 
         // JSON API endpoints for React 18 Dental Chart & Voice AI
-        Route::prefix('api')->name('api.')->group(function () {
+        Route::prefix('api')->name('api.')->middleware('dental.permission:clinical')->group(function () {
             Route::get('/patients/{patient}/chart-state', [DentalChartController::class, 'chartState'])->name('chart.state');
             Route::post('/patients/{patient}/tooth-records', [DentalChartController::class, 'storeToothRecord'])->name('tooth-records.store');
             Route::put('/tooth-records/{record}', [DentalChartController::class, 'updateToothRecord'])->name('tooth-records.update');

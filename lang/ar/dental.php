@@ -122,6 +122,7 @@ return [
         'col_gender' => 'الجنس',
         'col_allergies' => 'الحساسية',
         'col_notes' => 'ملاحظات',
+        'clinical_restricted' => 'السجلات السريرية متاحة لأطباء الأسنان فقط.',
     ],
     'appointments' => [
         'title' => 'المواعيد',

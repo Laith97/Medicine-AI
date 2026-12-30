@@ -18,6 +18,7 @@
     $navItems = [
         [
             'route' => 'dental.today',
+            'feature' => 'dashboard',
             'active' => request()->routeIs('dental.today'),
             'label' => __('dental.nav.today'),
             'icon' => '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0h6" />',
@@ -25,24 +26,28 @@
         [
             'route' => 'dental.patients.*',
             'href' => route('dental.patients.index'),
+            'feature' => 'patients',
             'active' => request()->routeIs('dental.patients.*'),
             'label' => __('dental.nav.patients'),
             'icon' => '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />',
         ],
         [
             'route' => 'dental.appointments.index',
+            'feature' => 'appointments',
             'active' => request()->routeIs('dental.appointments.*'),
             'label' => __('dental.nav.appointments'),
             'icon' => '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />',
         ],
         [
             'route' => 'dental.chart.index',
+            'feature' => 'clinical',
             'active' => request()->routeIs('dental.chart.*'),
             'label' => __('dental.nav.chart'),
             'icon' => '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M9.5 3.5c-2.2 0-3.5 1.8-3.5 4 0 2.1.7 3.7 1.1 5.4.4 1.8.6 5.6 2 5.6 1 0 1.4-2.8 2.1-3.9.4-.6 1.2-.6 1.6 0 .7 1.1 1.1 3.9 2.1 3.9 1.4 0 1.6-3.8 2-5.6.4-1.7 1.1-3.3 1.1-5.4 0-2.2-1.3-4-3.5-4-1.2 0-2 .6-2.5 1.1-.5-.5-1.3-1.1-2.5-1.1z" />',
         ],
         [
             'route' => 'dental.finance.index',
+            'feature' => 'finance',
             'active' => request()->routeIs('dental.finance.*', 'dental.installments.*'),
             'label' => __('dental.nav.finance'),
             'icon' => '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />',
@@ -54,24 +59,28 @@
     $practiceNav = [
         [
             'route' => 'dental.availability.index',
+            'feature' => 'schedule',
             'active' => request()->routeIs('dental.availability.*'),
             'label' => __('dental.nav.schedule'),
             'icon' => '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />',
         ],
         [
             'route' => 'dental.notes.index',
+            'feature' => 'clinical',
             'active' => request()->routeIs('dental.notes.*'),
             'label' => __('dental.nav.notes'),
             'icon' => '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />',
         ],
         [
             'route' => 'dental.prescriptions.index',
+            'feature' => 'clinical',
             'active' => request()->routeIs('dental.prescriptions.*', 'dental.diagnoses.*'),
             'label' => __('dental.nav.prescriptions'),
             'icon' => '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" />',
         ],
         [
             'route' => 'dental.messages.index',
+            'feature' => 'messages',
             'active' => request()->routeIs('dental.messages.*'),
             'label' => __('dental.nav.messages'),
             'icon' => '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />',
@@ -81,6 +90,7 @@
     $accountNav = [
         [
             'route' => 'dental.notifications.index',
+            'feature' => 'notifications',
             'active' => request()->routeIs('dental.notifications.*'),
             'label' => __('dental.nav.notifications'),
             'badge' => $unreadNotifications > 0 ? $unreadNotifications : null,
@@ -88,17 +98,26 @@
         ],
         [
             'route' => 'dental.profile.edit',
+            'feature' => 'profile',
             'active' => request()->routeIs('dental.profile.*'),
             'label' => __('dental.nav.profile'),
             'icon' => '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />',
         ],
         [
             'route' => 'dental.procedures.index',
+            'feature' => 'settings',
             'active' => request()->routeIs('dental.procedures.*'),
             'label' => __('dental.nav.settings'),
             'icon' => '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />',
         ],
     ];
+
+    $dentalCan = fn (string $feature): bool => Auth::check()
+        && \App\Support\DentalPermissions::can(Auth::user(), $feature);
+
+    $navItems = array_values(array_filter($navItems, fn (array $item): bool => $dentalCan($item['feature'] ?? 'dashboard')));
+    $practiceNav = array_values(array_filter($practiceNav, fn (array $item): bool => $dentalCan($item['feature'] ?? 'dashboard')));
+    $accountNav = array_values(array_filter($accountNav, fn (array $item): bool => $dentalCan($item['feature'] ?? 'dashboard')));
 
     $nextLocale = ($dentalLocale ?? 'en') === 'ar' ? 'en' : 'ar';
 @endphp
@@ -244,7 +263,7 @@
     </div>
 
     {{-- Mobile Bottom Navigation (5 core items) --}}
-    <nav class="dental-no-print lg:hidden fixed bottom-0 inset-x-0 bg-white border-t border-slate-200 z-30 grid grid-cols-5 h-16 shadow-lg">
+    <nav class="dental-no-print lg:hidden fixed bottom-0 inset-x-0 bg-white border-t border-slate-200 z-30 flex items-stretch justify-around h-16 shadow-lg">
         @foreach($navItems as $item)
             <a href="{{ $item['href'] ?? route($item['route']) }}"
                class="flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium {{ $item['active'] ? 'text-primary-600' : 'text-slate-500' }}">

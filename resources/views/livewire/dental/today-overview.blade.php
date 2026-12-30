@@ -106,7 +106,7 @@
                                     {{ __('dental.today.mark_completed') }}
                                 </button>
                             @endif
-                            @if($apt->patient_id)
+                            @if($apt->patient_id && \App\Support\DentalPermissions::can(auth()->user(), 'clinical'))
                                 <a href="{{ route('dental.chart.show', $apt->patient_id) }}"
                                    class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition">
                                     {{ __('dental.today.open_chart') }}

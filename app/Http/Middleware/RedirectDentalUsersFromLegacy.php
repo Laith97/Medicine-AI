@@ -29,7 +29,7 @@ class RedirectDentalUsersFromLegacy
     {
         $user = $request->user();
 
-        if (! $user || ! $user->isDentalClinicUser()) {
+        if (! $user instanceof \App\Models\User || ! $user->isDentalClinicUser()) {
             return $next($request);
         }
 

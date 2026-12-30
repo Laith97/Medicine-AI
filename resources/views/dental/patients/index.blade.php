@@ -96,10 +96,12 @@
                                class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold">
                                 {{ __('dental.patients.open_profile') }}
                             </a>
-                            <a href="{{ route('dental.chart.show', $patient) }}"
-                               class="px-3 py-1.5 rounded-lg bg-primary-600 hover:bg-primary-700 text-white text-xs font-semibold">
-                                {{ __('dental.patients.open_chart') }}
-                            </a>
+                            @if(\App\Support\DentalPermissions::can(auth()->user(), 'clinical'))
+                                <a href="{{ route('dental.chart.show', $patient) }}"
+                                   class="px-3 py-1.5 rounded-lg bg-primary-600 hover:bg-primary-700 text-white text-xs font-semibold">
+                                    {{ __('dental.patients.open_chart') }}
+                                </a>
+                            @endif
                         </div>
                     </div>
                 @endforeach
