@@ -118,6 +118,11 @@
                                     <option value="Pediatrics">Pediatrics</option>
                                     <option value="Obstetrics & Gynecology">Obstetrics &amp; Gynecology</option>
                                 </optgroup>
+                                <optgroup label="Dental">
+                                    <option value="Dentist">Dentist / Dental Surgery</option>
+                                    <option value="Dentistry">Dentistry</option>
+                                    <option value="Dental">Dental Medicine</option>
+                                </optgroup>
                                 <optgroup label="Other">
                                     <option value="other">Other (specify)</option>
                                 </optgroup>

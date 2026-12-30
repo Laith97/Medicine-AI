@@ -134,6 +134,12 @@
                                     <option value="Sports Medicine" {{ old('specialty', $doctor->doctor->specialty ?? '') == 'Sports Medicine' ? 'selected' : '' }}>Sports Medicine</option>
                                 </optgroup>
                                 
+                                <optgroup label="🦷 Dental">
+                                    <option value="Dentist" {{ old('specialty', $doctor->doctor->specialty ?? '') == 'Dentist' ? 'selected' : '' }}>Dentist / Dental Surgery</option>
+                                    <option value="Dentistry" {{ old('specialty', $doctor->doctor->specialty ?? '') == 'Dentistry' ? 'selected' : '' }}>Dentistry</option>
+                                    <option value="Dental" {{ old('specialty', $doctor->doctor->specialty ?? '') == 'Dental' ? 'selected' : '' }}>Dental Medicine</option>
+                                </optgroup>
+
                                 <optgroup label="✏️ Custom">
                                     <option value="other">Other (Please specify)</option>
                                 </optgroup>

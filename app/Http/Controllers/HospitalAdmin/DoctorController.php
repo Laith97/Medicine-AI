@@ -152,9 +152,15 @@ class DoctorController extends Controller
             'criterion' => 'CDC', // Default criterion
         ]);
 
+        // Resolve or create the specialty (e.g. Dentist / Dentistry / Dental)
+        $specialtyModel = Specialty::firstOrCreate(
+            ['slug' => Str::slug($specialty)],
+            ['name' => $specialty, 'is_active' => true]
+        );
+
         // Create doctor profile
         $doctorProfile = $doctor->doctor()->create([
-            'specialty' => $specialty,
+            'specialty_id' => $specialtyModel->id,
             'license_number' => 'TEMP-' . strtoupper(Str::random(8)) . '-' . $doctor->id,
             'consultation_fee' => 5000, // Default $50.00 in cents
             'appointment_duration' => 30, // Default 30 minutes
@@ -272,8 +278,12 @@ class DoctorController extends Controller
         $doctor->update($updateData);
 
         // Update doctor profile
+        $specialtyModel = Specialty::firstOrCreate(
+            ['slug' => Str::slug($specialty)],
+            ['name' => $specialty, 'is_active' => true]
+        );
         $doctor->doctor->update([
-            'specialty' => $specialty,
+            'specialty_id' => $specialtyModel->id,
         ]);
 
         // Update user settings

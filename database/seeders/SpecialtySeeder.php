@@ -89,6 +89,21 @@ class SpecialtySeeder extends Seeder
                 'description' => 'Cancer diagnosis and treatment',
                 'is_active' => true,
             ],
+            [
+                'name' => 'Dental',
+                'description' => 'Dental Clinic Mode specialty',
+                'is_active' => true,
+            ],
+            [
+                'name' => 'Dentistry',
+                'description' => 'General and cosmetic dentistry',
+                'is_active' => true,
+            ],
+            [
+                'name' => 'Dentist',
+                'description' => 'Dental practitioner',
+                'is_active' => true,
+            ],
         ];
 
         foreach ($specialties as $specialty) {

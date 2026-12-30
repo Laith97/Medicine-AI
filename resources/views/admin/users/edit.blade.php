@@ -158,6 +158,11 @@
                                     <option value="Tropical Medicine" {{ $currentSpecialty == 'Tropical Medicine' ? 'selected' : '' }}>Tropical Medicine</option>
                                     <option value="Pre-hospital Emergency" {{ $currentSpecialty == 'Pre-hospital Emergency' ? 'selected' : '' }}>Pre-hospital Emergency / EMS</option>
                                 </optgroup>
+                                <optgroup label="🦷 Dental">
+                                    <option value="Dentist" {{ old('specialty_select') == 'Dentist' ? 'selected' : '' }}>Dentist / Dental Surgery</option>
+                                    <option value="Dentistry" {{ old('specialty_select') == 'Dentistry' ? 'selected' : '' }}>Dentistry</option>
+                                    <option value="Dental" {{ old('specialty_select') == 'Dental' ? 'selected' : '' }}>Dental Medicine</option>
+                                </optgroup>
                                 <optgroup label="✏️ Custom">
                                     <option value="other">Other (Please specify)</option>
                                 </optgroup>

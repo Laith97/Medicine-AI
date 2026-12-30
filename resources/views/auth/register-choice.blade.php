@@ -85,6 +85,9 @@
                                         <option value="Cardiology">Cardiology</option>
                                         <option value="Pediatrics">Pediatrics</option>
                                         <option value="General Surgery">General Surgery</option>
+                                        <option value="Dentist">Dentist / Dental Surgery</option>
+                                        <option value="Dentistry">Dentistry</option>
+                                        <option value="Dental">Dental Medicine</option>
                                         <option value="other">Other (specify)</option>
                                     </select>
                                     <div id="custom_specialty_container" style="display:none;margin-top:8px;">

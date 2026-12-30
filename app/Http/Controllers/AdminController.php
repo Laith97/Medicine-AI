@@ -162,20 +162,8 @@ class AdminController extends Controller
                 'criterion' => 'CDC', // Default criterion
             ]);
 
-            // Create doctor profile for doctor users
-            $doctorSpecialty = Specialty::where('name', $specialty)->first();
-            if (!$doctorSpecialty) {
-                $doctorSpecialty = Specialty::first(); // Use first available specialty
-            }
-
-            // If still no specialty found, create a default one
-            if (!$doctorSpecialty) {
-                $doctorSpecialty = Specialty::create([
-                    'name' => 'General Medicine',
-                    'description' => 'Primary care and general health management',
-                    'is_active' => true,
-                ]);
-            }
+            // Resolve or create the exact specialty chosen by the admin
+            $doctorSpecialty = $this->resolveSpecialtyByName($specialty);
 
             // Create the Doctor model with default values
             $doctor = Doctor::create([
@@ -340,6 +328,11 @@ class AdminController extends Controller
                 $user->setting->update(['specialty' => $specialty]);
             } else {
                 $user->setting()->create(['specialty' => $specialty, 'criterion' => 'CDC']);
+            }
+
+            $doctorSpecialty = $this->resolveSpecialtyByName($specialty);
+            if ($user->doctor) {
+                $user->doctor->update(['specialty_id' => $doctorSpecialty->id]);
             }
         }
 
@@ -1737,6 +1730,18 @@ public function destroy(User $user)
             Log::error('Error unverifying doctor: ' . $e->getMessage());
             return redirect()->back()->with('error', 'Failed to unverify doctor. Please try again.');
         }
+    }
+
+    /**
+     * Resolve an existing specialty by slug or create it when a new specialty
+     * (e.g. Dentist / Dentistry / Dental) is selected during user management.
+     */
+    private function resolveSpecialtyByName(string $name): Specialty
+    {
+        return Specialty::firstOrCreate(
+            ['slug' => Str::slug($name)],
+            ['name' => $name, 'is_active' => true]
+        );
     }
 }
 

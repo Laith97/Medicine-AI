@@ -137,6 +137,12 @@
                                         <option value="Pre-hospital Emergency" {{ ($setting && $setting->specialty == 'Pre-hospital Emergency') ? 'selected' : '' }}>Pre-hospital Emergency / EMS</option>
                                     </optgroup>
 
+                                    <optgroup label="🦷 Dental">
+                                        <option value="Dentist" {{ ($setting && $setting->specialty == 'Dentist') ? 'selected' : '' }}>Dentist / Dental Surgery</option>
+                                        <option value="Dentistry" {{ ($setting && $setting->specialty == 'Dentistry') ? 'selected' : '' }}>Dentistry</option>
+                                        <option value="Dental" {{ ($setting && $setting->specialty == 'Dental') ? 'selected' : '' }}>Dental Medicine</option>
+                                    </optgroup>
+
                                     <optgroup label="✏️ Custom">
                                         <option value="other">Other (Please specify)</option>
                                     </optgroup>
