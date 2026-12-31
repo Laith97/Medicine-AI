@@ -1,8 +1,10 @@
-import React from 'react';
+import React, { Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import { FdiDentalChart } from './components/FdiDentalChart';
 import { BeforeAfterSlider } from './components/BeforeAfterSlider';
-import type { ChartState } from './types';
+import type { ChartState, DentalScan3D } from './types';
+
+const DentalScanViewer3D = React.lazy(() => import('./components/DentalScanViewer3D'));
 
 function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -68,6 +70,25 @@ function mountDentalIslands(): void {
                         title={typeof props.title === 'string' ? props.title : undefined}
                         ariaLabel={typeof props.ariaLabel === 'string' ? props.ariaLabel : undefined}
                     />
+                </React.StrictMode>
+            );
+            el.dataset.dentalMounted = 'true';
+        } else if (component === 'scan-viewer-3d') {
+            const scans = Array.isArray(props.scans) ? (props.scans as DentalScan3D[]) : [];
+            root.render(
+                <React.StrictMode>
+                    <Suspense
+                        fallback={
+                            <div className="h-[320px] rounded-2xl bg-slate-900 text-slate-300 flex items-center justify-center text-xs font-semibold">
+                                Loading 3D Scan Viewer...
+                            </div>
+                        }
+                    >
+                        <DentalScanViewer3D
+                            scans={scans}
+                            isAr={Boolean(props.isAr)}
+                        />
+                    </Suspense>
                 </React.StrictMode>
             );
             el.dataset.dentalMounted = 'true';

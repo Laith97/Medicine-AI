@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { dentalLandingTranslations, type LandingLocale } from './dentalLandingTranslations';
 import { Navbar } from './components/Navbar';
 import { Hero } from './components/Hero';
+import { Dental3DShowcase } from './components/Dental3DShowcase';
 import { Bento } from './components/Bento';
 import { Journey } from './components/Journey';
 import { Onboarding } from './components/Pricing';
@@ -60,6 +61,7 @@ export default function DentalLandingPage(props: DentalLandingRootProps) {
             <Navbar {...pageProps} />
             <main>
                 <Hero {...pageProps} />
+                <Dental3DShowcase {...pageProps} />
                 <Bento {...pageProps} />
                 <Journey {...pageProps} />
                 <Onboarding {...pageProps} />

@@ -6,6 +6,7 @@ import type { LandingPageProps } from './types';
 export function Navbar({ locale, t, onToggleLocale, trialUrl, loginUrl, logoUrl }: LandingPageProps) {
     const [open, setOpen] = useState(false);
     const links = [
+        { href: '#demo-3d', label: t.nav.demo3d },
         { href: '#features', label: t.nav.features },
         { href: '#story', label: t.nav.story },
         { href: '#faq', label: t.nav.faq },

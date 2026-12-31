@@ -7,6 +7,7 @@ use App\Enums\Dental\DentalToothStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Dental\DentalLabOrder;
 use App\Models\Dental\DentalProcedure;
+use App\Models\Dental\DentalToothFinding;
 use App\Models\Dental\DentalToothRecord;
 use App\Models\User;
 use App\Services\Dental\DentalChartPayloadService;
@@ -166,6 +167,65 @@ class DentalChartController extends Controller
         return response()->json([
             'success' => true,
             'state' => $this->payloadService->buildChartPayload($context->clinic, $patient, $context, Auth::user()),
+        ]);
+    }
+
+    public function storeToothFinding(Request $request, User $patient, DentalClinicContext $context): JsonResponse
+    {
+        abort_unless($context->canAccessPatient($patient), 403);
+
+        $validated = $request->validate([
+            'tooth_number' => ['required', 'integer', DentalToothRecord::fdiRule()],
+            'finding_type' => ['required', Rule::in(DentalToothFinding::FINDING_TYPES)],
+            'surface' => ['nullable', 'string', 'max:32'],
+            'notes' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $clinic = $context->clinic;
+        $chart = $this->planService->getOrCreateChart($clinic, $patient, Auth::id());
+
+        $finding = DentalToothFinding::create([
+            'hospital_id' => $clinic->id,
+            'dental_chart_id' => $chart->id,
+            'patient_id' => $patient->id,
+            'recorded_by' => Auth::id(),
+            'tooth_number' => (int) $validated['tooth_number'],
+            'finding_type' => $validated['finding_type'],
+            'surface' => ! empty($validated['surface']) ? strtoupper($validated['surface']) : null,
+            'notes' => $validated['notes'] ?? null,
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'finding' => $this->payloadService->formatFinding($finding),
+            'state' => $this->payloadService->buildChartPayload($clinic, $patient, $context, Auth::user()),
+        ], 201);
+    }
+
+    public function destroyToothFinding(DentalToothFinding $finding, DentalClinicContext $context): JsonResponse
+    {
+        $this->authorize('delete', $finding);
+
+        $patient = $finding->patient;
+        $finding->delete();
+
+        return response()->json([
+            'success' => true,
+            'state' => $this->payloadService->buildChartPayload($context->clinic, $patient, $context, Auth::user()),
+        ]);
+    }
+
+    public function printTreatmentPlan(User $patient, DentalClinicContext $context)
+    {
+        abort_unless($context->canAccessPatient($patient), 403);
+
+        $payload = $this->payloadService->buildChartPayload($context->clinic, $patient, $context, Auth::user());
+
+        return view('dental.chart.print-plan', [
+            'clinic' => $context->clinic,
+            'patient' => $patient,
+            'payload' => $payload,
+            'locale' => app()->getLocale(),
         ]);
     }
 

@@ -1,5 +1,5 @@
 import React from 'react';
-import { CreditCard, X } from 'lucide-react';
+import { CreditCard, Printer, X } from 'lucide-react';
 import type { ChartState } from '../types';
 import { toothStatusLabel } from '../utils';
 
@@ -19,6 +19,7 @@ interface Props {
     onInstallmentCountChange: (count: number) => void;
     onFirstDueDateChange: (date: string) => void;
     onSyncSubmit: (e: React.FormEvent) => void;
+    onBeforePrintPlan?: () => void;
 }
 
 export const TreatmentPlanSidebar: React.FC<Props> = ({
@@ -37,19 +38,28 @@ export const TreatmentPlanSidebar: React.FC<Props> = ({
     onInstallmentCountChange,
     onFirstDueDateChange,
     onSyncSubmit,
+    onBeforePrintPlan,
 }) => {
     const canSync = state.plan.net_amount > 0 || state.installments_summary.remaining_total > 0 || state.installments_summary.count > 0;
+    const findingsCount = state.findings?.length ?? 0;
 
     return (
         <>
             <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                     <h3 className="text-sm font-bold text-slate-900">
                         {isAr ? 'خطة العلاج والتكلفة' : 'Treatment Plan Total'}
                     </h3>
-                    <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-primary-50 text-primary-700">
-                        {state.records.length} {isAr ? 'إجراء' : 'items'}
-                    </span>
+                    <div className="flex items-center gap-1.5">
+                        {findingsCount > 0 && (
+                            <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700" title={isAr ? 'نتائج فحص غير مفوترة' : 'Non-billed baseline findings'}>
+                                {findingsCount} {isAr ? 'فحص' : 'exam'}
+                            </span>
+                        )}
+                        <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-primary-50 text-primary-700">
+                            {state.records.length} {isAr ? 'إجراء' : 'items'}
+                        </span>
+                    </div>
                 </div>
 
                 <div className="max-h-72 overflow-y-auto space-y-2 dental-scrollbar pe-1">
@@ -139,6 +149,18 @@ export const TreatmentPlanSidebar: React.FC<Props> = ({
                         <CreditCard className="w-4 h-4" />
                         {isAr ? 'تقسيم الأقساط' : 'Split Installments'}
                     </button>
+                    {state.endpoints.printTreatmentPlan && (
+                        <a
+                            href={state.endpoints.printTreatmentPlan}
+                            target="_blank"
+                            rel="noopener"
+                            onClick={onBeforePrintPlan}
+                            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-800 text-xs font-semibold transition"
+                        >
+                            <Printer className="w-4 h-4" />
+                            {isAr ? 'طباعة / تحميل خطة العلاج' : 'Print / Download Plan'}
+                        </a>
+                    )}
                     <a
                         href={state.endpoints.financeUrl}
                         className="block text-center text-xs font-semibold text-primary-700 hover:underline"

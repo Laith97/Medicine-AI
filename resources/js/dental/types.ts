@@ -1,5 +1,7 @@
 export type ToothStatus = 'planned' | 'in_progress' | 'completed';
 
+export type ToothFindingType = 'decay' | 'missing' | 'old_work';
+
 export interface DentalProcedure {
     id: number;
     name_en: string;
@@ -16,12 +18,31 @@ export interface ToothRecord {
     surface: string | null;
     procedure_id: number | null;
     procedure_name: string;
+    procedure_category?: string | null;
     color_code: string;
     status: ToothStatus;
     price: number;
     shade: string | null;
     notes: string | null;
     created_at?: string;
+}
+
+export interface ToothFinding {
+    id: number;
+    tooth_number: number;
+    finding_type: ToothFindingType;
+    surface: string | null;
+    notes: string | null;
+    created_at?: string;
+}
+
+export interface DentalScan3D {
+    id: number;
+    title: string;
+    format: 'stl' | 'ply' | 'obj';
+    url: string;
+    taken_at: string | null;
+    notes: string | null;
 }
 
 export interface VoiceToothAction {
@@ -75,6 +96,8 @@ export interface ChartState {
         id: number;
         name: string;
         phone: string | null;
+        date_of_birth?: string | null;
+        age?: number | null;
         allergies: string[];
     };
     chart: {
@@ -97,17 +120,24 @@ export interface ChartState {
     };
     procedures: DentalProcedure[];
     records: ToothRecord[];
+    findings?: ToothFinding[];
+    finding_types?: ToothFindingType[];
+    scans_3d?: DentalScan3D[];
     shades: string[];
     surfaces: string[];
     endpoints: {
         state: string;
         storeRecord: string;
         updateRecordBase: string;
+        storeFinding?: string;
+        deleteFindingBase?: string;
         chartSettings: string;
         syncInstallments: string;
         voiceParse: string;
         voiceApply: string;
         labOrderStore: string;
+        printTreatmentPlan?: string;
+        patientProfileUrl?: string;
         financeUrl: string;
         settingsUrl?: string;
     };

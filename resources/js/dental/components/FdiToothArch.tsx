@@ -1,11 +1,7 @@
 import React from 'react';
-import type { ToothRecord, ToothStatus } from '../types';
+import { ADULT_LOWER, ADULT_UPPER, DECIDUOUS_LOWER, DECIDUOUS_UPPER, findingLabel } from '../dentalAnatomy';
+import type { ToothFinding, ToothRecord, ToothStatus } from '../types';
 import { toothStatusLabel } from '../utils';
-
-const ADULT_UPPER = [18, 17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27, 28];
-const ADULT_LOWER = [48, 47, 46, 45, 44, 43, 42, 41, 31, 32, 33, 34, 35, 36, 37, 38];
-const DECIDUOUS_UPPER = [55, 54, 53, 52, 51, 61, 62, 63, 64, 65];
-const DECIDUOUS_LOWER = [85, 84, 83, 82, 81, 71, 72, 73, 74, 75];
 
 const toothShapePath = (tooth: number, isUpper: boolean): string => {
     const unit = tooth % 10;
@@ -32,8 +28,10 @@ interface Props {
     isAr: boolean;
     selectedTooth: number | null;
     recordsByTooth: Map<number, ToothRecord[]>;
+    findingsByTooth?: Map<number, ToothFinding[]>;
     onSelectTooth: (tooth: number) => void;
-    onToggleDentition: (type: 'adult' | 'deciduous') => void;
+    onToggleDentition?: (type: 'adult' | 'deciduous') => void;
+    hideHeader?: boolean;
 }
 
 export const FdiToothArch: React.FC<Props> = ({
@@ -41,8 +39,10 @@ export const FdiToothArch: React.FC<Props> = ({
     isAr,
     selectedTooth,
     recordsByTooth,
+    findingsByTooth,
     onSelectTooth,
     onToggleDentition,
+    hideHeader = false,
 }) => {
     const isDeciduous = dentitionType === 'deciduous';
     const upperTeeth = isDeciduous ? DECIDUOUS_UPPER : ADULT_UPPER;
@@ -50,10 +50,26 @@ export const FdiToothArch: React.FC<Props> = ({
 
     const renderTooth = (tooth: number, isUpper: boolean) => {
         const recs = recordsByTooth.get(tooth) ?? [];
+        const findings = findingsByTooth?.get(tooth) ?? [];
+        const isMissing = findings.some((f) => f.finding_type === 'missing');
+        const hasDecay = findings.some((f) => f.finding_type === 'decay');
+        const hasOldWork = findings.some((f) => f.finding_type === 'old_work');
         const latest = recs[0];
         const isSelected = selectedTooth === tooth;
-        const fillColor = latest ? latest.color_code : '#f1f5f9';
-        const strokeColor = isSelected ? '#d14545' : latest ? latest.color_code : '#94a3b8';
+        const fillColor = latest ? latest.color_code : hasOldWork ? '#cbd5e1' : '#f1f5f9';
+        const strokeColor = isSelected
+            ? '#d14545'
+            : latest
+                ? latest.color_code
+                : hasDecay
+                    ? '#6b3e26'
+                    : '#94a3b8';
+
+        const tooltipParts = [`FDI #${tooth}`];
+        if (findings.length > 0) {
+            tooltipParts.push(findings.map((f) => findingLabel(f.finding_type, isAr)).join(', '));
+        }
+        if (latest) tooltipParts.push(latest.procedure_name);
 
         return (
             <button
@@ -63,9 +79,11 @@ export const FdiToothArch: React.FC<Props> = ({
                 className={`dental-tooth-btn relative flex flex-col items-center justify-center rounded-xl p-1.5 border ${
                     isSelected
                         ? 'bg-primary-50 border-primary-500 ring-2 ring-primary-200'
-                        : 'bg-white border-slate-200 hover:border-primary-300'
+                        : isMissing
+                            ? 'bg-slate-50 border-dashed border-slate-300 opacity-60 hover:opacity-90'
+                            : 'bg-white border-slate-200 hover:border-primary-300'
                 }`}
-                title={`FDI #${tooth}${latest ? ` - ${latest.procedure_name}` : ''}`}
+                title={tooltipParts.join(' - ')}
             >
                 {isUpper && (
                     <span className={`text-[11px] font-bold mb-0.5 ${isSelected ? 'text-primary-700' : 'text-slate-600'}`}>
@@ -76,17 +94,24 @@ export const FdiToothArch: React.FC<Props> = ({
                     <svg viewBox="0 0 48 48" className="w-8 h-8 sm:w-9 sm:h-9">
                         <path
                             d={toothShapePath(tooth, isUpper)}
-                            fill={latest ? fillColor : '#f8fafc'}
-                            fillOpacity={latest ? 0.28 : 1}
+                            fill={latest ? fillColor : hasOldWork ? '#e2e8f0' : '#f8fafc'}
+                            fillOpacity={isMissing ? 0.25 : latest ? 0.28 : 1}
                             stroke={strokeColor}
                             strokeWidth={isSelected ? 2.6 : 2}
+                            strokeDasharray={isMissing ? '4 2' : undefined}
                         />
+                        {hasDecay && !isMissing && (
+                            <circle cx="24" cy={isUpper ? 26 : 22} r="4.5" fill="#6b3e26" />
+                        )}
                     </svg>
                     {latest && (
                         <span
                             className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full ring-2 ring-white"
                             style={{ backgroundColor: statusDotColor[latest.status] }}
                         />
+                    )}
+                    {!latest && hasOldWork && !isMissing && (
+                        <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full ring-2 ring-white bg-slate-500" />
                     )}
                     {recs.length > 1 && (
                         <span className="absolute -bottom-0.5 -left-0.5 text-[9px] font-bold bg-slate-800 text-white rounded-full w-3.5 h-3.5 flex items-center justify-center">
@@ -105,36 +130,40 @@ export const FdiToothArch: React.FC<Props> = ({
 
     return (
         <div className="space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                    <h2 className="text-base font-bold text-slate-900">
-                        {isAr ? 'مخطط FDI التفاعلي للأسنان' : 'Interactive FDI Dental Chart'}
-                    </h2>
-                    <p className="text-xs text-slate-500">
-                        {isAr ? 'اضغط على أي سن لإضافة إجراء أو تحديد اللون (Shade)' : 'Tap any tooth to add a procedure, crown shade, or status.'}
-                    </p>
+            {!hideHeader && (
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <h2 className="text-base font-bold text-slate-900">
+                            {isAr ? 'مخطط FDI التفاعلي للأسنان' : 'Interactive FDI Dental Chart'}
+                        </h2>
+                        <p className="text-xs text-slate-500">
+                            {isAr ? 'اضغط على أي سن لإضافة إجراء أو تحديد اللون (Shade)' : 'Tap any tooth to add a procedure, crown shade, or status.'}
+                        </p>
+                    </div>
+                    {onToggleDentition && (
+                        <div className="inline-flex rounded-xl bg-slate-100 p-1">
+                            <button
+                                type="button"
+                                onClick={() => onToggleDentition('adult')}
+                                className={`px-3 py-1 rounded-lg text-xs font-semibold transition ${
+                                    !isDeciduous ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+                                }`}
+                            >
+                                {isAr ? 'البالغين (32)' : 'Adult (32)'}
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => onToggleDentition('deciduous')}
+                                className={`px-3 py-1 rounded-lg text-xs font-semibold transition ${
+                                    isDeciduous ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+                                }`}
+                            >
+                                {isAr ? 'اللبنية (20)' : 'Primary (20)'}
+                            </button>
+                        </div>
+                    )}
                 </div>
-                <div className="inline-flex rounded-xl bg-slate-100 p-1">
-                    <button
-                        type="button"
-                        onClick={() => onToggleDentition('adult')}
-                        className={`px-3 py-1 rounded-lg text-xs font-semibold transition ${
-                            !isDeciduous ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
-                        }`}
-                    >
-                        {isAr ? 'البالغين (32)' : 'Adult (32)'}
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => onToggleDentition('deciduous')}
-                        className={`px-3 py-1 rounded-lg text-xs font-semibold transition ${
-                            isDeciduous ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
-                        }`}
-                    >
-                        {isAr ? 'اللبنية (20)' : 'Primary (20)'}
-                    </button>
-                </div>
-            </div>
+            )}
 
             <div dir="ltr" className="overflow-x-auto pb-2 dental-scrollbar space-y-4">
                 <div className="min-w-[680px] space-y-2">
@@ -165,6 +194,15 @@ export const FdiToothArch: React.FC<Props> = ({
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                     <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" /> {toothStatusLabel('completed', isAr)}
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#6b3e26]" /> {findingLabel('decay', isAr)}
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                    <span className="w-2.5 h-2.5 rounded-full border border-dashed border-slate-500 bg-slate-100" /> {findingLabel('missing', isAr)}
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                    <span className="w-2.5 h-2.5 rounded-full bg-slate-500" /> {findingLabel('old_work', isAr)}
                 </span>
             </div>
         </div>

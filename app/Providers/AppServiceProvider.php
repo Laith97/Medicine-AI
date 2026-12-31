@@ -69,6 +69,7 @@ class AppServiceProvider extends ServiceProvider
             \App\Models\Dental\DentalChart::class,
             \App\Models\Dental\DentalTreatmentPlan::class,
             \App\Models\Dental\DentalToothRecord::class,
+            \App\Models\Dental\DentalToothFinding::class,
             \App\Models\Dental\DentalInstallment::class,
             \App\Models\Dental\DentalInstallmentPayment::class,
             \App\Models\Dental\DentalLabOrder::class,

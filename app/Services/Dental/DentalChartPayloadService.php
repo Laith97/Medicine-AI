@@ -3,7 +3,9 @@
 namespace App\Services\Dental;
 
 use App\Models\Dental\DentalInstallment;
+use App\Models\Dental\DentalPatientMedia;
 use App\Models\Dental\DentalProcedure;
+use App\Models\Dental\DentalToothFinding;
 use App\Models\Dental\DentalToothRecord;
 use App\Models\Hospital;
 use App\Models\User;
@@ -49,6 +51,32 @@ class DentalChartPayloadService
             ->map(fn (DentalToothRecord $r) => $this->formatRecord($r, $locale))
             ->values()->all();
 
+        $findings = DentalToothFinding::forClinic($clinic)
+            ->where('dental_chart_id', $chart->id)
+            ->orderByDesc('id')
+            ->get()
+            ->map(fn (DentalToothFinding $f) => $this->formatFinding($f))
+            ->values()->all();
+
+        $scans3d = DentalPatientMedia::forClinic($clinic)
+            ->where('patient_id', $patient->id)
+            ->where('media_type', 'scan_3d')
+            ->orderByDesc('id')
+            ->get()
+            ->map(function (DentalPatientMedia $m) {
+                $ext = strtolower(pathinfo($m->file_path, PATHINFO_EXTENSION));
+                $format = in_array($ext, ['stl', 'ply', 'obj'], true) ? $ext : 'stl';
+
+                return [
+                    'id' => $m->id,
+                    'title' => $m->title ?: ('3D Scan #'.$m->id),
+                    'format' => $format,
+                    'url' => $m->url,
+                    'taken_at' => $m->taken_at?->toDateString(),
+                    'notes' => $m->notes,
+                ];
+            })->values()->all();
+
         $installments = DentalInstallment::forClinic($clinic)
             ->where('treatment_plan_id', $plan->id)
             ->orderBy('installment_number')
@@ -64,6 +92,8 @@ class DentalChartPayloadService
                 'id' => $patient->id,
                 'name' => $patient->name,
                 'phone' => $patient->phone,
+                'date_of_birth' => $patient->date_of_birth?->toDateString(),
+                'age' => $patient->date_of_birth?->age,
                 'allergies' => is_array($allergies) ? array_values($allergies) : [],
             ],
             'chart' => [
@@ -86,17 +116,24 @@ class DentalChartPayloadService
             ],
             'procedures' => $procedures,
             'records' => $records,
+            'findings' => $findings,
+            'finding_types' => DentalToothFinding::FINDING_TYPES,
+            'scans_3d' => $scans3d,
             'shades' => DentalToothRecord::SHADES,
             'surfaces' => DentalToothRecord::SURFACES,
             'endpoints' => [
                 'state' => route('dental.api.chart.state', $patient),
                 'storeRecord' => route('dental.api.tooth-records.store', $patient),
                 'updateRecordBase' => url('/dental/api/tooth-records'),
+                'storeFinding' => route('dental.api.tooth-findings.store', $patient),
+                'deleteFindingBase' => url('/dental/api/tooth-findings'),
                 'chartSettings' => route('dental.api.chart.settings', $patient),
                 'syncInstallments' => route('dental.api.treatment-plan.sync-installments', $patient),
                 'voiceParse' => route('dental.api.voice-chart.parse', $patient),
                 'voiceApply' => route('dental.api.voice-chart.apply', $patient),
                 'labOrderStore' => route('dental.api.lab-orders.store', $patient),
+                'printTreatmentPlan' => route('dental.chart.print-plan', $patient),
+                'patientProfileUrl' => route('dental.patients.show', $patient),
                 'financeUrl' => route('dental.finance.index'),
                 'settingsUrl' => route('dental.procedures.index'),
             ],
@@ -113,12 +150,25 @@ class DentalChartPayloadService
             'surface' => $record->surface,
             'procedure_id' => $record->procedure_id,
             'procedure_name' => $record->procedure?->localizedName($locale) ?? ($record->procedure_name_snapshot ?: 'Procedure'),
+            'procedure_category' => $record->procedure?->category,
             'color_code' => $record->procedure?->color_code ?? '#0ea5e9',
             'status' => $record->status,
             'price' => (float) $record->price,
             'shade' => $record->shade,
             'notes' => $record->notes,
             'created_at' => $record->created_at?->toDateString(),
+        ];
+    }
+
+    public function formatFinding(DentalToothFinding $finding): array
+    {
+        return [
+            'id' => $finding->id,
+            'tooth_number' => (int) $finding->tooth_number,
+            'finding_type' => $finding->finding_type,
+            'surface' => $finding->surface,
+            'notes' => $finding->notes,
+            'created_at' => $finding->created_at?->toDateString(),
         ];
     }
 }

@@ -195,6 +195,73 @@
                     </button>
                 </form>
             </div>
+
+            {{-- 3D Intraoral Scans (STL / PLY / OBJ) --}}
+            @php
+                $scansPayload = $scans3d->map(function ($m) {
+                    $ext = strtolower(pathinfo($m->file_path, PATHINFO_EXTENSION));
+                    return [
+                        'id' => $m->id,
+                        'title' => $m->title ?: ('3D Scan #' . $m->id),
+                        'format' => in_array($ext, ['stl', 'ply', 'obj'], true) ? $ext : 'stl',
+                        'url' => $m->url,
+                        'taken_at' => $m->taken_at?->toDateString(),
+                        'notes' => $m->notes,
+                    ];
+                })->values()->all();
+            @endphp
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <h3 class="text-sm font-bold text-slate-900">{{ __('dental.patients.scans_3d_section') }}</h3>
+                    <span class="text-[11px] font-medium text-slate-500">{{ __('dental.patients.scan_3d_hint') }}</span>
+                </div>
+
+                <script type="application/json" id="dental-scan-viewer-props">@json(['scans' => $scansPayload, 'isAr' => ($dentalLocale ?? app()->getLocale()) === 'ar'])</script>
+                <div data-dental-component="scan-viewer-3d" data-props-id="dental-scan-viewer-props"></div>
+
+                @if($scans3d->isNotEmpty())
+                    <div class="divide-y divide-slate-100 rounded-xl border border-slate-200">
+                        @foreach($scans3d as $scan)
+                            <div class="flex items-center justify-between gap-2 px-3 py-2 text-xs">
+                                <div class="min-w-0">
+                                    <span class="font-bold text-slate-900">{{ $scan->title ?: ('3D Scan #' . $scan->id) }}</span>
+                                    <span class="ms-1.5 px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 font-semibold uppercase text-[10px]">
+                                        {{ strtolower(pathinfo($scan->file_path, PATHINFO_EXTENSION)) }}
+                                    </span>
+                                    @if($scan->taken_at)
+                                        <span class="ms-2 text-slate-400">{{ $scan->taken_at->format('Y-m-d') }}</span>
+                                    @endif
+                                </div>
+                                <div class="flex items-center gap-2 shrink-0">
+                                    <a href="{{ $scan->url }}" class="text-primary-700 font-semibold hover:underline">
+                                        {{ __('dental.patients.download_scan') }}
+                                    </a>
+                                    <form method="POST" action="{{ route('dental.patients.media.destroy', [$patient, $scan]) }}">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" class="px-2 py-0.5 rounded bg-rose-50 text-rose-700 hover:bg-rose-100 font-bold">
+                                            ×
+                                        </button>
+                                    </form>
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+                @else
+                    <p class="text-xs text-slate-400">{{ __('dental.patients.no_scans_3d') }}</p>
+                @endif
+
+                <form method="POST" action="{{ route('dental.patients.media.store', $patient) }}" enctype="multipart/form-data"
+                      class="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-100">
+                    @csrf
+                    <input type="hidden" name="upload_mode" value="scan_3d">
+                    <input type="text" name="title" placeholder="{{ __('dental.patients.scan_title_placeholder') }}" class="rounded-xl border-slate-200 text-xs flex-1 min-w-[140px]">
+                    <input type="file" name="file" accept=".stl,.ply,.obj" required class="text-xs">
+                    <button type="submit" class="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold">
+                        {{ __('dental.patients.upload_scan_3d') }}
+                    </button>
+                </form>
+            </div>
         </div>
     </div>
     @endif

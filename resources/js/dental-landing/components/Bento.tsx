@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion';
-import { AlertTriangle, CalendarDays, Check, CreditCard, FileImage, FlaskConical, Lock, MessageCircle, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, Box, CalendarDays, Check, CreditCard, FileImage, FlaskConical, Lock, MessageCircle, ShieldCheck } from 'lucide-react';
 import { BeforeAfterMini, LabTracker } from './Mockups';
 import type { LandingPageProps } from './types';
 
@@ -41,6 +41,7 @@ export function Bento(props: LandingPageProps) {
                         </div>
                         <div className="mt-4 flex flex-wrap gap-1.5">
                             <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2.5 py-1 text-[11px] font-bold text-sky-700 ring-1 ring-sky-200"><FileImage className="h-3 w-3" aria-hidden="true" /> {chips.xray}</span>
+                            <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-1 text-[11px] font-bold text-indigo-700 ring-1 ring-indigo-200"><Box className="h-3 w-3" aria-hidden="true" /> {chips.scan3d}</span>
                             <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-700 ring-1 ring-rose-200"><AlertTriangle className="h-3 w-3" aria-hidden="true" /> {chips.allergy}</span>
                         </div>
                         <div className="mt-4">

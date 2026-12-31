@@ -20,13 +20,17 @@ class DentalTreatmentPlanService
 {
     public function getOrCreateChart(Hospital $clinic, User $patient, ?int $updatedBy = null): DentalChart
     {
+        $defaultDentition = ($patient->date_of_birth && $patient->date_of_birth->age < 12)
+            ? 'deciduous'
+            : 'adult';
+
         return DentalChart::firstOrCreate(
             [
                 'hospital_id' => $clinic->id,
                 'patient_id' => $patient->id,
             ],
             [
-                'dentition_type' => 'adult',
+                'dentition_type' => $defaultDentition,
                 'updated_by' => $updatedBy,
             ]
         );

@@ -1,12 +1,28 @@
-import React, { useMemo, useState } from 'react';
-import { AlertTriangle, CheckCircle2 } from 'lucide-react';
-import type { ChartState, CreatedLabOrderSummary, ToothRecord, ToothStatus } from '../types';
+import React, { Suspense, useMemo, useRef, useState } from 'react';
+import { AlertTriangle, Box, CheckCircle2, Grid2X2, ScanLine } from 'lucide-react';
+import {
+    ADULT_LOWER,
+    ADULT_UPPER,
+    DECIDUOUS_LOWER,
+    DECIDUOUS_UPPER,
+} from '../dentalAnatomy';
+import type {
+    ChartState,
+    CreatedLabOrderSummary,
+    ToothFinding,
+    ToothFindingType,
+    ToothRecord,
+    ToothStatus,
+} from '../types';
 import { getErrorMessage } from '../utils';
 import { FdiToothArch } from './FdiToothArch';
 import { LabOrderCreatedBanner, QuickLabOrderModal } from './QuickLabOrderModal';
 import { ToothProcedureDrawer } from './ToothProcedureDrawer';
 import { TreatmentPlanSidebar } from './TreatmentPlanSidebar';
 import { VoiceDentalDictation } from './VoiceDentalDictation';
+
+const DentalChart3D = React.lazy(() => import('./DentalChart3D'));
+const DentalScanViewer3D = React.lazy(() => import('./DentalScanViewer3D'));
 
 interface Props {
     initialState: ChartState;
@@ -22,6 +38,9 @@ interface ChartApiResponse {
 export const FdiDentalChart: React.FC<Props> = ({ initialState }) => {
     const [state, setState] = useState<ChartState>(initialState);
     const [selectedTooth, setSelectedTooth] = useState<number | null>(null);
+    const [viewMode, setViewMode] = useState<'3d' | '2d' | 'scan'>('3d');
+    const [webglUnavailable, setWebglUnavailable] = useState(false);
+    const snapshotGetterRef = useRef<(() => string | null) | null>(null);
     const [saving, setSaving] = useState(false);
     const [toast, setToast] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -66,6 +85,16 @@ export const FdiDentalChart: React.FC<Props> = ({ initialState }) => {
         }
         return map;
     }, [state.records]);
+
+    const findingsByTooth = useMemo(() => {
+        const map = new Map<number, ToothFinding[]>();
+        for (const f of state.findings ?? []) {
+            const list = map.get(f.tooth_number) ?? [];
+            list.push(f);
+            map.set(f.tooth_number, list);
+        }
+        return map;
+    }, [state.findings]);
 
     const showToastMessage = (msg: string) => {
         setToast(msg);
@@ -166,6 +195,51 @@ export const FdiDentalChart: React.FC<Props> = ({ initialState }) => {
         }
     };
 
+    const handleAddFinding = async (payload: { finding_type: ToothFindingType; surface: string; notes: string }) => {
+        if (!selectedTooth || !state.endpoints.storeFinding) return;
+        setSaving(true);
+        setError(null);
+        try {
+            const res = await fetch(state.endpoints.storeFinding, {
+                method: 'POST',
+                headers: jsonHeaders(),
+                body: JSON.stringify({
+                    tooth_number: selectedTooth,
+                    finding_type: payload.finding_type,
+                    surface: payload.surface || null,
+                    notes: payload.notes || null,
+                }),
+            });
+            const json = (await res.json()) as ChartApiResponse;
+            if (!res.ok || !json.success || !json.state) {
+                throw new Error(json.message || (isAr ? 'تعذر حفظ نتيجة الفحص.' : 'Failed to save exam finding.'));
+            }
+            setState(json.state);
+            showToastMessage(isAr ? 'تم تسجيل نتيجة الفحص.' : 'Exam finding recorded.');
+        } catch (err: unknown) {
+            setError(getErrorMessage(err, 'Error saving exam finding.'));
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    const handleDeleteFinding = async (findingId: number) => {
+        if (!state.endpoints.deleteFindingBase) return;
+        try {
+            const res = await fetch(`${state.endpoints.deleteFindingBase}/${findingId}`, {
+                method: 'DELETE',
+                headers: { 'X-CSRF-TOKEN': csrfToken, Accept: 'application/json' },
+            });
+            const json = (await res.json()) as ChartApiResponse;
+            if (res.ok && json.success && json.state) {
+                setState(json.state);
+                showToastMessage(isAr ? 'تم حذف نتيجة الفحص.' : 'Exam finding removed.');
+            }
+        } catch {
+            showToastMessage(isAr ? 'تعذر حذف نتيجة الفحص.' : 'Could not remove exam finding.');
+        }
+    };
+
     const handleToggleDentition = async (type: 'adult' | 'deciduous') => {
         const res = await fetch(state.endpoints.chartSettings, {
             method: 'PATCH',
@@ -175,6 +249,26 @@ export const FdiDentalChart: React.FC<Props> = ({ initialState }) => {
         const json = (await res.json()) as ChartApiResponse;
         if (res.ok && json.success && json.state) {
             setState(json.state);
+            const allowed = type === 'deciduous'
+                ? [...DECIDUOUS_UPPER, ...DECIDUOUS_LOWER]
+                : [...ADULT_UPPER, ...ADULT_LOWER];
+            if (selectedTooth !== null && !allowed.includes(selectedTooth)) {
+                setSelectedTooth(null);
+                setShade('');
+            }
+        }
+    };
+
+    const handleBeforePrintPlan = () => {
+        const dataUrl = snapshotGetterRef.current?.();
+        if (!dataUrl) return;
+        try {
+            window.localStorage.setItem(
+                `dental_chart_snapshot_${state.patient.id}`,
+                JSON.stringify({ dataUrl, capturedAt: Date.now() }),
+            );
+        } catch {
+            // Storage quota exceeded — printable plan still opens cleanly without image
         }
     };
 
@@ -251,6 +345,8 @@ export const FdiDentalChart: React.FC<Props> = ({ initialState }) => {
     };
 
     const selectedToothRecords = selectedTooth ? recordsByTooth.get(selectedTooth) ?? [] : [];
+    const selectedToothFindings = selectedTooth ? findingsByTooth.get(selectedTooth) ?? [] : [];
+    const isDeciduous = state.chart.dentition_type === 'deciduous';
 
     return (
         <div className="space-y-5">
@@ -300,14 +396,146 @@ export const FdiDentalChart: React.FC<Props> = ({ initialState }) => {
 
             <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
                 <div className="xl:col-span-8 bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-6 space-y-5">
-                    <FdiToothArch
-                        dentitionType={state.chart.dentition_type}
-                        isAr={isAr}
-                        selectedTooth={selectedTooth}
-                        recordsByTooth={recordsByTooth}
-                        onSelectTooth={openTooth}
-                        onToggleDentition={(type) => { void handleToggleDentition(type); }}
-                    />
+                    {/* Chart Mode Header: 3D/2D Switcher + Adult/Primary Dentition */}
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <h2 className="text-base font-bold text-slate-900 flex flex-wrap items-center gap-2">
+                                <span>{isAr ? 'مخطط الأسنان التفاعلي' : 'Interactive Dental Chart'}</span>
+                                {typeof state.patient.age === 'number' && (
+                                    <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[11px] font-semibold">
+                                        {state.patient.age} {isAr ? 'سنة' : 'yrs'}
+                                    </span>
+                                )}
+                            </h2>
+                            <p className="text-xs text-slate-500">
+                                {isAr
+                                    ? 'اضغط على أي سن لتسجيل الفحص المبدئي أو الإجراء العلاجي أو لون التاج.'
+                                    : 'Tap any tooth to record exam findings, treatments, or preview crown shades.'}
+                            </p>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                            {/* 3D / 2D / Scans Toggle */}
+                            <div className="inline-flex rounded-xl bg-slate-100 p-1">
+                                <button
+                                    type="button"
+                                    onClick={() => setViewMode('3d')}
+                                    disabled={webglUnavailable}
+                                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold transition disabled:opacity-40 ${
+                                        viewMode === '3d' && !webglUnavailable
+                                            ? 'bg-slate-900 text-white shadow-sm'
+                                            : 'text-slate-600 hover:text-slate-900'
+                                    }`}
+                                >
+                                    <Box className="w-3.5 h-3.5" />
+                                    3D
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setViewMode('2d')}
+                                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold transition ${
+                                        viewMode === '2d' || (webglUnavailable && viewMode === '3d')
+                                            ? 'bg-white text-slate-900 shadow-sm'
+                                            : 'text-slate-600 hover:text-slate-900'
+                                    }`}
+                                >
+                                    <Grid2X2 className="w-3.5 h-3.5" />
+                                    2D
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setViewMode('scan')}
+                                    disabled={webglUnavailable}
+                                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold transition disabled:opacity-40 ${
+                                        viewMode === 'scan'
+                                            ? 'bg-sky-600 text-white shadow-sm'
+                                            : 'text-slate-600 hover:text-slate-900'
+                                    }`}
+                                >
+                                    <ScanLine className="w-3.5 h-3.5" />
+                                    <span>{isAr ? 'STL/OBJ' : 'Scans'}</span>
+                                    {(state.scans_3d?.length ?? 0) > 0 && (
+                                        <span className="px-1 rounded-full bg-white/25 text-[10px]">
+                                            {state.scans_3d?.length}
+                                        </span>
+                                    )}
+                                </button>
+                            </div>
+
+                            {/* Adult / Primary Dentition Toggle */}
+                            <div className="inline-flex rounded-xl bg-slate-100 p-1">
+                                <button
+                                    type="button"
+                                    onClick={() => { void handleToggleDentition('adult'); }}
+                                    className={`px-3 py-1 rounded-lg text-xs font-semibold transition ${
+                                        !isDeciduous ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+                                    }`}
+                                >
+                                    {isAr ? 'البالغين (32)' : 'Adult (32)'}
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => { void handleToggleDentition('deciduous'); }}
+                                    className={`px-3 py-1 rounded-lg text-xs font-semibold transition ${
+                                        isDeciduous ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+                                    }`}
+                                >
+                                    {isAr ? 'اللبنية (20)' : 'Primary (20)'}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    {viewMode === 'scan' && !webglUnavailable ? (
+                        <Suspense
+                            fallback={
+                                <div className="h-[360px] rounded-2xl bg-slate-900 border border-slate-800 flex items-center justify-center text-sm font-medium text-slate-300">
+                                    {isAr ? 'جاري تحميل عارض المسح ثلاثي الأبعاد...' : 'Loading 3D scan viewer...'}
+                                </div>
+                            }
+                        >
+                            <DentalScanViewer3D
+                                scans={state.scans_3d ?? []}
+                                isAr={isAr}
+                                uploadUrl={state.endpoints.patientProfileUrl}
+                                compact
+                            />
+                        </Suspense>
+                    ) : viewMode === '3d' && !webglUnavailable ? (
+                        <Suspense
+                            fallback={
+                                <div className="h-[390px] sm:h-[460px] rounded-2xl bg-slate-900 border border-slate-800 flex items-center justify-center text-sm font-medium text-slate-300">
+                                    {isAr ? 'جاري تحميل المخطط ثلاثي الأبعاد...' : 'Loading 3D dental chart...'}
+                                </div>
+                            }
+                        >
+                            <DentalChart3D
+                                dentitionType={state.chart.dentition_type}
+                                isAr={isAr}
+                                currency={state.currency}
+                                selectedTooth={selectedTooth}
+                                recordsByTooth={recordsByTooth}
+                                findingsByTooth={findingsByTooth}
+                                previewShade={selectedTooth !== null && shade ? shade : null}
+                                onSelectTooth={openTooth}
+                                onCaptureReady={(fn) => { snapshotGetterRef.current = fn; }}
+                                onWebGLUnavailable={() => {
+                                    setWebglUnavailable(true);
+                                    setViewMode('2d');
+                                }}
+                            />
+                        </Suspense>
+                    ) : (
+                        <FdiToothArch
+                            dentitionType={state.chart.dentition_type}
+                            isAr={isAr}
+                            selectedTooth={selectedTooth}
+                            recordsByTooth={recordsByTooth}
+                            findingsByTooth={findingsByTooth}
+                            onSelectTooth={openTooth}
+                            hideHeader
+                        />
+                    )}
 
                     {selectedTooth !== null && (
                         <ToothProcedureDrawer
@@ -318,6 +546,7 @@ export const FdiDentalChart: React.FC<Props> = ({ initialState }) => {
                             shades={state.shades}
                             surfaces={state.surfaces}
                             records={selectedToothRecords}
+                            findings={selectedToothFindings}
                             procedureId={procedureId}
                             price={price}
                             shade={shade}
@@ -337,6 +566,8 @@ export const FdiDentalChart: React.FC<Props> = ({ initialState }) => {
                             onSubmit={(e) => { void handleAddRecord(e); }}
                             onRecordStatusChange={(rec, st) => { void handleStatusChange(rec, st); }}
                             onDeleteRecord={(id) => { void handleDeleteRecord(id); }}
+                            onAddFinding={handleAddFinding}
+                            onDeleteFinding={(id) => { void handleDeleteFinding(id); }}
                         />
                     )}
                 </div>
@@ -358,6 +589,7 @@ export const FdiDentalChart: React.FC<Props> = ({ initialState }) => {
                         onInstallmentCountChange={setInstallmentCount}
                         onFirstDueDateChange={setFirstDueDate}
                         onSyncSubmit={(e) => { void handleSyncInstallments(e); }}
+                        onBeforePrintPlan={handleBeforePrintPlan}
                     />
                 </div>
             </div>

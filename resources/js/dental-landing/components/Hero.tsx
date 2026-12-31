@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { AlertTriangle, ArrowRight, CalendarDays, Check, CreditCard, Droplet, FlaskConical, MessageCircle, Mic, Sparkles, Users } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Box, CalendarDays, Check, CreditCard, Droplet, FlaskConical, MessageCircle, Mic, Sparkles, Users } from 'lucide-react';
 import { sampleData } from '../dentalLandingTranslations';
 import { BeforeAfterMini, LabTracker, MiniFdiChart, PaidBadge, Waveform, money } from './Mockups';
 import type { LandingPageProps } from './types';
@@ -83,8 +83,16 @@ function ChartPanel(props: LandingPageProps) {
     const m = t.hero.mock;
     return (
         <div className="grid gap-4 lg:grid-cols-[1.25fr_1fr]">
-            <div className="rounded-xl bg-slate-50 p-3 ring-1 ring-slate-100">
+            <div className="rounded-xl bg-slate-50 p-3 ring-1 ring-slate-100 flex flex-col justify-between gap-3">
                 <MiniFdiChart />
+                <a
+                    href="#demo-3d"
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-sky-600"
+                >
+                    <Box className="h-3.5 w-3.5 text-sky-300" aria-hidden="true" />
+                    {t.hero.try3dCta}
+                    <ArrowRight className="h-3.5 w-3.5 rtl:rotate-180" aria-hidden="true" />
+                </a>
             </div>
             <div>
                 <div className="rounded-xl bg-slate-900 p-3 text-white">

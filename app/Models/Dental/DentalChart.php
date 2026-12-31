@@ -36,4 +36,10 @@ class DentalChart extends Model
         return $this->hasMany(DentalToothRecord::class, 'dental_chart_id')
             ->orderByDesc('created_at');
     }
+
+    public function toothFindings(): HasMany
+    {
+        return $this->hasMany(DentalToothFinding::class, 'dental_chart_id')
+            ->orderByDesc('id');
+    }
 }

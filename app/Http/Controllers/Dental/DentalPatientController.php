@@ -121,6 +121,7 @@ class DentalPatientController extends Controller
             ->get();
 
         $xrays = $media->whereIn('media_type', ['xray', 'intraoral'])->values();
+        $scans3d = $media->where('media_type', 'scan_3d')->values();
         $beforeAfterPairs = $media->whereIn('media_type', ['before', 'after'])
             ->whereNotNull('pair_group_id')
             ->groupBy('pair_group_id')
@@ -157,6 +158,7 @@ class DentalPatientController extends Controller
             'treatments',
             'installments',
             'xrays',
+            'scans3d',
             'beforeAfterPairs',
             'totalPlanned',
             'totalPaid',
@@ -226,7 +228,36 @@ class DentalPatientController extends Controller
 
         $mode = $request->input('upload_mode', 'single');
 
-        if ($mode === 'pair') {
+        if ($mode === 'scan_3d') {
+            $validated = $request->validate([
+                'file' => ['required', 'file', 'max:51200'],
+                'title' => ['nullable', 'string', 'max:160'],
+                'notes' => ['nullable', 'string', 'max:500'],
+            ]);
+
+            $uploaded = $request->file('file');
+            $ext = strtolower($uploaded->getClientOriginalExtension());
+            if (! in_array($ext, ['stl', 'ply', 'obj'], true)) {
+                return back()
+                    ->withErrors(['file' => __('dental.patients.scan_3d_invalid_format')])
+                    ->with('dental_error', __('dental.patients.scan_3d_invalid_format'));
+            }
+
+            $dir = "dental/{$context->clinicId()}/patients/{$patient->id}/scans";
+            $filename = Str::uuid().".{$ext}";
+            $path = $uploaded->storeAs($dir, $filename, 'local');
+
+            DentalPatientMedia::create([
+                'hospital_id' => $context->clinicId(),
+                'patient_id' => $patient->id,
+                'uploaded_by' => Auth::id(),
+                'media_type' => 'scan_3d',
+                'title' => $validated['title'] ?: pathinfo($uploaded->getClientOriginalName(), PATHINFO_FILENAME),
+                'file_path' => $path,
+                'taken_at' => now()->toDateString(),
+                'notes' => $validated['notes'] ?? null,
+            ]);
+        } elseif ($mode === 'pair') {
             $validated = $request->validate([
                 'before_file' => ['required', 'image', 'max:10240'],
                 'after_file' => ['required', 'image', 'max:10240'],
@@ -289,9 +320,17 @@ class DentalPatientController extends Controller
             abort(404);
         }
 
-        return Storage::disk($disk)->response($media->file_path, null, [
+        $headers = [
             'Cache-Control' => 'private, max-age=3600',
-        ]);
+            'X-Content-Type-Options' => 'nosniff',
+        ];
+        if ($media->media_type === 'scan_3d') {
+            $headers['Content-Type'] = 'application/octet-stream';
+
+            return Storage::disk($disk)->response($media->file_path, basename($media->file_path), $headers);
+        }
+
+        return Storage::disk($disk)->response($media->file_path, null, $headers);
     }
 
     public function destroyMedia(User $patient, DentalPatientMedia $media, DentalClinicContext $context)

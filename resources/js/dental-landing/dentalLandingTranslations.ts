@@ -7,6 +7,7 @@ const en = {
     dir: 'ltr' as 'ltr' | 'rtl',
     brandTagline: 'Dental Clinic Suite',
     nav: {
+        demo3d: '3D Demo',
         features: 'Features',
         story: 'A Patient Story',
         pricing: 'Pricing',
@@ -18,14 +19,15 @@ const en = {
         closeLabel: 'Close menu',
     },
     hero: {
-        badge: 'Hands-free Voice-to-Dental-Chart AI',
+        badge: '3D Dental Chart + Voice-to-Chart AI',
         titleA: 'Your entire dental clinic,',
         titleB: 'on one screen',
         titleC: '— powered by your voice.',
-        sub: 'Patients, appointments, the interactive dental chart, voice dictation, payments and lab tracking — no downloads, works on any device.',
+        sub: 'Interactive 3D dental chart, patients, appointments, voice dictation, payments and lab tracking — no downloads, works on any device.',
         primaryCta: 'Start 7-Day Free Trial',
         primaryNote: 'No card required',
         secondaryCta: 'Book 15-Min WhatsApp Demo',
+        try3dCta: 'Try Interactive 3D Chart',
         trust: ['No downloads', 'Works on phone, tablet & desktop', 'Arabic & English'],
         tabs: {
             patients: 'Patients',
@@ -65,14 +67,76 @@ const en = {
             labStages: ['Sent', 'Received', 'In progress', 'Ready'],
         },
     },
+    showcase3d: {
+        eyebrow: 'Interactive 3D Demo',
+        title: 'See every tooth in 3D — right in your browser',
+        sub: 'Rotate, zoom, switch to X-Ray roots, test VITA crown shades, and toggle Before / After simulation. Click any tooth below to try it live.',
+        liveBadge: 'Interactive Sandbox · No signup',
+        loading: 'Loading interactive 3D dental chart…',
+        reset: 'Reset Demo',
+        hint: 'Drag to rotate · Ctrl + wheel to zoom · Click any tooth',
+        webglFallback: 'WebGL is unavailable on this device — showing the interactive 2D FDI fallback.',
+        scenarios: {
+            smile: 'Smile & Implant Case',
+            ortho: 'Orthodontics (Braces)',
+            pediatric: 'Pediatric (Age 7 · 20 Teeth)',
+        },
+        inspector: {
+            selectedLabel: 'Selected tooth',
+            pickTooth: 'Click any tooth on the 3D chart to edit it live.',
+            shadeTitle: 'Live VITA Crown Shade',
+            actionsTitle: 'Try treatments on this tooth',
+            findingsTitle: 'Toggle baseline exam findings',
+            addCrown: 'Crown (A2)',
+            addImplant: 'Implant',
+            addRct: 'Root Canal',
+            addFilling: 'MOD Filling',
+            findingDecay: 'Decay (MOD)',
+            findingMissing: 'Missing',
+            findingOldWork: 'Old Work',
+            planTitle: 'Auto-priced demo plan',
+            itemsCount: 'procedures',
+            findingsCount: 'exam findings',
+            nonBilled: 'non-billed',
+            total: 'Estimated total',
+            cta: 'Start 7-Day Free Trial',
+            clearTooth: 'Clear tooth',
+        },
+        highlights: [
+            {
+                title: 'X-Ray Roots & Translucent Gums',
+                body: 'Fade the gums smoothly to explain anatomical multi-root teeth, titanium implants inside bone, and endodontic root canals.',
+            },
+            {
+                title: 'Before / After 3D Simulation',
+                body: 'Switch between baseline exam findings and the simulated post-treatment smile so patients instantly approve their plan.',
+            },
+            {
+                title: 'Live VITA Crown Shades',
+                body: 'Tap BL1, A1, A2, A3, B1, or C2 swatches to preview crown and veneer shades directly on the 3D tooth.',
+            },
+            {
+                title: 'Adult (32) & Primary (20) Auto-Arch',
+                body: 'Automatically opens the 20-tooth pediatric arch for patients under 12 and the 32-tooth adult arch otherwise.',
+            },
+            {
+                title: 'Multi-Surface (MOD), Bridges & Braces',
+                body: 'Render decay and fillings across M/O/D/B/L surfaces simultaneously, plus porcelain bridges and orthodontic archwires.',
+            },
+            {
+                title: 'STL / PLY / OBJ Scans & 3D Print Plan',
+                body: 'View iTero, 3Shape, or Medit intraoral scans in 3D and embed a live 3D chart snapshot into the printable treatment plan.',
+            },
+        ],
+    },
     bento: {
         eyebrow: 'Everything in its place',
         title: 'Every corner of the clinic, organized',
         sub: 'One calm workspace for the doctor, reception and lab — so nothing lives in a notebook, a chat thread, or someone’s memory.',
         items: [
             {
-                title: 'Complete patient files',
-                body: 'Medical history, allergies, X-rays and photos — with a before/after slider — on a single page.',
+                title: 'Complete patient files & 3D scans',
+                body: 'Medical history, allergies, X-rays, STL/PLY/OBJ intraoral scans and before/after sliders — on a single page.',
             },
             {
                 title: 'At-a-glance appointments',
@@ -90,6 +154,7 @@ const en = {
         chips: {
             xray: 'X-ray attached',
             allergy: 'Penicillin allergy',
+            scan3d: 'STL / OBJ 3D scans',
             sliderHint: 'Drag to compare',
             statusConfirmed: 'Confirmed',
             statusInClinic: 'In Clinic',
@@ -204,7 +269,9 @@ const en = {
         cta: 'Start 7-Day Free Trial',
         note: 'Free for 7 days · No card required · Cancel anytime',
         features: [
-            'Interactive FDI dental chart',
+            'Interactive 3D & 2D FDI dental chart',
+            'X-Ray roots, VITA shades & Before/After 3D',
+            '3D intraoral scan viewer (STL / PLY / OBJ)',
             'Voice-to-chart AI dictation',
             'WhatsApp reminders & receipts',
             '24/7 self-booking link',
@@ -248,6 +315,10 @@ const en = {
                 q: 'Do we need to buy new devices or install anything?',
                 a: 'No downloads and no new hardware. MedCura runs in the browser on the phone, tablet or computer you already have — at the chair, at reception, or at home.',
             },
+            {
+                q: 'Will the 3D dental chart and STL/OBJ viewer work smoothly on our screens?',
+                a: 'Yes. The 3D chart is lightweight, loads on demand directly in the browser, and works on modern desktops, tablets, and phones with automatic 2D FDI fallback if a device disables WebGL. You can also upload and inspect STL, PLY, and OBJ scans from iTero, 3Shape, or Medit.',
+            },
         ],
     },
     finalCta: {
@@ -280,6 +351,7 @@ const ar: LandingDict = {
     dir: 'rtl',
     brandTagline: 'نظام عيادات الأسنان',
     nav: {
+        demo3d: 'تجربة 3D',
         features: 'المزايا',
         story: 'قصة مريض',
         pricing: 'الأسعار',
@@ -291,14 +363,15 @@ const ar: LandingDict = {
         closeLabel: 'إغلاق القائمة',
     },
     hero: {
-        badge: 'ذكاء اصطناعي يحوّل صوتك لخطة علاج',
+        badge: 'مخطط أسنان 3D + ذكاء صوتي لخطة العلاج',
         titleA: 'عيادتك كلها،',
         titleB: 'بشاشة وحدة…',
         titleC: 'وبصوتك.',
-        sub: 'المرضى والمواعيد وخريطة الأسنان التفاعلية والإملاء الصوتي والمدفوعات ومتابعة المختبر — بدون تنزيل، ويعمل على أي جهاز.',
+        sub: 'مخطط أسنان ثلاثي الأبعاد تفاعلي، المرضى، المواعيد، الإملاء الصوتي، المدفوعات ومتابعة المختبر — بدون تنزيل، ويعمل على أي جهاز.',
         primaryCta: 'ابدأ تجربة 7 أيام مجاناً',
         primaryNote: 'بدون بطاقة ائتمان',
         secondaryCta: 'احجز عرض واتساب 15 دقيقة',
+        try3dCta: 'جرّب المخطط ثلاثي الأبعاد الآن',
         trust: ['بدون تنزيل أي برنامج', 'يعمل على الجوال والتابلت والحاسوب', 'عربي وإنجليزي'],
         tabs: {
             patients: 'المرضى',
@@ -338,14 +411,76 @@ const ar: LandingDict = {
             labStages: ['أُرسل', 'استُلم', 'قيد التنفيذ', 'جاهز'],
         },
     },
+    showcase3d: {
+        eyebrow: 'معاينة 3D تفاعلية',
+        title: 'شاهد كل سن بالأبعاد الثلاثية — مباشرة من متصفحك',
+        sub: 'دوّر الفكين، كبّر الصورة، فعّل وضع الأشعة لإظهار الجذور، جرّب ألوان VITA، وقارن قبل وبعد العلاج. اضغط على أي سن للتجربة الفورية.',
+        liveBadge: 'تجربة مباشرة · بدون تسجيل',
+        loading: 'جاري تحميل مخطط الأسنان ثلاثي الأبعاد…',
+        reset: 'إعادة ضبط العرض',
+        hint: 'اسحب للتدوير · Ctrl + العجلة للتكبير · اضغط على أي سن',
+        webglFallback: 'خاصية WebGL غير مفعلة على هذا الجهاز — نعرض لك المخطط ثنائي الأبعاد التفاعلي.',
+        scenarios: {
+            smile: 'حالة تجميل وزراعة',
+            ortho: 'تقويم الأسنان',
+            pediatric: 'أطفال (7 سنوات · 20 سناً)',
+        },
+        inspector: {
+            selectedLabel: 'السن المحدد',
+            pickTooth: 'اضغط على أي سن على المخطط ثلاثي الأبعاد للتعديل المباشر.',
+            shadeTitle: 'معاينة لون التاج VITA مباشرة',
+            actionsTitle: 'جرّب إجراءات علاجية على هذا السن',
+            findingsTitle: 'تبديل نتائج الفحص المبدئي',
+            addCrown: 'تاج (A2)',
+            addImplant: 'زرعة',
+            addRct: 'علاج عصب',
+            addFilling: 'حشوة MOD',
+            findingDecay: 'تسوس (MOD)',
+            findingMissing: 'سن مفقود',
+            findingOldWork: 'شغل قديم',
+            planTitle: 'خطة تجريبية مسعّرة تلقائياً',
+            itemsCount: 'إجراءات',
+            findingsCount: 'نتائج فحص',
+            nonBilled: 'غير مفوترة',
+            total: 'الإجمالي التقديري',
+            cta: 'ابدأ تجربة 7 أيام مجاناً',
+            clearTooth: 'مسح السن',
+        },
+        highlights: [
+            {
+                title: 'الجذور ووضع الأشعة (X-Ray)',
+                body: 'خفّف شفافية اللثة بسلاسة لشرح الجذور المتعددة والزرعات داخل العظم وعلاج العصب للمريض بوضوح.',
+            },
+            {
+                title: 'محاكاة قبل وبعد العلاج',
+                body: 'بدّل بين وضع الفحص المبدئي والنتيجة المتوقعة بعد العلاج لإقناع المريض والموافقة على الخطة بسرعة.',
+            },
+            {
+                title: 'معاينة ألوان VITA مباشرة',
+                body: 'اختر BL1 أو A1 أو A2 أو A3 أو B1 أو C2 وشاهد لون التاج أو الفينير يتغيّر فوراً على السن ثلاثي الأبعاد.',
+            },
+            {
+                title: 'بالغين (32) وأطفال (20) تلقائياً',
+                body: 'يفتح طقم الأسنان اللبنية تلقائياً لمن هم دون 12 عاماً، وطقم البالغين الدائم للباقي.',
+            },
+            {
+                title: 'أسطح متعددة (MOD)، جسور وتقويم',
+                body: 'عرض التسوس والحشوات على أسطح M/O/D/B/L معاً، بالإضافة إلى الجسور الخزفية وحاصرات وسلك التقويم.',
+            },
+            {
+                title: 'ملفات STL/PLY/OBJ وخطة مطبوعة بالـ 3D',
+                body: 'اعرض طبعات iTero و3Shape وMedit ثلاثية الأبعاد وأدرج لقطة المخطط داخل خطة العلاج الجاهزة للطباعة.',
+            },
+        ],
+    },
     bento: {
         eyebrow: 'كل إشي بالعيادة، بمكانه',
         title: 'كل زاوية بالعيادة… مرتّبة',
         sub: 'مساحة عمل هادية وحدة للطبيب والاستقبال والمختبر — عشان ما يضل شي لا بدفتر، ولا بشات، ولا بذاكرة حدا.',
         items: [
             {
-                title: 'ملفات مرضى كاملة',
-                body: 'التاريخ الطبي والحساسيات والأشعة والصور — مع منزلق قبل/بعد — بصفحة وحدة.',
+                title: 'ملفات مرضى كاملة ومسح 3D',
+                body: 'التاريخ الطبي والحساسيات والأشعة وطبعات STL/PLY/OBJ ومنزلق قبل/بعد — بصفحة وحدة.',
             },
             {
                 title: 'مواعيد بعين وحدة',
@@ -363,6 +498,7 @@ const ar: LandingDict = {
         chips: {
             xray: 'أشعة مرفقة',
             allergy: 'حساسية بنسلين',
+            scan3d: 'مسح 3D (STL/OBJ)',
             sliderHint: 'اسحب للمقارنة',
             statusConfirmed: 'مؤكد',
             statusInClinic: 'في العيادة',
@@ -477,7 +613,9 @@ const ar: LandingDict = {
         cta: 'ابدأ تجربة 7 أيام مجاناً',
         note: 'مجاني 7 أيام · بدون بطاقة · إلغاء بأي وقت',
         features: [
-            'خريطة أسنان FDI تفاعلية',
+            'مخطط أسنان FDI ثلاثي وثنائي الأبعاد',
+            'جذور بالأشعة، ألوان VITA ومحاكاة قبل/بعد',
+            'عارض طبعات ثلاثية الأبعاد (STL / PLY / OBJ)',
             'إملاء صوتي لخريطة الأسنان',
             'تذكيرات وإيصالات واتساب',
             'رابط حجز ذاتي 24/7',
@@ -520,6 +658,10 @@ const ar: LandingDict = {
             {
                 q: 'لازم نشتري أجهزة جديدة أو نثبت شي؟',
                 a: 'لا تنزيل ولا أجهزة جديدة. ميّدكورا بيشتغل بالمتصفح على الجوال أو التابلت أو الحاسوب اللي عندك — على الكرسي، بالاستقبال، أو بالبيت.',
+            },
+            {
+                q: 'هل مخطط الأسنان 3D وعارض STL/OBJ يعملان بسلاسة على أجهزتنا؟',
+                a: 'نعم. المخطط ثلاثي الأبعاد خفيف ويُحمّل عند الحاجة مباشرة في المتصفح على الحاسوب والتابلت والجوال، مع انتقال تلقائي للمخطط ثنائي الأبعاد إذا كان WebGL غير متاح. كما يمكنك رفع ومعاينة ملفات STL وPLY وOBJ من أجهزة iTero و3Shape وMedit.',
             },
         ],
     },

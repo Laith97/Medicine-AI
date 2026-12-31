@@ -106,9 +106,12 @@ Route::middleware(['web', 'auth', 'dental.mode', 'dental.locale'])
             ->middleware('dental.permission:appointments')
             ->name('appointments.index');
 
-        // 4. Dental Chart & Treatment Plans (Interactive React 18 FDI Chart + Voice-to-Chart AI)
+        // 4. Dental Chart & Treatment Plans (Interactive React 18 3D/2D FDI Chart + Voice-to-Chart AI)
         Route::get('/chart', [DentalChartController::class, 'index'])->middleware('dental.permission:clinical')->name('chart.index');
         Route::get('/patients/{patient}/chart', [DentalChartController::class, 'show'])->middleware('dental.permission:clinical')->name('chart.show');
+        Route::get('/patients/{patient}/treatment-plan/print', [DentalChartController::class, 'printTreatmentPlan'])
+            ->middleware('dental.permission:clinical')
+            ->name('chart.print-plan');
 
         // 5. Payments, Installments & Lab Orders
         Route::middleware('dental.permission:finance')->group(function () {
@@ -191,6 +194,8 @@ Route::middleware(['web', 'auth', 'dental.mode', 'dental.locale'])
             Route::post('/patients/{patient}/tooth-records', [DentalChartController::class, 'storeToothRecord'])->name('tooth-records.store');
             Route::put('/tooth-records/{record}', [DentalChartController::class, 'updateToothRecord'])->name('tooth-records.update');
             Route::delete('/tooth-records/{record}', [DentalChartController::class, 'destroyToothRecord'])->name('tooth-records.destroy');
+            Route::post('/patients/{patient}/tooth-findings', [DentalChartController::class, 'storeToothFinding'])->name('tooth-findings.store');
+            Route::delete('/tooth-findings/{finding}', [DentalChartController::class, 'destroyToothFinding'])->name('tooth-findings.destroy');
             Route::patch('/patients/{patient}/chart-settings', [DentalChartController::class, 'updateChartSettings'])->name('chart.settings');
             Route::post('/patients/{patient}/treatment-plan/sync-installments', [DentalChartController::class, 'syncInstallments'])->name('treatment-plan.sync-installments');
 

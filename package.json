@@ -12,6 +12,7 @@
         "@types/d3": "^7.4.3",
         "@types/react": "^18.3.12",
         "@types/react-dom": "^18.3.1",
+        "@types/three": "^0.188.0",
         "@vitejs/plugin-react": "^4.3.3",
         "alpinejs": "^3.4.2",
         "autoprefixer": "^10.4.2",
@@ -37,6 +38,7 @@
         "react": "^18.3.1",
         "react-chartjs-2": "^5.2.0",
         "react-dom": "^18.3.1",
+        "three": "^0.188.0",
         "uuid": "^13.0.0"
     }
 }
