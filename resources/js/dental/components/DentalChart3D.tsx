@@ -17,7 +17,7 @@ import {
     type ProjectedToothLabel,
 } from '../three/DentalArchScene';
 import type { ToothFinding, ToothRecord, ToothStatus } from '../types';
-import { toothStatusLabel } from '../utils';
+import { isWebGL2Available, toothStatusLabel } from '../utils';
 
 interface DentalChart3DProps {
     dentitionType: 'adult' | 'deciduous';
@@ -78,6 +78,11 @@ const DentalChart3D: React.FC<DentalChart3DProps> = ({
         const container = mountRef.current;
         if (!container) return;
 
+        if (!isWebGL2Available()) {
+            onWebGLFailRef.current();
+            return;
+        }
+
         let instance: DentalArchScene | null = null;
         try {
             instance = new DentalArchScene(container, dentitionType, {
@@ -99,6 +104,9 @@ const DentalChart3D: React.FC<DentalChart3DProps> = ({
                 onLabelsUpdate: (nextLabels) => {
                     setLabels(nextLabels);
                 },
+                onUnavailable: () => {
+                    onWebGLFailRef.current();
+                },
             });
             sceneRef.current = instance;
             onCaptureReadyRef.current?.(() => {
@@ -109,11 +117,19 @@ const DentalChart3D: React.FC<DentalChart3DProps> = ({
                 }
             });
         } catch {
+            container.querySelectorAll('canvas').forEach((canvasEl) => canvasEl.remove());
             onWebGLFailRef.current();
             return;
         }
 
+        const canvas = container.querySelector('canvas');
+        const handleContextLost = () => {
+            onWebGLFailRef.current();
+        };
+        canvas?.addEventListener('webglcontextlost', handleContextLost);
+
         return () => {
+            canvas?.removeEventListener('webglcontextlost', handleContextLost);
             onCaptureReadyRef.current?.(null);
             instance?.dispose();
             sceneRef.current = null;
@@ -147,11 +163,24 @@ const DentalChart3D: React.FC<DentalChart3DProps> = ({
 
     useEffect(() => {
         if (!patientView) return;
+        const previousOverflow = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
         const onKey = (e: KeyboardEvent) => {
             if (e.key === 'Escape') setPatientView(false);
         };
         window.addEventListener('keydown', onKey);
-        return () => window.removeEventListener('keydown', onKey);
+        return () => {
+            document.body.style.overflow = previousOverflow;
+            window.removeEventListener('keydown', onKey);
+        };
+    }, [patientView]);
+
+    useEffect(() => {
+        sceneRef.current?.resize();
+        const rafId = window.requestAnimationFrame(() => {
+            sceneRef.current?.resize();
+        });
+        return () => window.cancelAnimationFrame(rafId);
     }, [patientView]);
 
     const handleArchFilter = (next: ArchFilter) => {
@@ -197,12 +226,29 @@ const DentalChart3D: React.FC<DentalChart3DProps> = ({
 
     const isXRayActive = gumOpacity < 0.6;
 
-    const viewportContent = (
-        <div
-            className={`relative flex flex-col rounded-2xl border border-slate-800 bg-gradient-to-b from-slate-900 via-[#0f172a] to-slate-950 overflow-hidden shadow-lg ${
-                patientView ? 'fixed inset-4 z-50 rounded-3xl shadow-2xl' : 'w-full'
-            }`}
-        >
+    return (
+        <div className="relative w-full">
+            <div
+                className={`fixed inset-0 z-[80] bg-slate-950/80 backdrop-blur-sm ${
+                    patientView ? '' : 'hidden'
+                }`}
+                onClick={() => setPatientView(false)}
+                aria-hidden={!patientView}
+            />
+            <div
+                role={patientView ? 'dialog' : undefined}
+                aria-modal={patientView ? true : undefined}
+                aria-label={
+                    patientView
+                        ? (isAr ? 'عرض المريض ثلاثي الأبعاد' : '3D Patient View')
+                        : undefined
+                }
+                className={`flex flex-col rounded-2xl border border-slate-800 bg-gradient-to-b from-slate-900 via-[#0f172a] to-slate-950 overflow-hidden ${
+                    patientView
+                        ? 'fixed inset-4 z-[90] rounded-3xl shadow-2xl'
+                        : 'relative w-full shadow-lg'
+                }`}
+            >
             {/* Top HUD Bar */}
             <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 bg-slate-950/70 border-b border-slate-800/80 backdrop-blur-sm z-10">
                 {/* Jaw Filter */}
@@ -340,6 +386,7 @@ const DentalChart3D: React.FC<DentalChart3DProps> = ({
                     <button
                         type="button"
                         onClick={() => setPatientView((v) => !v)}
+                        aria-pressed={patientView}
                         title={isAr ? 'وضع عرض المريض' : 'Patient View'}
                         className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border text-[11px] font-semibold transition ${
                             patientView
@@ -360,7 +407,7 @@ const DentalChart3D: React.FC<DentalChart3DProps> = ({
             {/* 3D Canvas Stage (forced LTR for deterministic pointer coordinates) */}
             <div
                 dir="ltr"
-                className={`relative w-full ${patientView ? 'flex-1 min-h-[380px]' : 'h-[390px] sm:h-[460px]'}`}
+                className={`relative w-full ${patientView ? 'flex-1 min-h-[240px]' : 'h-[390px] sm:h-[460px]'}`}
                 style={{
                     background:
                         'radial-gradient(circle at 50% 42%, rgba(56,189,248,0.16) 0%, rgba(15,23,42,0.92) 56%, rgba(2,6,23,1) 100%)',
@@ -382,7 +429,7 @@ const DentalChart3D: React.FC<DentalChart3DProps> = ({
                                         top: `${lbl.y}px`,
                                         transform: 'translate(-50%, -50%)',
                                     }}
-                                    className={`pointer-events-auto absolute inline-flex items-center gap-0.5 px-1.5 py-[1px] rounded-full text-[9px] font-bold leading-none border transition backdrop-blur-sm ${
+                                    className={`pointer-events-auto absolute inline-flex items-center gap-0.5 px-1.5 py-[1px] rounded-full text-[9px] font-bold leading-none border transition ${
                                         lbl.isSelected
                                             ? 'bg-primary-500 text-white border-primary-300 shadow-md shadow-primary-500/40 scale-110 z-20 opacity-100'
                                             : lbl.isHovered
@@ -415,7 +462,7 @@ const DentalChart3D: React.FC<DentalChart3DProps> = ({
                 {viewStage !== 'combined' && (
                     <div
                         dir={isAr ? 'rtl' : 'ltr'}
-                        className={`pointer-events-none absolute top-3 start-3 rounded-full px-3 py-1 text-[11px] font-bold backdrop-blur-sm border ${
+                        className={`pointer-events-none absolute top-3 start-3 rounded-full px-3 py-1 text-[11px] font-bold border ${
                             viewStage === 'after'
                                 ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-200'
                                 : 'bg-amber-500/20 border-amber-400/50 text-amber-200'
@@ -432,7 +479,7 @@ const DentalChart3D: React.FC<DentalChart3DProps> = ({
                     <div
                         dir={isAr ? 'rtl' : 'ltr'}
                         style={tooltipStyle}
-                        className="pointer-events-none absolute z-30 max-w-[235px] rounded-xl bg-slate-950/95 border border-slate-700 px-3 py-2 text-xs text-slate-100 shadow-xl backdrop-blur-md"
+                        className="pointer-events-none absolute z-30 max-w-[235px] rounded-xl bg-slate-950/95 border border-slate-700 px-3 py-2 text-xs text-slate-100 shadow-xl"
                     >
                         <div className="flex items-center gap-1.5 font-bold text-primary-300">
                             <span>#{hoveredInfo.tooth}</span>
@@ -477,7 +524,7 @@ const DentalChart3D: React.FC<DentalChart3DProps> = ({
 
                 {/* Live Shade Preview Badge */}
                 {selectedTooth !== null && previewShade && (
-                    <div className="pointer-events-none absolute top-3 end-3 rounded-lg bg-slate-950/80 border border-primary-400/40 px-2.5 py-1 text-[11px] font-semibold text-primary-200 backdrop-blur-sm">
+                    <div className="pointer-events-none absolute top-3 end-3 rounded-lg bg-slate-950/80 border border-primary-400/40 px-2.5 py-1 text-[11px] font-semibold text-primary-200">
                         {isAr ? `معاينة اللون على #${selectedTooth}: ${previewShade}` : `Shade preview on #${selectedTooth}: ${previewShade}`}
                     </div>
                 )}
@@ -550,19 +597,9 @@ const DentalChart3D: React.FC<DentalChart3DProps> = ({
                         : 'Drag to rotate • Ctrl + wheel to zoom • Click any tooth'}
                 </span>
             </div>
+            </div>
         </div>
     );
-
-    if (patientView) {
-        return (
-            <>
-                <div className="fixed inset-0 z-40 bg-slate-950/80 backdrop-blur-sm" onClick={() => setPatientView(false)} />
-                {viewportContent}
-            </>
-        );
-    }
-
-    return viewportContent;
 };
 
 export default DentalChart3D;

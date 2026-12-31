@@ -1,4 +1,4 @@
-import React, { Suspense, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
     ArrowRight,
@@ -257,6 +257,13 @@ export function Dental3DShowcase({ locale, t, currency, trialUrl }: LandingPageP
     const [demo, setDemo] = useState<DemoScenarioData>(() => buildScenario('smile', isAr));
     const [previewShade, setPreviewShade] = useState<string | null>(null);
     const [webglUnavailable, setWebglUnavailable] = useState(false);
+
+    // Refresh localized demo procedure/finding labels when switching EN/AR
+    useEffect(() => {
+        setDemo(buildScenario(scenarioId, isAr));
+        setPreviewShade(null);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isAr]);
 
     const switchScenario = (nextId: ScenarioId) => {
         setScenarioId(nextId);

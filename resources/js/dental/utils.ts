@@ -7,6 +7,22 @@ export function getErrorMessage(err: unknown, fallback: string): string {
     return fallback;
 }
 
+export function isWebGL2Available(): boolean {
+    if (typeof document === 'undefined' || typeof window === 'undefined' || !window.WebGL2RenderingContext) {
+        return false;
+    }
+    try {
+        const canvas = document.createElement('canvas');
+        const gl = canvas.getContext('webgl2');
+        if (!gl) return false;
+        const loseContext = gl.getExtension('WEBGL_lose_context');
+        if (loseContext) loseContext.loseContext();
+        return true;
+    } catch {
+        return false;
+    }
+}
+
 export function toothStatusLabel(status: ToothStatus, isAr: boolean): string {
     if (isAr) {
         return status === 'planned' ? 'مخطط' : status === 'in_progress' ? 'قيد التنفيذ' : 'مكتمل';

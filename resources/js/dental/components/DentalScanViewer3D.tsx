@@ -7,6 +7,7 @@ import { PLYLoader } from 'three/examples/jsm/loaders/PLYLoader.js';
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js';
 import { Box, RotateCcw, Upload, ZoomIn, ZoomOut } from 'lucide-react';
 import type { DentalScan3D } from '../types';
+import { isWebGL2Available } from '../utils';
 
 export interface DentalScanViewer3DProps {
     scans: DentalScan3D[];
@@ -70,12 +71,18 @@ function normalizeAndCenter(obj: THREE.Object3D): THREE.Group {
     wrapper.add(obj);
     obj.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(obj);
+    if (box.isEmpty()) {
+        throw new Error('3D model contains no geometry.');
+    }
     const size = new THREE.Vector3();
     const center = new THREE.Vector3();
     box.getSize(size);
     box.getCenter(center);
 
-    const maxDim = Math.max(size.x, size.y, size.z, 0.001);
+    const maxDim = Math.max(size.x, size.y, size.z);
+    if (!Number.isFinite(maxDim) || maxDim <= 1e-6) {
+        throw new Error('3D model has invalid bounds.');
+    }
     const scale = 3.8 / maxDim;
     obj.scale.setScalar(scale);
     obj.position.set(-center.x * scale, -center.y * scale, -center.z * scale);
@@ -100,11 +107,17 @@ const DentalScanViewer3D: React.FC<DentalScanViewer3DProps> = ({
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [hasModel, setHasModel] = useState(false);
+    const [webglError, setWebglError] = useState(false);
 
     presetRef.current = preset;
 
     useEffect(() => {
-        if (activeScanId === null && scans.length > 0 && !localFile) {
+        if (localFile || activeScanId === 'local') return;
+        if (scans.length === 0) {
+            if (activeScanId !== null) setActiveScanId(null);
+            return;
+        }
+        if (activeScanId === null || !scans.some((s) => s.id === activeScanId)) {
             setActiveScanId(scans[0].id);
         }
     }, [scans, activeScanId, localFile]);
@@ -113,10 +126,21 @@ const DentalScanViewer3D: React.FC<DentalScanViewer3DProps> = ({
         const container = mountRef.current;
         if (!container) return;
 
+        if (!isWebGL2Available()) {
+            setWebglError(true);
+            return;
+        }
+
         const width = Math.max(container.clientWidth, 280);
         const height = Math.max(container.clientHeight, 260);
 
-        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        let renderer: THREE.WebGLRenderer;
+        try {
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        } catch {
+            setWebglError(true);
+            return;
+        }
         renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
         renderer.setSize(width, height, false);
         renderer.domElement.style.width = '100%';
@@ -125,43 +149,22 @@ const DentalScanViewer3D: React.FC<DentalScanViewer3DProps> = ({
         renderer.outputColorSpace = THREE.SRGBColorSpace;
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
         renderer.toneMappingExposure = 1.06;
+        renderer.debug.onShaderError = (gl, _program, glVertexShader, glFragmentShader) => {
+            // eslint-disable-next-line no-console
+            console.error('3D scan viewer shader compile/link failed.', {
+                vertex: gl.getShaderInfoLog(glVertexShader),
+                fragment: gl.getShaderInfoLog(glFragmentShader),
+            });
+            setWebglError(true);
+        };
         container.appendChild(renderer.domElement);
 
-        const scene = new THREE.Scene();
-        const pmrem = new THREE.PMREMGenerator(renderer);
-        const roomEnv = new RoomEnvironment();
-        const pmremTarget = pmrem.fromScene(roomEnv, 0.04);
-        scene.environment = pmremTarget.texture;
-        roomEnv.dispose();
-        pmrem.dispose();
-
-        const camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 200);
-        camera.position.set(4.2, 3.4, 8.8);
-        cameraRef.current = camera;
-
-        scene.add(new THREE.HemisphereLight('#ffffff', '#334155', 0.95));
-        const key = new THREE.DirectionalLight('#fffaf0', 1.3);
-        key.position.set(5, 8, 8);
-        scene.add(key);
-        const rim = new THREE.DirectionalLight('#bae6fd', 0.65);
-        rim.position.set(-6, 4, -6);
-        scene.add(rim);
-
-        const grid = new THREE.GridHelper(10, 10, '#334155', '#1e293b');
-        grid.position.y = -2.2;
-        scene.add(grid);
-
-        const modelRoot = new THREE.Group();
-        scene.add(modelRoot);
-        modelGroupRef.current = modelRoot;
-
-        const controls = new OrbitControls(camera, renderer.domElement);
-        controls.enableDamping = true;
-        controls.dampingFactor = 0.08;
-        controls.enableZoom = false;
-        controls.minDistance = 2.5;
-        controls.maxDistance = 20;
-        controlsRef.current = controls;
+        let pmremTarget: THREE.WebGLRenderTarget;
+        let camera: THREE.PerspectiveCamera;
+        let controls: OrbitControls;
+        let modelRoot: THREE.Group;
+        let ro: ResizeObserver;
+        let raf = 0;
 
         const handleWheel = (e: WheelEvent) => {
             if (!e.ctrlKey && !e.metaKey) return;
@@ -173,29 +176,92 @@ const DentalScanViewer3D: React.FC<DentalScanViewer3DProps> = ({
             camera.position.copy(controls.target).add(offset);
             controls.update();
         };
-        renderer.domElement.addEventListener('wheel', handleWheel, { passive: false });
-
-        const ro = new ResizeObserver(() => {
-            const w = Math.max(container.clientWidth, 1);
-            const h = Math.max(container.clientHeight, 1);
-            camera.aspect = w / h;
-            camera.updateProjectionMatrix();
-            renderer.setSize(w, h, false);
-        });
-        ro.observe(container);
-
-        let raf = 0;
-        const animate = () => {
-            raf = window.requestAnimationFrame(animate);
-            controls.update();
-            renderer.render(scene, camera);
+        const handleContextLost = (e: Event) => {
+            e.preventDefault();
+            setWebglError(true);
         };
-        animate();
+        const handleContextRestored = () => {
+            setWebglError(false);
+        };
+
+        try {
+            const scene = new THREE.Scene();
+            const pmrem = new THREE.PMREMGenerator(renderer);
+            const roomEnv = new RoomEnvironment();
+            pmremTarget = pmrem.fromScene(roomEnv, 0.04);
+            scene.environment = pmremTarget.texture;
+            roomEnv.dispose();
+            pmrem.dispose();
+
+            camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 200);
+            camera.position.set(4.2, 3.4, 8.8);
+            cameraRef.current = camera;
+
+            scene.add(new THREE.HemisphereLight('#ffffff', '#334155', 0.95));
+            const key = new THREE.DirectionalLight('#fffaf0', 1.3);
+            key.position.set(5, 8, 8);
+            scene.add(key);
+            const rim = new THREE.DirectionalLight('#bae6fd', 0.65);
+            rim.position.set(-6, 4, -6);
+            scene.add(rim);
+
+            const grid = new THREE.GridHelper(10, 10, '#334155', '#1e293b');
+            grid.position.y = -2.2;
+            scene.add(grid);
+
+            modelRoot = new THREE.Group();
+            scene.add(modelRoot);
+            modelGroupRef.current = modelRoot;
+
+            controls = new OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.08;
+            controls.enableZoom = false;
+            controls.minDistance = 2.5;
+            controls.maxDistance = 20;
+            controlsRef.current = controls;
+
+            renderer.domElement.addEventListener('wheel', handleWheel, { passive: false });
+            renderer.domElement.addEventListener('webglcontextlost', handleContextLost);
+            renderer.domElement.addEventListener('webglcontextrestored', handleContextRestored);
+
+            ro = new ResizeObserver(() => {
+                const w = Math.max(container.clientWidth, 1);
+                const h = Math.max(container.clientHeight, 1);
+                camera.aspect = w / h;
+                camera.updateProjectionMatrix();
+                renderer.setSize(w, h, false);
+            });
+            ro.observe(container);
+
+            const animate = () => {
+                raf = window.requestAnimationFrame(animate);
+                controls.update();
+                renderer.render(scene, camera);
+            };
+            animate();
+        } catch {
+            renderer.domElement.removeEventListener('wheel', handleWheel);
+            renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
+            renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored);
+            renderer.dispose();
+            renderer.forceContextLoss();
+            if (renderer.domElement.parentNode === container) {
+                container.removeChild(renderer.domElement);
+            }
+            modelGroupRef.current = null;
+            controlsRef.current = null;
+            cameraRef.current = null;
+            setWebglError(true);
+            return;
+        }
 
         return () => {
             window.cancelAnimationFrame(raf);
             ro.disconnect();
             renderer.domElement.removeEventListener('wheel', handleWheel);
+            renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
+            renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored);
             while (modelRoot.children.length > 0) {
                 const c = modelRoot.children[0];
                 disposeObjectTree(c);
@@ -204,6 +270,7 @@ const DentalScanViewer3D: React.FC<DentalScanViewer3DProps> = ({
             pmremTarget.dispose();
             controls.dispose();
             renderer.dispose();
+            renderer.forceContextLoss();
             if (renderer.domElement.parentNode === container) {
                 container.removeChild(renderer.domElement);
             }
@@ -327,16 +394,22 @@ const DentalScanViewer3D: React.FC<DentalScanViewer3DProps> = ({
     }, [activeScanId, scans, localFile, isAr]);
 
     const handleLocalPreview = async (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
+        const input = e.target;
+        const file = input.files?.[0];
+        input.value = '';
         if (!file) return;
         const fmt = detectFormat(file.name);
         if (!fmt) {
             setError(isAr ? 'الصيغ المدعومة: STL, PLY, OBJ فقط.' : 'Supported formats: STL, PLY, OBJ only.');
             return;
         }
-        const buffer = await file.arrayBuffer();
-        setLocalFile({ name: file.name, buffer, format: fmt });
-        setActiveScanId('local');
+        try {
+            const buffer = await file.arrayBuffer();
+            setLocalFile({ name: file.name, buffer, format: fmt });
+            setActiveScanId('local');
+        } catch {
+            setError(isAr ? 'تعذر قراءة الملف المحدد.' : 'Could not read the selected file.');
+        }
     };
 
     const handleZoom = (factor: number) => {
@@ -466,7 +539,18 @@ const DentalScanViewer3D: React.FC<DentalScanViewer3DProps> = ({
                     </div>
                 )}
 
-                {!loading && !error && !hasModel && (
+                {webglError && (
+                    <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 text-center px-6">
+                        <Box className="w-8 h-8 text-slate-600" />
+                        <p className="text-xs font-medium text-slate-400">
+                            {isAr
+                                ? 'عارض المسح ثلاثي الأبعاد غير متاح على هذا الجهاز (WebGL).'
+                                : '3D scan viewer is unavailable on this device (WebGL).'}
+                        </p>
+                    </div>
+                )}
+
+                {!loading && !error && !hasModel && !webglError && (
                     <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 text-center px-6">
                         <Box className="w-8 h-8 text-slate-600" />
                         <p className="text-xs font-medium text-slate-400">

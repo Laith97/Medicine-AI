@@ -54,6 +54,7 @@ export interface DentalSceneCallbacks {
     onSelectTooth: (tooth: number) => void;
     onHoverTooth: (tooth: number | null, clientX: number, clientY: number) => void;
     onLabelsUpdate?: (labels: ProjectedToothLabel[]) => void;
+    onUnavailable?: () => void;
 }
 
 type SurfaceSlot = 'M' | 'O' | 'D' | 'B' | 'L';
@@ -254,6 +255,7 @@ export class DentalArchScene {
     private resizeObserver: ResizeObserver;
     private disposed = false;
     private lastLabelSignature = '';
+    private unavailableNotified = false;
 
     constructor(
         container: HTMLElement,
@@ -271,7 +273,6 @@ export class DentalArchScene {
             antialias: true,
             alpha: true,
             preserveDrawingBuffer: true,
-            powerPreference: 'high-performance',
         });
         this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
         this.renderer.setSize(width, height, false);
@@ -283,7 +284,15 @@ export class DentalArchScene {
         this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
         this.renderer.toneMappingExposure = 0.96;
         this.renderer.shadowMap.enabled = true;
-        this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        this.renderer.shadowMap.type = THREE.PCFShadowMap;
+        this.renderer.debug.onShaderError = (gl, _program, glVertexShader, glFragmentShader) => {
+            // eslint-disable-next-line no-console
+            console.error('Dental 3D chart shader compile/link failed; switching to 2D fallback.', {
+                vertex: gl.getShaderInfoLog(glVertexShader),
+                fragment: gl.getShaderInfoLog(glFragmentShader),
+            });
+            this.notifyUnavailable();
+        };
         container.appendChild(this.renderer.domElement);
 
         this.scene = new THREE.Scene();
@@ -459,6 +468,12 @@ export class DentalArchScene {
         dom.addEventListener('pointerup', this.handlePointerUp);
         dom.addEventListener('pointerleave', this.handlePointerLeave);
         dom.addEventListener('wheel', this.handleWheel, { passive: false });
+    }
+
+    private notifyUnavailable(): void {
+        if (this.unavailableNotified || this.disposed) return;
+        this.unavailableNotified = true;
+        this.callbacks.onUnavailable?.();
     }
 
     private handlePointerDown = (e: PointerEvent): void => {
@@ -866,8 +881,13 @@ export class DentalArchScene {
     }
 
     public captureSnapshot(): string {
+        const previousBackground = this.scene.background;
+        this.scene.background = new THREE.Color('#0b1220');
         this.renderer.render(this.scene, this.camera);
-        return this.renderer.domElement.toDataURL('image/png');
+        const dataUrl = this.renderer.domElement.toDataURL('image/png');
+        this.scene.background = previousBackground;
+        this.renderer.render(this.scene, this.camera);
+        return dataUrl;
     }
 
     public updateVisualState(params: DentalVisualUpdateParams): void {
@@ -1173,6 +1193,9 @@ export class DentalArchScene {
 
         this.controls.update();
         this.renderer.render(this.scene, this.camera);
+        if (this.renderer.getContext().isContextLost()) {
+            this.notifyUnavailable();
+        }
         this.emitLabels(false);
     };
 
@@ -1222,6 +1245,7 @@ export class DentalArchScene {
         this.pmremTarget.dispose();
         this.controls.dispose();
         this.renderer.dispose();
+        this.renderer.forceContextLoss();
 
         if (dom.parentNode === this.container) {
             this.container.removeChild(dom);

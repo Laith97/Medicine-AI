@@ -97,6 +97,8 @@ export const FdiDentalChart: React.FC<Props> = ({ initialState }) => {
         return map;
     }, [state.findings]);
 
+    const scans3d = useMemo(() => state.scans_3d ?? [], [state.scans_3d]);
+
     const showToastMessage = (msg: string) => {
         setToast(msg);
         window.setTimeout(() => setToast(null), 3500);
@@ -569,7 +571,7 @@ export const FdiDentalChart: React.FC<Props> = ({ initialState }) => {
                             }
                         >
                             <DentalScanViewer3D
-                                scans={state.scans_3d ?? []}
+                                scans={scans3d}
                                 isAr={isAr}
                                 uploadUrl={state.endpoints.patientProfileUrl}
                                 compact
