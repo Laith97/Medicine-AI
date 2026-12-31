@@ -116,6 +116,64 @@ class WhatsAppLink
         return self::postVisitReviewForPhone($patient->phone, $patient->name, $clinic, $locale);
     }
 
+    public static function recallReminderMessage(User $patient, Hospital $clinic, string $locale = 'en'): string
+    {
+        $name = $patient->name ?: ($locale === 'ar' ? 'عزيزنا المريض' : 'Patient');
+        $months = (int) ($clinic->recall_interval_months ?: 6);
+
+        if ($locale === 'ar') {
+            return "مرحباً {$name}، حان موعد الفحص الدوري وتنظيف الأسنان (كل {$months} أشهر) في {$clinic->name}. يسعدنا تواصلكم لحجز موعدكم القادم!";
+        }
+
+        return "Hello {$name}, it's time for your {$months}-month dental checkup and cleaning at {$clinic->name}. We'd love to help you book your next visit!";
+    }
+
+    public static function recallReminder(User $patient, Hospital $clinic, string $locale = 'en'): ?string
+    {
+        return self::buildUrl(
+            $patient->phone,
+            self::recallReminderMessage($patient, $clinic, $locale)
+        );
+    }
+
+    public static function paymentLink(DentalInstallment $installment, Hospital $clinic, string $locale = 'en'): ?string
+    {
+        $phone = $installment->patient?->phone;
+        if (! $phone) {
+            return null;
+        }
+
+        $name = $installment->patient?->name ?? ($locale === 'ar' ? 'عزيزنا المريض' : 'Patient');
+        $currency = $clinic->currency ?: 'USD';
+        $remaining = number_format($installment->remaining_amount, 2);
+        $url = $installment->payment_link_url;
+
+        if ($locale === 'ar') {
+            $message = "مرحباً {$name}، يمكنكم سداد المبلغ المتبقي ({$remaining} {$currency}) لدى {$clinic->name} عبر الرابط التالي:\n{$url}";
+        } else {
+            $message = "Hello {$name}, you can pay your remaining balance of {$remaining} {$currency} at {$clinic->name} using this secure link:\n{$url}";
+        }
+
+        return self::buildUrl($phone, $message);
+    }
+
+    public static function medicalIntakeLink(User $patient, Hospital $clinic, string $url, string $locale = 'en'): ?string
+    {
+        $phone = $patient->phone;
+        if (! $phone) {
+            return null;
+        }
+
+        $name = $patient->name;
+        if ($locale === 'ar') {
+            $message = "مرحباً {$name}، يرجى تعبئة استمارة التاريخ الطبي قبل زيارتكم في {$clinic->name}:\n{$url}";
+        } else {
+            $message = "Hello {$name}, please complete your pre-visit medical intake form for {$clinic->name} before your appointment:\n{$url}";
+        }
+
+        return self::buildUrl($phone, $message);
+    }
+
     public static function labOrderTrackingMessage(DentalLabOrder $order, Hospital $clinic, string $trackingUrl, string $locale = 'en'): string
     {
         $tooth = $order->tooth_number ? "#{$order->tooth_number}" : '-';

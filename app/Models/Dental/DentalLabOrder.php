@@ -29,6 +29,9 @@ class DentalLabOrder extends Model
         'lab_whatsapp',
         'due_date',
         'status',
+        'lab_cost',
+        'lab_paid',
+        'lab_paid_at',
         'public_token',
         'notes',
         'status_updated_at',
@@ -37,6 +40,9 @@ class DentalLabOrder extends Model
     protected $casts = [
         'tooth_number' => 'integer',
         'due_date' => 'date',
+        'lab_cost' => 'decimal:2',
+        'lab_paid' => 'boolean',
+        'lab_paid_at' => 'datetime',
         'status_updated_at' => 'datetime',
     ];
 

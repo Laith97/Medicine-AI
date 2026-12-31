@@ -41,6 +41,12 @@
     </div>
 
     {{-- Today's Schedule with Medical Alerts --}}
+    @if($feedback)
+        <div class="rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-sm font-medium text-emerald-800">
+            {{ $feedback }}
+        </div>
+    @endif
+
     <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
         <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
             <h2 class="text-sm font-bold text-slate-900">{{ __('dental.today.schedule_title') }}</h2>
@@ -64,7 +70,7 @@
                             default => 'bg-slate-100 text-slate-700',
                         };
                     @endphp
-                    <div class="px-5 py-4 flex flex-col md:flex-row md:items-center justify-between gap-3 hover:bg-slate-50/70 transition">
+                    <div wire:key="today-apt-{{ $apt->id }}" class="px-5 py-4 flex flex-col md:flex-row md:items-center justify-between gap-3 hover:bg-slate-50/70 transition">
                         <div class="flex items-start gap-3 min-w-0">
                             <span class="px-2.5 py-1.5 rounded-xl bg-slate-100 text-slate-800 text-xs font-bold tabular-nums shrink-0">
                                 {{ $apt->appointment_date?->format('H:i') }}
@@ -108,6 +114,12 @@
                                 <button type="button" wire:click="updateStatus({{ $apt->id }}, 'no_show')"
                                         class="px-3 py-1.5 rounded-lg bg-slate-600 hover:bg-slate-700 text-white text-xs font-semibold transition">
                                     {{ __('dental.today.mark_no_show') }}
+                                </button>
+                            @endif
+                            @if(!$apt->patient_id && \App\Support\DentalPermissions::can(auth()->user(), 'patients'))
+                                <button type="button" wire:click="convertGuestToPatient({{ $apt->id }})"
+                                        class="px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-semibold transition">
+                                    {{ __('dental.appointments.register_patient') }}
                                 </button>
                             @endif
                             @if($apt->patient_id && \App\Support\DentalPermissions::can(auth()->user(), 'clinical'))

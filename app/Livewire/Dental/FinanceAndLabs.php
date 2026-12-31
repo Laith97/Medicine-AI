@@ -4,149 +4,32 @@ namespace App\Livewire\Dental;
 
 use App\Enums\Dental\DentalLabOrderStatus;
 use App\Livewire\Dental\Concerns\InteractsWithDentalClinic;
+use App\Livewire\Dental\Concerns\ManagesDentalCloseout;
+use App\Livewire\Dental\Concerns\ManagesDentalExpenses;
+use App\Livewire\Dental\Concerns\ManagesDentalLabOrders;
+use App\Livewire\Dental\Concerns\ManagesDentalPayments;
 use App\Models\Dental\DentalInstallment;
 use App\Models\Dental\DentalLabOrder;
-use App\Models\Dental\DentalToothRecord;
-use App\Services\Dental\DentalTreatmentPlanService;
-use App\Support\WhatsAppLink;
-use Illuminate\Support\Facades\Auth;
-use Illuminate\Validation\ValidationException;
+use App\Models\Dental\DentalProcedure;
 use Livewire\Component;
+use Livewire\WithPagination;
 
 class FinanceAndLabs extends Component
 {
-    use InteractsWithDentalClinic;
-
-    public string $activeTab = 'payments';
-
-    // Collect Payment Modal
-    public ?int $collectingInstallmentId = null;
-
-    public string $collectAmount = '';
-
-    public string $collectMethod = 'cash';
-
-    public string $collectNotes = '';
-
-    public string $paymentError = '';
-
-    // New Lab Order Modal
-    public bool $showLabModal = false;
-
-    public string $labPatientId = '';
-
-    public string $labToothNumber = '';
-
-    public string $labMaterial = 'Zirconia Crown';
-
-    public string $labShade = 'A2';
-
-    public string $labName = '';
-
-    public string $labWhatsapp = '';
-
-    public string $labDueDate = '';
-
-    public string $labNotes = '';
-
-    public string $flashMessage = '';
+    use InteractsWithDentalClinic,
+        ManagesDentalCloseout,
+        ManagesDentalExpenses,
+        ManagesDentalLabOrders,
+        ManagesDentalPayments,
+        WithPagination;
 
     public function mount(): void
     {
         $this->labDueDate = now()->addDays(5)->toDateString();
-    }
-
-    public function openCollectModal(int $installmentId): void
-    {
-        $ctx = $this->context('finance');
-        $inst = DentalInstallment::forClinic($ctx->clinic)->findOrFail($installmentId);
-
-        $this->collectingInstallmentId = $inst->id;
-        $this->collectAmount = number_format($inst->remaining_amount, 2, '.', '');
-        $this->collectMethod = 'cash';
-        $this->collectNotes = '';
-        $this->paymentError = '';
-    }
-
-    public function confirmCollection(DentalTreatmentPlanService $planService): void
-    {
-        $ctx = $this->context('finance');
-
-        if (! $this->collectingInstallmentId) {
-            return;
-        }
-
-        $inst = DentalInstallment::forClinic($ctx->clinic)->findOrFail($this->collectingInstallmentId);
-
-        try {
-            $planService->collectPayment(
-                $inst,
-                (float) $this->collectAmount,
-                $this->collectMethod,
-                Auth::user(),
-                $this->collectNotes ?: null
-            );
-
-            $this->collectingInstallmentId = null;
-            $this->paymentError = '';
-            $this->flashMessage = __('dental.settings.saved');
-        } catch (ValidationException $e) {
-            $this->paymentError = collect($e->errors())->flatten()->first() ?? 'Invalid payment.';
-        }
-    }
-
-    public function createLabOrder(): void
-    {
-        $ctx = $this->context('finance');
-
-        $this->validate([
-            'labPatientId' => ['required', 'integer'],
-            'labToothNumber' => ['nullable', 'integer', DentalToothRecord::fdiRule()],
-            'labMaterial' => ['required', 'string', 'max:120'],
-            'labName' => ['required', 'string', 'max:160'],
-            'labShade' => ['nullable', 'string', 'max:32'],
-            'labWhatsapp' => ['nullable', 'string', 'max:40'],
-            'labDueDate' => ['nullable', 'date'],
-        ]);
-
-        $patient = $ctx->clinicPatientsQuery()->findOrFail((int) $this->labPatientId);
-        $doctor = $ctx->resolveDoctorForUser(Auth::user());
-
-        DentalLabOrder::create([
-            'hospital_id' => $ctx->clinicId(),
-            'patient_id' => $patient->id,
-            'doctor_id' => $doctor?->id,
-            'tooth_number' => $this->labToothNumber !== '' ? (int) $this->labToothNumber : null,
-            'material' => $this->labMaterial,
-            'shade' => $this->labShade !== '' ? strtoupper($this->labShade) : null,
-            'lab_name' => $this->labName,
-            'lab_whatsapp' => $this->labWhatsapp !== '' ? $this->labWhatsapp : null,
-            'due_date' => $this->labDueDate !== '' ? $this->labDueDate : null,
-            'status' => DentalLabOrderStatus::Sent->value,
-            'notes' => $this->labNotes !== '' ? $this->labNotes : null,
-        ]);
-
-        $this->showLabModal = false;
-        $this->labPatientId = '';
-        $this->labToothNumber = '';
-        $this->labNotes = '';
-        $this->activeTab = 'labs';
-        $this->flashMessage = __('dental.settings.saved');
-    }
-
-    public function updateLabStatus(int $orderId, string $status): void
-    {
-        if (! in_array($status, DentalLabOrderStatus::values(), true)) {
-            return;
-        }
-
-        $ctx = $this->context('finance');
-        $order = DentalLabOrder::forClinic($ctx->clinic)->findOrFail($orderId);
-        $order->update([
-            'status' => $status,
-            'status_updated_at' => now(),
-        ]);
-        $this->flashMessage = __('dental.lab_statuses.'.$status);
+        $this->chargeDueDate = today()->toDateString();
+        $this->closeoutDate = today()->toDateString();
+        $this->expenseMonth = now()->format('Y-m');
+        $this->expenseDate = today()->toDateString();
     }
 
     public function render()
@@ -155,48 +38,63 @@ class FinanceAndLabs extends Component
         $clinic = $ctx->clinic;
         $locale = $this->applyDentalLocale();
 
-        $installments = DentalInstallment::with(['patient', 'treatmentPlan'])
-            ->forClinic($clinic)
-            ->orderByRaw("CASE WHEN status = 'paid' THEN 1 ELSE 0 END")
-            ->orderBy('due_date')
-            ->limit(100)
-            ->get()
-            ->map(fn (DentalInstallment $inst) => [
-                'model' => $inst,
-                'wa_receipt' => WhatsAppLink::paymentReceipt($inst, $clinic, $locale),
-                'wa_review' => $inst->patient ? WhatsAppLink::postVisitReview($inst->patient, $clinic, $locale) : null,
-            ]);
+        $installmentsData = $this->buildInstallmentsData($ctx, $locale);
+        $labsData = $this->buildLabOrdersData($ctx, $locale);
 
-        $labOrders = DentalLabOrder::with(['patient', 'doctor.user'])
-            ->forClinic($clinic)
-            ->orderByDesc('id')
-            ->limit(100)
-            ->get()
-            ->map(function (DentalLabOrder $order) use ($clinic, $locale) {
-                $url = $order->tracking_url;
+        $modalSearch = trim($this->modalPatientSearch);
+        $patients = $ctx->clinicPatientsQuery()
+            ->when($modalSearch !== '', function ($query) use ($modalSearch) {
+                $query->where(function ($sub) use ($modalSearch) {
+                    $sub->where('name', 'like', "%{$modalSearch}%")
+                        ->orWhere('phone', 'like', "%{$modalSearch}%")
+                        ->orWhere('email', 'like', "%{$modalSearch}%");
+                });
+            })
+            ->orderBy('name')
+            ->limit(25)
+            ->get(['id', 'name', 'phone']);
 
-                return [
-                    'model' => $order,
-                    'tracking_url' => $url,
-                    'wa_lab' => WhatsAppLink::labOrderTracking($order, $clinic, $url, $locale),
-                ];
-            });
+        foreach ([$this->chargePatientId, $this->labPatientId] as $selectedId) {
+            if ($selectedId !== '' && ! $patients->contains('id', (int) $selectedId)) {
+                $found = $ctx->clinicPatientsQuery()->whereKey((int) $selectedId)->first(['id', 'name', 'phone']);
+                if ($found) {
+                    $patients->prepend($found);
+                }
+            }
+        }
 
-        $totalCollected = (float) DentalInstallment::forClinic($clinic)->sum('paid_amount');
+        $procedures = DentalProcedure::forClinic($clinic)->active()->orderBy('sort_order')->get();
+
+        $closeoutReport = $this->buildCloseoutReport($ctx);
+
+        $expensesPaginator = null;
+        $monthlyPnl = null;
+        if ($this->activeTab === 'expenses') {
+            $expensesData = $this->buildExpensesData($ctx);
+            $expensesPaginator = $expensesData['paginator'];
+            $monthlyPnl = $expensesData['pnl'];
+        }
+
+        $totalCollected = (float) DentalInstallment::forClinic($clinic)->where('status', '!=', 'voided')->sum('paid_amount');
         $totalOutstanding = DentalInstallment::outstandingTotal($clinic);
         $activeLabs = DentalLabOrder::forClinic($clinic)->where('status', '!=', DentalLabOrderStatus::Ready->value)->count();
         $readyLabs = DentalLabOrder::forClinic($clinic)->where('status', DentalLabOrderStatus::Ready->value)->count();
-        $patients = $ctx->clinicPatientsQuery()->orderBy('name')->limit(150)->get(['id', 'name', 'phone']);
 
         return view('livewire.dental.finance-and-labs', [
             'clinic' => $clinic,
-            'installments' => $installments,
-            'labOrders' => $labOrders,
+            'installmentsPaginator' => $installmentsData['paginator'],
+            'installments' => $installmentsData['rows'],
+            'labOrdersPaginator' => $labsData['paginator'],
+            'labOrders' => $labsData['rows'],
+            'expensesPaginator' => $expensesPaginator,
+            'monthlyPnl' => $monthlyPnl,
             'totalCollected' => $totalCollected,
             'totalOutstanding' => $totalOutstanding,
             'activeLabs' => $activeLabs,
             'readyLabs' => $readyLabs,
             'patients' => $patients,
+            'procedures' => $procedures,
+            'closeoutReport' => $closeoutReport,
         ]);
     }
 }

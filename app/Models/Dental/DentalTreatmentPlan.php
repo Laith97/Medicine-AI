@@ -19,16 +19,24 @@ class DentalTreatmentPlan extends Model
         'patient_id',
         'doctor_id',
         'title',
+        'option_group_id',
+        'option_label',
         'status',
+        'is_accepted',
+        'accepted_at',
         'total_amount',
         'discount_amount',
+        'tax_amount',
         'net_amount',
         'notes',
     ];
 
     protected $casts = [
+        'is_accepted' => 'boolean',
+        'accepted_at' => 'datetime',
         'total_amount' => 'decimal:2',
         'discount_amount' => 'decimal:2',
+        'tax_amount' => 'decimal:2',
         'net_amount' => 'decimal:2',
     ];
 

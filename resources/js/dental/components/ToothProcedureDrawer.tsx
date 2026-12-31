@@ -18,6 +18,7 @@ interface Props {
     shade: string;
     surface: string;
     status: ToothStatus;
+    phase: 1 | 2 | 3;
     notes: string;
     saving: boolean;
     error: string | null;
@@ -28,6 +29,7 @@ interface Props {
     onShadeChange: (val: string) => void;
     onSurfaceChange: (val: string) => void;
     onStatusChange: (val: ToothStatus) => void;
+    onPhaseChange: (val: 1 | 2 | 3) => void;
     onNotesChange: (val: string) => void;
     onSubmit: (e: React.FormEvent) => void;
     onRecordStatusChange: (record: ToothRecord, newStatus: ToothStatus) => void;
@@ -68,6 +70,7 @@ export const ToothProcedureDrawer: React.FC<Props> = ({
     shade,
     surface,
     status,
+    phase,
     notes,
     saving,
     error,
@@ -78,6 +81,7 @@ export const ToothProcedureDrawer: React.FC<Props> = ({
     onShadeChange,
     onSurfaceChange,
     onStatusChange,
+    onPhaseChange,
     onNotesChange,
     onSubmit,
     onRecordStatusChange,
@@ -243,8 +247,8 @@ export const ToothProcedureDrawer: React.FC<Props> = ({
                                                 onClick={() => onSurfaceChange(toggleSurfaceCode(surface, sf))}
                                                 className={`w-8 h-8 rounded-lg border text-xs font-bold transition ${
                                                     active
-                                                        ? 'bg-sky-600 text-white border-sky-600 shadow-sm'
-                                                        : 'bg-white text-slate-600 border-slate-200 hover:border-sky-400'
+                                                        ? 'bg-primary-600 text-white border-primary-600 shadow-sm'
+                                                        : 'bg-white text-slate-600 border-slate-200 hover:border-primary-400'
                                                 }`}
                                             >
                                                 {sf}
@@ -276,6 +280,29 @@ export const ToothProcedureDrawer: React.FC<Props> = ({
                                     <option value="in_progress">{toothStatusLabel('in_progress', isAr)}</option>
                                     <option value="completed">{toothStatusLabel('completed', isAr)}</option>
                                 </select>
+                            </div>
+                            <div className="sm:col-span-12 flex flex-wrap items-center gap-1.5">
+                                <span className="text-[11px] font-semibold text-slate-600 me-1">
+                                    {isAr ? 'المرحلة:' : 'Phase:'}
+                                </span>
+                                {([1, 2, 3] as const).map((p) => (
+                                    <button
+                                        key={p}
+                                        type="button"
+                                        onClick={() => onPhaseChange(p)}
+                                        className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition ${
+                                            phase === p
+                                                ? 'bg-slate-900 text-white border-slate-900'
+                                                : 'bg-white text-slate-600 border-slate-200 hover:border-slate-400'
+                                        }`}
+                                    >
+                                        {p === 1
+                                            ? (isAr ? 'مرحلة 1: عاجل' : 'Phase 1: Urgent')
+                                            : p === 2
+                                                ? (isAr ? 'مرحلة 2: علاجي' : 'Phase 2: Restorative')
+                                                : (isAr ? 'مرحلة 3: تجميلي' : 'Phase 3: Cosmetic')}
+                                    </button>
+                                ))}
                             </div>
                         </div>
 

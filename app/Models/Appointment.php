@@ -90,6 +90,7 @@ class Appointment extends Model
         'appointment_number',
         'appointment_end',
         'reason',
+        'chair_id',
         'symptoms',
         'doctor_notes',
         'patient_notes',
@@ -166,6 +167,11 @@ class Appointment extends Model
     public function doctor()
     {
         return $this->belongsTo(Doctor::class);
+    }
+
+    public function chair()
+    {
+        return $this->belongsTo(\App\Models\Dental\DentalChair::class, 'chair_id');
     }
 
     /**

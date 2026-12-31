@@ -7,6 +7,8 @@
     $plan = $payload['plan'] ?? [];
     $summary = $payload['installments_summary'] ?? [];
     $allergies = $payload['patient']['allergies'] ?? [];
+    $isCompare = ! empty($compareMode) && isset($allPlans) && $allPlans->isNotEmpty();
+    $phaseGroups = collect($records)->groupBy(fn ($r) => (int) ($r['phase'] ?? 1))->sortKeys();
 @endphp
 <!DOCTYPE html>
 <html lang="{{ $activeLocale }}" dir="{{ $isRtl ? 'rtl' : 'ltr' }}">
@@ -247,69 +249,126 @@
             </div>
         </div>
 
-        <h2>{{ __('dental.print_plan.title', [], $activeLocale) }}</h2>
-        @if(empty($records))
-            <div class="empty">{{ __('dental.print_plan.no_items', [], $activeLocale) }}</div>
+        @if($isCompare)
+            <h2>{{ __('dental.print_plan.compare_title', [], $activeLocale) }}</h2>
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-bottom: 18px;">
+                @foreach($allPlans as $opt)
+                    @php
+                        $statusBadge = $opt->is_accepted
+                            ? __('dental.print_plan.option_accepted', [], $activeLocale)
+                            : ($opt->status === 'declined'
+                                ? __('dental.print_plan.option_declined', [], $activeLocale)
+                                : __('dental.print_plan.option_draft', [], $activeLocale));
+                    @endphp
+                    <div style="border: 2px solid {{ $opt->is_accepted ? '#059669' : '#e2e8f0' }}; border-radius: 12px; padding: 14px; background: {{ $opt->is_accepted ? '#ecfdf5' : '#f8fafc' }};">
+                        <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:8px;">
+                            <strong style="font-size:14px;">{{ $opt->option_label ?: $opt->title }}</strong>
+                            <span class="badge" style="background:{{ $opt->is_accepted ? '#d1fae5' : '#e2e8f0' }}; color:{{ $opt->is_accepted ? '#065f46' : '#334155' }};">{{ $statusBadge }}</span>
+                        </div>
+                        <div class="muted" style="margin-bottom:8px;">{{ $opt->title }}</div>
+                        <ul style="margin:0 0 10px; padding-inline-start:18px; font-size:12px;">
+                            @foreach($opt->toothRecords as $rec)
+                                <li style="margin-bottom:4px;">
+                                    <strong>#{{ $rec->tooth_number }}</strong> —
+                                    {{ $rec->procedure?->localizedName($activeLocale) ?? $rec->procedure_name_snapshot }}
+                                    <span class="num">({{ number_format((float) $rec->price, 2) }})</span>
+                                </li>
+                            @endforeach
+                        </ul>
+                        <div style="border-top:1px solid #cbd5e1; padding-top:8px; font-size:14px; font-weight:700; display:flex; justify-content:space-between;">
+                            <span>{{ __('dental.print_plan.net_total', [], $activeLocale) }}</span>
+                            <span class="num" style="color:#DE6262;">{{ number_format((float) $opt->net_amount, 2) }} {{ $currency }}</span>
+                        </div>
+                        @if((float) ($opt->tax_amount ?? 0) > 0)
+                            <div class="muted" style="margin-top:4px; display:flex; justify-content:space-between;">
+                                <span>{{ __('dental.print_plan.tax', [], $activeLocale) }}</span>
+                                <span class="num">{{ number_format((float) $opt->tax_amount, 2) }} {{ $currency }}</span>
+                            </div>
+                        @endif
+                    </div>
+                @endforeach
+            </div>
         @else
-            <table>
-                <thead>
-                    <tr>
-                        <th>{{ __('dental.print_plan.tooth', [], $activeLocale) }}</th>
-                        <th>{{ __('dental.print_plan.procedure', [], $activeLocale) }}</th>
-                        <th>{{ __('dental.print_plan.shade', [], $activeLocale) }}</th>
-                        <th>{{ __('dental.print_plan.surface', [], $activeLocale) }}</th>
-                        <th>{{ __('dental.print_plan.status', [], $activeLocale) }}</th>
-                        <th>{{ __('dental.print_plan.price', [], $activeLocale) }}</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach($records as $rec)
-                        <tr>
-                            <td class="num"><strong>#{{ $rec['tooth_number'] }}</strong></td>
-                            <td>
-                                {{ $rec['procedure_name'] }}
-                                @if(!empty($rec['notes']))
-                                    <div class="muted">{{ $rec['notes'] }}</div>
-                                @endif
-                            </td>
-                            <td>{{ $rec['shade'] ?: '—' }}</td>
-                            <td>{{ $rec['surface'] ?: '—' }}</td>
-                            <td>
-                                <span class="badge badge-{{ $rec['status'] }}">
-                                    {{ __('dental.tooth_statuses.' . $rec['status'], [], $activeLocale) }}
-                                </span>
-                            </td>
-                            <td class="num"><strong>{{ number_format((float) $rec['price'], 2) }} {{ $currency }}</strong></td>
-                        </tr>
-                    @endforeach
-                </tbody>
-            </table>
-        @endif
+            <h2>{{ __('dental.print_plan.title', [], $activeLocale) }} — {{ $plan['option_label'] ?? $plan['title'] ?? '' }}</h2>
+            @if(empty($records))
+                <div class="empty">{{ __('dental.print_plan.no_items', [], $activeLocale) }}</div>
+            @else
+                @foreach($phaseGroups as $phaseNum => $phaseRecords)
+                    @php
+                        $pKey = in_array((int) $phaseNum, [1, 2, 3], true) ? (int) $phaseNum : 1;
+                        $phaseSubtotal = $phaseRecords->sum(fn ($r) => (float) $r['price']);
+                    @endphp
+                    <h3 style="font-size:13px; margin:16px 0 8px; color:#0F172A;">
+                        {{ __('dental.print_plan.phase_' . $pKey, [], $activeLocale) }}
+                        <span class="muted" style="margin-inline-start:8px;">({{ __('dental.print_plan.phase_subtotal', [], $activeLocale) }}: {{ number_format($phaseSubtotal, 2) }} {{ $currency }})</span>
+                    </h3>
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>{{ __('dental.print_plan.tooth', [], $activeLocale) }}</th>
+                                <th>{{ __('dental.print_plan.procedure', [], $activeLocale) }}</th>
+                                <th>{{ __('dental.print_plan.shade', [], $activeLocale) }}</th>
+                                <th>{{ __('dental.print_plan.surface', [], $activeLocale) }}</th>
+                                <th>{{ __('dental.print_plan.status', [], $activeLocale) }}</th>
+                                <th>{{ __('dental.print_plan.price', [], $activeLocale) }}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach($phaseRecords as $rec)
+                                <tr>
+                                    <td class="num"><strong>#{{ $rec['tooth_number'] }}</strong></td>
+                                    <td>
+                                        {{ $rec['procedure_name'] }}
+                                        @if(!empty($rec['notes']))
+                                            <div class="muted">{{ $rec['notes'] }}</div>
+                                        @endif
+                                    </td>
+                                    <td>{{ $rec['shade'] ?: '—' }}</td>
+                                    <td>{{ $rec['surface'] ?: '—' }}</td>
+                                    <td>
+                                        <span class="badge badge-{{ $rec['status'] }}">
+                                            {{ __('dental.tooth_statuses.' . $rec['status'], [], $activeLocale) }}
+                                        </span>
+                                    </td>
+                                    <td class="num"><strong>{{ number_format((float) $rec['price'], 2) }} {{ $currency }}</strong></td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                @endforeach
+            @endif
 
-        <div class="summary-wrap">
-            <div class="summary-box">
-                <div class="summary-row">
-                    <span>{{ __('dental.print_plan.subtotal', [], $activeLocale) }}</span>
-                    <span class="num">{{ number_format((float) ($plan['total_amount'] ?? 0), 2) }} {{ $currency }}</span>
-                </div>
-                <div class="summary-row">
-                    <span>{{ __('dental.print_plan.discount', [], $activeLocale) }}</span>
-                    <span class="num">{{ number_format((float) ($plan['discount_amount'] ?? 0), 2) }} {{ $currency }}</span>
-                </div>
-                <div class="summary-row total">
-                    <span>{{ __('dental.print_plan.net_total', [], $activeLocale) }}</span>
-                    <span class="num val">{{ number_format((float) ($plan['net_total'] ?? $plan['net_amount'] ?? 0), 2) }} {{ $currency }}</span>
-                </div>
-                <div class="summary-row" style="color:#047857;">
-                    <span>{{ __('dental.print_plan.paid', [], $activeLocale) }}</span>
-                    <span class="num">{{ number_format((float) ($summary['paid_total'] ?? 0), 2) }} {{ $currency }}</span>
-                </div>
-                <div class="summary-row" style="color:#b45309;">
-                    <span>{{ __('dental.print_plan.remaining', [], $activeLocale) }}</span>
-                    <span class="num">{{ number_format((float) ($summary['remaining_total'] ?? 0), 2) }} {{ $currency }}</span>
+            <div class="summary-wrap">
+                <div class="summary-box">
+                    <div class="summary-row">
+                        <span>{{ __('dental.print_plan.subtotal', [], $activeLocale) }}</span>
+                        <span class="num">{{ number_format((float) ($plan['total_amount'] ?? 0), 2) }} {{ $currency }}</span>
+                    </div>
+                    <div class="summary-row">
+                        <span>{{ __('dental.print_plan.discount', [], $activeLocale) }}</span>
+                        <span class="num">{{ number_format((float) ($plan['discount_amount'] ?? 0), 2) }} {{ $currency }}</span>
+                    </div>
+                    @if((float) ($plan['tax_amount'] ?? 0) > 0)
+                        <div class="summary-row">
+                            <span>{{ __('dental.print_plan.tax', [], $activeLocale) }}</span>
+                            <span class="num">{{ number_format((float) ($plan['tax_amount'] ?? 0), 2) }} {{ $currency }}</span>
+                        </div>
+                    @endif
+                    <div class="summary-row total">
+                        <span>{{ __('dental.print_plan.net_total', [], $activeLocale) }}</span>
+                        <span class="num val">{{ number_format((float) ($plan['net_total'] ?? $plan['net_amount'] ?? 0), 2) }} {{ $currency }}</span>
+                    </div>
+                    <div class="summary-row" style="color:#047857;">
+                        <span>{{ __('dental.print_plan.paid', [], $activeLocale) }}</span>
+                        <span class="num">{{ number_format((float) ($summary['paid_total'] ?? 0), 2) }} {{ $currency }}</span>
+                    </div>
+                    <div class="summary-row" style="color:#b45309;">
+                        <span>{{ __('dental.print_plan.remaining', [], $activeLocale) }}</span>
+                        <span class="num">{{ number_format((float) ($summary['remaining_total'] ?? 0), 2) }} {{ $currency }}</span>
+                    </div>
                 </div>
             </div>
-        </div>
+        @endif
 
         <div class="footer">
             {{ __('dental.print_plan.footer_note', ['clinic' => $clinic->name], $activeLocale) }}

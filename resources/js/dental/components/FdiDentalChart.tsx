@@ -53,6 +53,7 @@ export const FdiDentalChart: React.FC<Props> = ({ initialState }) => {
     const [shade, setShade] = useState<string>('');
     const [surface, setSurface] = useState<string>('');
     const [status, setStatus] = useState<ToothStatus>('planned');
+    const [phase, setPhase] = useState<1 | 2 | 3>(1);
     const [notes, setNotes] = useState<string>('');
 
     // Sync installments modal
@@ -118,6 +119,7 @@ export const FdiDentalChart: React.FC<Props> = ({ initialState }) => {
         setShade('');
         setSurface('');
         setStatus('planned');
+        setPhase(1);
         setNotes('');
     };
 
@@ -141,6 +143,8 @@ export const FdiDentalChart: React.FC<Props> = ({ initialState }) => {
                 body: JSON.stringify({
                     tooth_number: selectedTooth,
                     procedure_id: procedureId,
+                    treatment_plan_id: state.plan.id,
+                    phase,
                     price: Number(price) || 0,
                     shade: shade || null,
                     surface: surface || null,
@@ -237,6 +241,64 @@ export const FdiDentalChart: React.FC<Props> = ({ initialState }) => {
             }
         } catch {
             showToastMessage(isAr ? 'تعذر حذف نتيجة الفحص.' : 'Could not remove exam finding.');
+        }
+    };
+
+    const handleSwitchPlan = async (planId: number) => {
+        try {
+            const res = await fetch(`${state.endpoints.state}?plan_id=${planId}`, {
+                headers: { Accept: 'application/json' },
+            });
+            const json = (await res.json()) as ChartState;
+            if (res.ok && json.plan) {
+                setState(json);
+                setDiscountInput(String(json.plan.discount_amount ?? 0));
+            }
+        } catch {
+            showToastMessage(isAr ? 'تعذر تبديل الخطة.' : 'Could not switch plan.');
+        }
+    };
+
+    const handleCreatePlanOption = async (payload: { title: string; option_label: string; clone: boolean }) => {
+        if (!state.endpoints.createPlanOption) return;
+        setSaving(true);
+        try {
+            const res = await fetch(state.endpoints.createPlanOption, {
+                method: 'POST',
+                headers: jsonHeaders(),
+                body: JSON.stringify({
+                    title: payload.title,
+                    option_label: payload.option_label,
+                    clone_from_plan_id: payload.clone ? state.plan.id : null,
+                }),
+            });
+            const json = (await res.json()) as ChartApiResponse;
+            if (res.ok && json.success && json.state) {
+                setState(json.state);
+                setDiscountInput(String(json.state.plan.discount_amount ?? 0));
+                showToastMessage(isAr ? 'تم إنشاء خيار جديد للخطة.' : 'New plan option created.');
+            }
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    const handleAcceptPlan = async (planId: number) => {
+        if (!state.endpoints.acceptPlanBase) return;
+        setSaving(true);
+        try {
+            const res = await fetch(`${state.endpoints.acceptPlanBase}/${planId}/accept`, {
+                method: 'POST',
+                headers: jsonHeaders(),
+            });
+            const json = (await res.json()) as ChartApiResponse;
+            if (res.ok && json.success && json.state) {
+                setState(json.state);
+                setDiscountInput(String(json.state.plan.discount_amount ?? 0));
+                showToastMessage(isAr ? 'تم اعتماد الخطة وتحديث الفوترة.' : 'Plan accepted & ledger updated.');
+            }
+        } finally {
+            setSaving(false);
         }
     };
 
@@ -381,6 +443,18 @@ export const FdiDentalChart: React.FC<Props> = ({ initialState }) => {
                 </div>
             )}
 
+            {(state.patient.medical_red_flags?.length ?? 0) > 0 && (
+                <div className="rounded-xl bg-amber-50 border border-amber-200 px-4 py-2.5 text-sm text-amber-900 flex flex-wrap items-center gap-2">
+                    <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                    <span className="font-bold">{isAr ? 'تنبيهات طبية هامة:' : 'Medical Red Flags:'}</span>
+                    {(state.patient.medical_red_flags ?? []).map((flag) => (
+                        <span key={flag} className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-xs font-semibold">
+                            {flag.replace(/_/g, ' ')}
+                        </span>
+                    ))}
+                </div>
+            )}
+
             <VoiceDentalDictation
                 state={state}
                 csrfToken={csrfToken}
@@ -448,7 +522,7 @@ export const FdiDentalChart: React.FC<Props> = ({ initialState }) => {
                                     disabled={webglUnavailable}
                                     className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold transition disabled:opacity-40 ${
                                         viewMode === 'scan'
-                                            ? 'bg-sky-600 text-white shadow-sm'
+                                            ? 'bg-primary-600 text-white shadow-sm'
                                             : 'text-slate-600 hover:text-slate-900'
                                     }`}
                                 >
@@ -552,6 +626,7 @@ export const FdiDentalChart: React.FC<Props> = ({ initialState }) => {
                             shade={shade}
                             surface={surface}
                             status={status}
+                            phase={phase}
                             notes={notes}
                             saving={saving}
                             error={error}
@@ -562,6 +637,7 @@ export const FdiDentalChart: React.FC<Props> = ({ initialState }) => {
                             onShadeChange={setShade}
                             onSurfaceChange={setSurface}
                             onStatusChange={setStatus}
+                            onPhaseChange={setPhase}
                             onNotesChange={setNotes}
                             onSubmit={(e) => { void handleAddRecord(e); }}
                             onRecordStatusChange={(rec, st) => { void handleStatusChange(rec, st); }}
@@ -590,6 +666,9 @@ export const FdiDentalChart: React.FC<Props> = ({ initialState }) => {
                         onFirstDueDateChange={setFirstDueDate}
                         onSyncSubmit={(e) => { void handleSyncInstallments(e); }}
                         onBeforePrintPlan={handleBeforePrintPlan}
+                        onSwitchPlan={(id) => { void handleSwitchPlan(id); }}
+                        onCreatePlanOption={handleCreatePlanOption}
+                        onAcceptPlan={(id) => { void handleAcceptPlan(id); }}
                     />
                 </div>
             </div>

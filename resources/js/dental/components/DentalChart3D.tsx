@@ -220,7 +220,7 @@ const DentalChart3D: React.FC<DentalChart3DProps> = ({
                             onClick={() => handleArchFilter(item.id)}
                             className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition ${
                                 archFilter === item.id
-                                    ? 'bg-sky-500 text-white shadow-sm'
+                                    ? 'bg-primary-500 text-white shadow-sm'
                                     : 'text-slate-300 hover:text-white'
                             }`}
                         >
@@ -299,7 +299,7 @@ const DentalChart3D: React.FC<DentalChart3DProps> = ({
                         title={isAr ? 'إظهار/إخفاء أرقام FDI' : 'Toggle FDI Labels'}
                         className={`p-1.5 rounded-lg border text-xs transition ${
                             showLabels
-                                ? 'bg-sky-500/20 border-sky-400/50 text-sky-300'
+                                ? 'bg-primary-500/20 border-primary-400/50 text-primary-300'
                                 : 'bg-slate-800/80 border-slate-700/70 text-slate-400 hover:text-white'
                         }`}
                     >
@@ -384,12 +384,12 @@ const DentalChart3D: React.FC<DentalChart3DProps> = ({
                                     }}
                                     className={`pointer-events-auto absolute inline-flex items-center gap-0.5 px-1.5 py-[1px] rounded-full text-[9px] font-bold leading-none border transition backdrop-blur-sm ${
                                         lbl.isSelected
-                                            ? 'bg-sky-500 text-white border-sky-300 shadow-md shadow-sky-500/40 scale-110 z-20 opacity-100'
+                                            ? 'bg-primary-500 text-white border-primary-300 shadow-md shadow-primary-500/40 scale-110 z-20 opacity-100'
                                             : lbl.isHovered
                                                 ? 'bg-slate-700 text-white border-slate-400 z-10 opacity-100'
                                                 : lbl.isMissing
                                                     ? 'bg-slate-900/70 text-slate-400 border-slate-600/70 border-dashed'
-                                                    : 'bg-slate-950/75 text-slate-200 border-slate-700/80 hover:border-sky-400'
+                                                    : 'bg-slate-950/75 text-slate-200 border-slate-700/80 hover:border-primary-400'
                                     } ${!lbl.isSelected && !lbl.isHovered && lbl.dimmed ? 'opacity-25 hover:opacity-100' : ''}`}
                                 >
                                     <span>{lbl.tooth}</span>
@@ -434,7 +434,7 @@ const DentalChart3D: React.FC<DentalChart3DProps> = ({
                         style={tooltipStyle}
                         className="pointer-events-none absolute z-30 max-w-[235px] rounded-xl bg-slate-950/95 border border-slate-700 px-3 py-2 text-xs text-slate-100 shadow-xl backdrop-blur-md"
                     >
-                        <div className="flex items-center gap-1.5 font-bold text-sky-300">
+                        <div className="flex items-center gap-1.5 font-bold text-primary-300">
                             <span>#{hoveredInfo.tooth}</span>
                             <span className="text-slate-200 font-semibold truncate">
                                 {getToothName(hoveredInfo.tooth, isAr)}
@@ -477,7 +477,7 @@ const DentalChart3D: React.FC<DentalChart3DProps> = ({
 
                 {/* Live Shade Preview Badge */}
                 {selectedTooth !== null && previewShade && (
-                    <div className="pointer-events-none absolute top-3 end-3 rounded-lg bg-slate-950/80 border border-sky-400/40 px-2.5 py-1 text-[11px] font-semibold text-sky-200 backdrop-blur-sm">
+                    <div className="pointer-events-none absolute top-3 end-3 rounded-lg bg-slate-950/80 border border-primary-400/40 px-2.5 py-1 text-[11px] font-semibold text-primary-200 backdrop-blur-sm">
                         {isAr ? `معاينة اللون على #${selectedTooth}: ${previewShade}` : `Shade preview on #${selectedTooth}: ${previewShade}`}
                     </div>
                 )}
@@ -496,9 +496,9 @@ const DentalChart3D: React.FC<DentalChart3DProps> = ({
                         step={0.02}
                         value={jawOpen}
                         onChange={(e) => setJawOpen(Number(e.target.value))}
-                        className="flex-1 h-1.5 accent-sky-400 cursor-pointer"
+                        className="flex-1 h-1.5 accent-primary-400 cursor-pointer"
                     />
-                    <span className="w-8 text-end tabular-nums text-sky-300 font-semibold">
+                    <span className="w-8 text-end tabular-nums text-primary-300 font-semibold">
                         {Math.round(jawOpen * 100)}%
                     </span>
                 </label>

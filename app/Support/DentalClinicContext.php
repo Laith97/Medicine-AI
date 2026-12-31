@@ -148,8 +148,16 @@ class DentalClinicContext
             return $this->clinicDoctors()->first();
         }
 
+        $clinicDoctorIds = $this->clinicDoctorIds();
+
+        // Check the user's own Doctor profile first (supports Associate Dentists & Hygienists).
+        $ownDoctor = $user->doctor;
+        if ($ownDoctor && in_array((int) $ownDoctor->id, $clinicDoctorIds, true)) {
+            return $ownDoctor;
+        }
+
         $effective = $user->getEffectiveDoctor();
-        if ($effective && in_array((int) $effective->id, $this->clinicDoctorIds(), true)) {
+        if ($effective && in_array((int) $effective->id, $clinicDoctorIds, true)) {
             return $effective;
         }
 

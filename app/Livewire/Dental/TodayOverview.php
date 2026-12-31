@@ -24,6 +24,16 @@ class TodayOverview extends Component
         }
     }
 
+    public function convertGuestToPatient(int $appointmentId): void
+    {
+        $this->applyDentalLocale();
+
+        $patient = $this->convertGuestAppointment($appointmentId);
+        if ($patient) {
+            $this->feedback = __('dental.appointments.guest_converted', ['name' => $patient->name]);
+        }
+    }
+
     public function render()
     {
         $ctx = $this->context('dashboard');

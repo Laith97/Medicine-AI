@@ -21,10 +21,24 @@ export interface ToothRecord {
     procedure_category?: string | null;
     color_code: string;
     status: ToothStatus;
+    phase?: 1 | 2 | 3;
     price: number;
     shade: string | null;
     notes: string | null;
     created_at?: string;
+}
+
+export interface TreatmentPlanSummary {
+    id: number;
+    title: string;
+    option_label: string;
+    option_group_id: string | null;
+    status: string;
+    is_accepted: boolean;
+    total_amount: number;
+    discount_amount: number;
+    net_amount: number;
+    items_count: number;
 }
 
 export interface ToothFinding {
@@ -99,6 +113,7 @@ export interface ChartState {
         date_of_birth?: string | null;
         age?: number | null;
         allergies: string[];
+        medical_red_flags?: string[];
     };
     chart: {
         id: number;
@@ -108,11 +123,16 @@ export interface ChartState {
     plan: {
         id: number;
         title: string;
+        option_label?: string;
+        option_group_id?: string | null;
         status: string;
+        is_accepted?: boolean;
         total_amount: number;
         discount_amount: number;
         net_amount: number;
     };
+    plans?: TreatmentPlanSummary[];
+    phase_totals?: Record<string, number>;
     installments_summary: {
         count: number;
         paid_total: number;
@@ -133,10 +153,13 @@ export interface ChartState {
         deleteFindingBase?: string;
         chartSettings: string;
         syncInstallments: string;
+        createPlanOption?: string;
+        acceptPlanBase?: string;
         voiceParse: string;
         voiceApply: string;
         labOrderStore: string;
         printTreatmentPlan?: string;
+        comparePlansUrl?: string;
         patientProfileUrl?: string;
         financeUrl: string;
         settingsUrl?: string;

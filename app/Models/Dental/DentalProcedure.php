@@ -17,6 +17,7 @@ class DentalProcedure extends Model
         'name_ar',
         'name_en',
         'category',
+        'cdt_code',
         'default_price',
         'color_code',
         'is_active',

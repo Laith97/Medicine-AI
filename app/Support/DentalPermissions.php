@@ -8,11 +8,15 @@ use App\Models\User;
 class DentalPermissions
 {
     public const RECEPTIONIST_ALLOWED = [
-        'dashboard', 'patients', 'appointments', 'finance', 'schedule', 'messages',
+        'dashboard', 'patients', 'appointments', 'finance', 'schedule', 'messages', 'recalls', 'consents',
+    ];
+
+    public const CLINICAL_STAFF_ALLOWED = [
+        'dashboard', 'patients', 'appointments', 'clinical', 'schedule', 'messages', 'recalls', 'consents', 'operations',
     ];
 
     public const OWNER_ONLY = [
-        'clinical', 'settings', 'analytics', 'staff', 'schedule.manage',
+        'settings', 'analytics', 'staff', 'schedule.manage',
     ];
 
     public const ALWAYS_ALLOWED = ['notifications', 'profile'];
@@ -36,8 +40,30 @@ class DentalPermissions
             return true;
         }
 
-        return $user->sub_user_role === DentalStaffRole::Receptionist->value
-            && in_array($feature, self::RECEPTIONIST_ALLOWED, true);
+        $role = (string) $user->sub_user_role;
+
+        if ($role === DentalStaffRole::Receptionist->value) {
+            return in_array($feature, self::RECEPTIONIST_ALLOWED, true);
+        }
+
+        if (in_array($role, [
+            DentalStaffRole::AssociateDentist->value,
+            DentalStaffRole::Hygienist->value,
+            DentalStaffRole::DentalAssistant->value,
+        ], true)) {
+            return in_array($feature, self::CLINICAL_STAFF_ALLOWED, true);
+        }
+
+        return false;
+    }
+
+    public static function canPrescribe(User $user): bool
+    {
+        if (! $user->isSubUser()) {
+            return true;
+        }
+
+        return $user->sub_user_role === DentalStaffRole::AssociateDentist->value;
     }
 
     /** @return array<int, string> */
@@ -46,6 +72,7 @@ class DentalPermissions
         return array_values(array_unique(array_merge(
             self::ALWAYS_ALLOWED,
             self::RECEPTIONIST_ALLOWED,
+            self::CLINICAL_STAFF_ALLOWED,
             self::OWNER_ONLY,
         )));
     }

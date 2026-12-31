@@ -13,6 +13,17 @@
         </a>
     </div>
 
+    <form method="GET" action="{{ route('dental.chart.index') }}" class="flex flex-wrap items-center gap-2">
+        <input type="text"
+               name="q"
+               value="{{ $search ?? '' }}"
+               placeholder="{{ __('dental.patients.search_placeholder') }}"
+               class="flex-1 min-w-[220px] rounded-xl border-slate-200 text-sm">
+        <button type="submit" class="px-4 py-2 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-sm font-semibold">
+            {{ __('dental.patients.search_btn') }}
+        </button>
+    </form>
+
     @if($patients->isEmpty())
         <div class="py-10 text-center space-y-3">
             <p class="text-sm text-slate-400">{{ __('dental.patients.no_patients') }}</p>
@@ -33,6 +44,12 @@
                 </a>
             @endforeach
         </div>
+
+        @if($patients->hasPages())
+            <div class="pt-3 border-t border-slate-100">
+                {{ $patients->links() }}
+            </div>
+        @endif
     @endif
 </div>
 @endsection

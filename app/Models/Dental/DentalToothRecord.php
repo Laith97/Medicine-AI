@@ -32,6 +32,8 @@ class DentalToothRecord extends Model
 
     public const SHADES = ['A1', 'A2', 'A3', 'A3.5', 'A4', 'B1', 'B2', 'B3', 'C1', 'C2', 'D2', 'BL1', 'BL2'];
 
+    public const PHASES = [1, 2, 3];
+
     protected $fillable = [
         'hospital_id',
         'dental_chart_id',
@@ -43,6 +45,7 @@ class DentalToothRecord extends Model
         'procedure_id',
         'procedure_name_snapshot',
         'status',
+        'phase',
         'price',
         'shade',
         'notes',
@@ -51,6 +54,7 @@ class DentalToothRecord extends Model
 
     protected $casts = [
         'tooth_number' => 'integer',
+        'phase' => 'integer',
         'price' => 'decimal:2',
         'completed_at' => 'datetime',
     ];

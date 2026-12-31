@@ -195,6 +195,11 @@ return Application::configure(basePath: dirname(__DIR__))
             ->withoutOverlapping()
             ->runInBackground()
             ->evenInMaintenanceMode();
+
+        // Send automated 24-hour dental appointment reminders every hour
+        $schedule->command('dental:send-reminders')
+            ->hourly()
+            ->withoutOverlapping();
     })
     ->withExceptions(function (Exceptions $exceptions) {
         //

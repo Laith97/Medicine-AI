@@ -146,14 +146,8 @@ class DentalNoteController extends Controller
 
     private function actingDoctorUserId(DentalClinicContext $context, ?User $user): ?int
     {
-        if ($user) {
-            $doctor = $user->getEffectiveDoctor();
-            if ($doctor && in_array((int) $doctor->id, $context->clinicDoctorIds(), true)) {
-                return (int) $doctor->user_id;
-            }
-        }
-
-        return $context->clinicDoctorUserIds()[0] ?? null;
+        return $context->resolveDoctorForUser($user)?->user_id
+            ?? ($context->clinicDoctorUserIds()[0] ?? null);
     }
 
     private function ensureClinicNote(DoctorNote $note, DentalClinicContext $context): void

@@ -18,15 +18,20 @@ class DentalInstallment extends Model
         'hospital_id',
         'patient_id',
         'treatment_plan_id',
+        'description',
         'installment_number',
         'total_installments',
         'total_amount',
+        'tax_amount',
         'paid_amount',
         'due_date',
         'paid_at',
+        'voided_at',
+        'void_reason',
         'status',
         'payment_method',
         'receipt_number',
+        'payment_token',
         'collected_by',
         'notes',
     ];
@@ -35,9 +40,11 @@ class DentalInstallment extends Model
         'installment_number' => 'integer',
         'total_installments' => 'integer',
         'total_amount' => 'decimal:2',
+        'tax_amount' => 'decimal:2',
         'paid_amount' => 'decimal:2',
         'due_date' => 'date',
         'paid_at' => 'datetime',
+        'voided_at' => 'datetime',
     ];
 
     public function patient(): BelongsTo
@@ -60,8 +67,31 @@ class DentalInstallment extends Model
         return $this->hasMany(DentalInstallmentPayment::class, 'dental_installment_id');
     }
 
+    public function creditNotes(): HasMany
+    {
+        return $this->hasMany(DentalCreditNote::class, 'dental_installment_id');
+    }
+
+    public function getPaymentLinkUrlAttribute(): string
+    {
+        if (empty($this->payment_token)) {
+            $this->forceFill(['payment_token' => \Illuminate\Support\Str::random(48)])->save();
+        }
+
+        return route('dental.pay.show', ['token' => $this->payment_token]);
+    }
+
+    public function getStatusLabelAttribute(): string
+    {
+        return $this->status ?: 'pending';
+    }
+
     public function getRemainingAmountAttribute(): float
     {
+        if ($this->status === 'voided') {
+            return 0.0;
+        }
+
         return max(0.0, round((float) $this->total_amount - (float) $this->paid_amount, 2));
     }
 
@@ -77,6 +107,7 @@ class DentalInstallment extends Model
 
         $row = static::query()
             ->where('hospital_id', $clinicId)
+            ->where('status', '!=', 'voided')
             ->when($patientId !== null, fn ($query) => $query->where('patient_id', $patientId))
             ->selectRaw('COALESCE(SUM(CASE WHEN total_amount > paid_amount THEN total_amount - paid_amount ELSE 0 END), 0) as outstanding_total')
             ->first();
@@ -86,9 +117,18 @@ class DentalInstallment extends Model
 
     public function getIsOverdueAttribute(): bool
     {
-        return $this->status !== 'paid'
+        return ! in_array($this->status, ['paid', 'voided'], true)
             && $this->due_date !== null
             && $this->due_date->isPast()
             && ! $this->due_date->isToday();
+    }
+
+    protected static function booted(): void
+    {
+        static::creating(function (self $installment): void {
+            if (empty($installment->payment_token)) {
+                $installment->payment_token = \Illuminate\Support\Str::random(48);
+            }
+        });
     }
 }

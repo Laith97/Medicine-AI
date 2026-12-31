@@ -54,6 +54,19 @@
         </div>
     @endif
 
+    @if(($dateBlocks ?? collect())->isNotEmpty())
+        <div class="rounded-xl bg-amber-50 border border-amber-200 px-4 py-3 text-xs text-amber-900 space-y-1">
+            <p class="font-bold">{{ __('dental.appointments.date_blocked_notice') }}</p>
+            @foreach($dateBlocks as $blk)
+                <p>
+                    • {{ $blk->doctor_id ? (__('dental.common.dr_prefix').' '.($blk->doctor?->user?->name ?? '—')) : __('dental.schedule.block_scope_clinic') }}:
+                    {{ $blk->isFullDay() ? __('dental.schedule.full_day') : (\Carbon\Carbon::parse($blk->start_time)->format('H:i').' – '.\Carbon\Carbon::parse($blk->end_time)->format('H:i')) }}
+                    @if($blk->reason) ({{ $blk->reason }}) @endif
+                </p>
+            @endforeach
+        </div>
+    @endif
+
     {{-- DAY CALENDAR (PER-DOCTOR GRID) --}}
     @if($viewMode === 'calendar')
         <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
@@ -113,7 +126,7 @@
                                                                 default => 'bg-white text-slate-700 border-slate-200',
                                                             };
                                                         @endphp
-                                                        <div class="rounded-xl border p-2.5 space-y-2 {{ $cardStyle }}">
+                                                        <div wire:key="cal-apt-{{ $apt->id }}" class="rounded-xl border p-2.5 space-y-2 {{ $cardStyle }}">
                                                             <div class="flex items-start justify-between gap-2">
                                                                 <div class="min-w-0">
                                                                     <p class="text-xs font-bold text-slate-900 truncate">{{ $apt->patient_name }}</p>
@@ -133,6 +146,16 @@
                                                                 </select>
                                                             </div>
                                                             <div class="flex flex-wrap items-center gap-1.5">
+                                                                <button type="button" wire:click="openEditModal({{ $apt->id }})"
+                                                                        class="px-2 py-0.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[10px] font-semibold">
+                                                                    {{ __('dental.appointments.reschedule') }}
+                                                                </button>
+                                                                @if(!$apt->patient_id && \App\Support\DentalPermissions::can(auth()->user(), 'patients'))
+                                                                    <button type="button" wire:click="convertGuestToPatient({{ $apt->id }})"
+                                                                            class="px-2 py-0.5 rounded-md bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[10px] font-semibold">
+                                                                        {{ __('dental.appointments.register_patient') }}
+                                                                    </button>
+                                                                @endif
                                                                 @if(!in_array($apt->status, ['checked_in', 'completed', 'cancelled', 'no_show'], true))
                                                                     <button type="button" wire:click="updateStatus({{ $apt->id }}, 'checked_in')"
                                                                             class="px-2 py-0.5 rounded-md bg-amber-500 hover:bg-amber-600 text-white text-[10px] font-semibold">
@@ -172,9 +195,21 @@
                 <div class="divide-y divide-slate-100">
                     @foreach($offHoursAppointments as $item)
                         @php $apt = $item['appointment']; @endphp
-                        <div class="py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div wire:key="off-apt-{{ $apt->id }}" class="py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
                             <span class="font-bold tabular-nums">{{ $apt->appointment_date?->format('H:i') }} — {{ $apt->patient_name }} ({{ __('dental.common.dr_prefix') }} {{ $apt->doctor?->user?->name }})</span>
-                            <span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-semibold">{{ __('dental.statuses.' . $apt->status) }}</span>
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                <span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-semibold">{{ __('dental.statuses.' . $apt->status) }}</span>
+                                <button type="button" wire:click="openEditModal({{ $apt->id }})"
+                                        class="px-2 py-0.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[10px] font-semibold">
+                                    {{ __('dental.appointments.reschedule') }}
+                                </button>
+                                @if(!$apt->patient_id && \App\Support\DentalPermissions::can(auth()->user(), 'patients'))
+                                    <button type="button" wire:click="convertGuestToPatient({{ $apt->id }})"
+                                            class="px-2 py-0.5 rounded-md bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[10px] font-semibold">
+                                        {{ __('dental.appointments.register_patient') }}
+                                    </button>
+                                @endif
+                            </div>
                         </div>
                     @endforeach
                 </div>
@@ -237,7 +272,7 @@
                                 default => 'bg-slate-100 text-slate-700 border-slate-200',
                             };
                         @endphp
-                        <div class="px-5 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                        <div wire:key="list-apt-{{ $apt->id }}" class="px-5 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                             <div class="flex items-center gap-3 min-w-0">
                                 <div class="px-3 py-2 rounded-xl bg-slate-100 text-slate-900 text-xs font-bold tabular-nums text-center shrink-0">
                                     {{ $apt->appointment_date?->format('H:i') }}
@@ -252,6 +287,7 @@
                                     </div>
                                     <p class="text-xs text-slate-500">
                                         {{ __('dental.common.dr_prefix') }} {{ $apt->doctor?->user?->name }}
+                                        @if($apt->chair) • {{ $apt->chair->name }} @endif
                                         @if($apt->patient_phone) • {{ $apt->patient_phone }} @endif
                                         @if($apt->reason) • {{ $apt->reason }} @endif
                                     </p>
@@ -268,6 +304,18 @@
                                     <option value="cancelled" @selected($apt->status === 'cancelled')>{{ __('dental.statuses.cancelled') }}</option>
                                     <option value="no_show" @selected($apt->status === 'no_show')>{{ __('dental.statuses.no_show') }}</option>
                                 </select>
+
+                                <button type="button" wire:click="openEditModal({{ $apt->id }})"
+                                        class="px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold">
+                                    {{ __('dental.appointments.reschedule') }}
+                                </button>
+
+                                @if(!$apt->patient_id && \App\Support\DentalPermissions::can(auth()->user(), 'patients'))
+                                    <button type="button" wire:click="convertGuestToPatient({{ $apt->id }})"
+                                            class="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-semibold">
+                                        {{ __('dental.appointments.register_patient') }}
+                                    </button>
+                                @endif
 
                                 @if(!in_array($apt->status, ['checked_in', 'completed', 'cancelled', 'no_show'], true))
                                     <button type="button" wire:click="updateStatus({{ $apt->id }}, 'checked_in')"
@@ -312,6 +360,10 @@
                 <div class="space-y-3">
                     <div>
                         <label class="block text-xs font-semibold text-slate-700 mb-1">{{ __('dental.appointments.patient') }}</label>
+                        <input type="text"
+                               wire:model.live.debounce.250ms="patientSearch"
+                               placeholder="{{ __('dental.appointments.search_patient') }}"
+                               class="w-full rounded-xl border-slate-200 text-xs mb-1.5">
                         <select wire:model="newPatientId" class="w-full rounded-xl border-slate-200 text-sm" required>
                             <option value="">—</option>
                             @foreach($patients as $p)
@@ -327,6 +379,18 @@
                             @endforeach
                         </select>
                     </div>
+                    @if(($chairs ?? collect())->isNotEmpty())
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">{{ __('dental.appointments.chair') }}</label>
+                            <select wire:model="newChairId" class="w-full rounded-xl border-slate-200 text-sm">
+                                <option value="">{{ __('dental.appointments.no_chair') }}</option>
+                                @foreach($chairs as $chairOption)
+                                    <option value="{{ $chairOption->id }}">{{ $chairOption->name }}@if($chairOption->code) ({{ $chairOption->code }})@endif</option>
+                                @endforeach
+                            </select>
+                            @error('newChairId') <p class="text-[11px] text-rose-600 mt-1">{{ $message }}</p> @enderror
+                        </div>
+                    @endif
                     <div class="grid grid-cols-2 gap-3">
                         <div>
                             <label class="block text-xs font-semibold text-slate-700 mb-1">{{ __('dental.appointments.time') }}</label>
@@ -350,6 +414,72 @@
                     </button>
                     <button type="submit" class="px-4 py-2 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-sm font-semibold">
                         {{ __('dental.appointments.create') }}
+                    </button>
+                </div>
+            </form>
+        </div>
+    @endif
+
+    {{-- Edit / Reschedule Appointment Modal --}}
+    @if($editingAppointmentId)
+        <div class="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+            <form wire:submit="updateAppointment" class="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl">
+                <h3 class="text-base font-bold text-slate-900">{{ __('dental.appointments.edit_appointment') }}</h3>
+                @if($errors->any())
+                    <div class="rounded-xl bg-rose-50 border border-rose-200 px-3 py-2 text-xs text-rose-700">
+                        @foreach($errors->all() as $err)
+                            <p>{{ $err }}</p>
+                        @endforeach
+                    </div>
+                @endif
+                <div class="space-y-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">{{ __('dental.appointments.doctor') }}</label>
+                        <select wire:model="editDoctorId" class="w-full rounded-xl border-slate-200 text-sm" required>
+                            @foreach($doctors as $doc)
+                                <option value="{{ $doc->id }}">{{ __('dental.common.dr_prefix') }} {{ $doc->user?->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    @if(($chairs ?? collect())->isNotEmpty())
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">{{ __('dental.appointments.chair') }}</label>
+                            <select wire:model="editChairId" class="w-full rounded-xl border-slate-200 text-sm">
+                                <option value="">{{ __('dental.appointments.no_chair') }}</option>
+                                @foreach($chairs as $chairOption)
+                                    <option value="{{ $chairOption->id }}">{{ $chairOption->name }}@if($chairOption->code) ({{ $chairOption->code }})@endif</option>
+                                @endforeach
+                            </select>
+                            @error('editChairId') <p class="text-[11px] text-rose-600 mt-1">{{ $message }}</p> @enderror
+                        </div>
+                    @endif
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">{{ __('dental.appointments.date') }}</label>
+                            <input type="date" wire:model="editDate" class="w-full rounded-xl border-slate-200 text-sm" required>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">{{ __('dental.appointments.time') }}</label>
+                            <input type="time" wire:model="editTime" class="w-full rounded-xl border-slate-200 text-sm" required>
+                            @error('editTime') <p class="text-[11px] text-rose-600 mt-1">{{ $message }}</p> @enderror
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">{{ __('dental.appointments.duration') }}</label>
+                        <input type="number" min="10" max="240" step="5" wire:model="editDuration" class="w-full rounded-xl border-slate-200 text-sm" required>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">{{ __('dental.appointments.reason') }}</label>
+                        <input type="text" wire:model="editReason" class="w-full rounded-xl border-slate-200 text-sm">
+                    </div>
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" wire:click="closeEditModal"
+                            class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-700">
+                        {{ __('dental.common.cancel') }}
+                    </button>
+                    <button type="submit" class="px-4 py-2 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-sm font-semibold">
+                        {{ __('dental.common.save') }}
                     </button>
                 </div>
             </form>

@@ -28,10 +28,16 @@ class Hospital extends Model
         'google_review_url',
         'whatsapp_phone',
         'currency',
+        'tax_rate',
+        'recall_interval_months',
+        'auto_reminders_enabled',
     ];
 
     protected $casts = [
         'is_active' => 'boolean',
+        'tax_rate' => 'decimal:2',
+        'recall_interval_months' => 'integer',
+        'auto_reminders_enabled' => 'boolean',
     ];
 
     /**

@@ -74,6 +74,20 @@ class AppServiceProvider extends ServiceProvider
             \App\Models\Dental\DentalInstallmentPayment::class,
             \App\Models\Dental\DentalLabOrder::class,
             \App\Models\Dental\DentalPatientMedia::class,
+            \App\Models\Dental\DentalScheduleBlock::class,
+            \App\Models\Dental\DentalExpense::class,
+            \App\Models\Dental\DentalConsentForm::class,
+            \App\Models\Dental\DentalMedicalHistory::class,
+            \App\Models\Dental\DentalRecallLog::class,
+            \App\Models\Dental\DentalPerioChart::class,
+            \App\Models\Dental\DentalSpecialtySheet::class,
+            \App\Models\Dental\DentalInventoryItem::class,
+            \App\Models\Dental\DentalSterilizationLog::class,
+            \App\Models\Dental\DentalInsuranceClaim::class,
+            \App\Models\Dental\DentalChair::class,
+            \App\Models\Dental\DentalCreditNote::class,
+            \App\Models\Dental\DentalPayerPlan::class,
+            \App\Models\Dental\DentalRxTemplate::class,
         ] as $dentalModel) {
             Gate::policy($dentalModel, \App\Policies\Dental\DentalClinicResourcePolicy::class);
         }

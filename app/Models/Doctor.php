@@ -59,6 +59,7 @@ class Doctor extends Model
         'longitude',
         'consultation_fee',
         'appointment_duration',
+        'dental_commission_rate',
         'auto_approve_appointments',
         'allow_cancellation',
         'allow_rescheduling',
@@ -78,6 +79,7 @@ class Doctor extends Model
         'languages' => 'array',
         'consultation_fee' => 'integer',
         'appointment_duration' => 'integer',
+        'dental_commission_rate' => 'decimal:2',
         'cancellation_hours' => 'integer',
         'auto_approve_appointments' => 'boolean',
         'allow_cancellation' => 'boolean',
@@ -323,9 +325,6 @@ class Doctor extends Model
                 $slotEnd = $startTime->copy()->addMinutes($slot->slot_duration);
 
                 if ($slotEnd->lte($endTime)) {
-                    // Check if slot conflicts with existing appointments
-                    // For slot availability checking, we don't have patient context yet
-                    // so we only check this doctor's appointments
                     $hasConflict = $this->hasAppointmentConflict($startTime, $slotEnd);
 
                     if (!$hasConflict) {
@@ -348,16 +347,17 @@ class Doctor extends Model
     /**
      * Check if a time slot conflicts with existing appointments
      */
-    public function hasAppointmentConflict(Carbon $startTime, Carbon $endTime, $patientId = null)
+    public function hasAppointmentConflict(Carbon $startTime, Carbon $endTime, $patientId = null, ?int $excludeAppointmentId = null)
     {
         // If patient ID is provided, check for conflicts across ALL doctors for this patient
         if ($patientId) {
-            return $this->hasPatientAppointmentConflict($startTime, $endTime, $patientId);
+            return $this->hasPatientAppointmentConflict($startTime, $endTime, $patientId, $excludeAppointmentId);
         }
 
         // Get all non-cancelled/completed/no-show appointments for this doctor
         $appointments = $this->appointments()
             ->whereNotIn('status', ['cancelled', 'completed', 'no_show'])
+            ->when($excludeAppointmentId !== null, fn ($q) => $q->where('id', '!=', $excludeAppointmentId))
             ->get();
 
         // Check each appointment individually using computed end time
@@ -377,11 +377,12 @@ class Doctor extends Model
     /**
      * Check if a patient has any conflicting appointments across all doctors
      */
-    public function hasPatientAppointmentConflict(Carbon $startTime, Carbon $endTime, $patientId)
+    public function hasPatientAppointmentConflict(Carbon $startTime, Carbon $endTime, $patientId, ?int $excludeAppointmentId = null)
     {
         // Check for any overlapping appointments for this patient across ALL doctors
         $appointments = \App\Models\Appointment::where('patient_id', $patientId)
             ->whereNotIn('status', ['cancelled', 'completed', 'no_show'])
+            ->when($excludeAppointmentId !== null, fn ($q) => $q->where('id', '!=', $excludeAppointmentId))
             ->get();
 
         // Check each appointment individually using computed end time

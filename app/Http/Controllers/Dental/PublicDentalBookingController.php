@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Appointment;
 use App\Models\Hospital;
 use App\Models\User;
+use App\Services\Dental\DentalSchedulingService;
 use App\Services\NotificationService;
 use App\Support\DentalClinicContext;
 use App\Support\WhatsAppLink;
@@ -49,7 +50,7 @@ class PublicDentalBookingController extends Controller
         $doctor = (new DentalClinicContext($clinic))->clinicDoctors()->firstWhere('id', (int) $validated['doctor_id']);
         abort_if(! $doctor, 404);
 
-        $slots = $doctor->getAvailableSlots($validated['date'])->values()->all();
+        $slots = app(DentalSchedulingService::class)->availableSlots($doctor, $validated['date'])->values()->all();
 
         return response()->json([
             'success' => true,
@@ -80,7 +81,7 @@ class PublicDentalBookingController extends Controller
         $targetDateTime = $start->toDateTimeString();
 
         $appointment = DB::transaction(function () use ($doctor, $start, $targetDateTime, $validated) {
-            $availableSlot = $doctor->getAvailableSlots($start->toDateString())
+            $availableSlot = app(DentalSchedulingService::class)->availableSlots($doctor, $start->toDateString())
                 ->first(fn (array $slot): bool => ($slot['datetime'] ?? '') === $targetDateTime);
 
             if (! $availableSlot) {

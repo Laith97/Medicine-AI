@@ -38,6 +38,10 @@
                                {{ $actingDoctor->auto_approve_appointments ? 'checked' : '' }}>
                         {{ __('dental.schedule.auto_approve') }}
                     </label>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-500 mb-1">{{ __('dental.schedule.commission_rate') }}</label>
+                        <input type="number" step="0.01" min="0" max="100" name="commission_rate" value="{{ old('commission_rate', $actingDoctor->dental_commission_rate ?? 0) }}" class="w-24 rounded-lg border-slate-200 text-xs py-1.5">
+                    </div>
                     <button type="submit" class="px-4 py-2 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-xs font-semibold">
                         {{ __('dental.common.save') }}
                     </button>
@@ -168,6 +172,172 @@
                                 </div>
                             </div>
                         @endforeach
+                    </div>
+                @endforeach
+            </div>
+        @endif
+    </div>
+
+    {{-- Clinic Holidays & Doctor Time-Off --}}
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-100">
+            <h2 class="text-sm font-bold text-slate-900">{{ __('dental.schedule.blocks_title') }}</h2>
+        </div>
+
+        @if($canManageSchedule)
+            <div class="px-5 py-4 border-b border-slate-100 bg-slate-50/50">
+                <form method="POST" action="{{ route('dental.availability.blocks.store') }}" class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
+                    @csrf
+                    <div class="sm:col-span-3">
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">{{ __('dental.schedule.doctor_label') }}</label>
+                        <select name="doctor_id" class="w-full rounded-xl border-slate-200 text-sm">
+                            <option value="">{{ __('dental.schedule.block_scope_clinic') }}</option>
+                            @foreach($doctors as $doc)
+                                <option value="{{ $doc->id }}" {{ (string) old('doctor_id') === (string) $doc->id ? 'selected' : '' }}>
+                                    {{ __('dental.common.dr_prefix') }} {{ $doc->user?->name }}
+                                </option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="sm:col-span-2">
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">{{ __('dental.schedule.block_date') }}</label>
+                        <input type="date" name="block_date" value="{{ old('block_date', today()->toDateString()) }}" required class="w-full rounded-xl border-slate-200 text-sm">
+                    </div>
+                    <div class="sm:col-span-2">
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">{{ __('dental.schedule.start_time') }}</label>
+                        <input type="time" name="start_time" value="{{ old('start_time') }}" class="w-full rounded-xl border-slate-200 text-sm">
+                    </div>
+                    <div class="sm:col-span-2">
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">{{ __('dental.schedule.end_time') }}</label>
+                        <input type="time" name="end_time" value="{{ old('end_time') }}" class="w-full rounded-xl border-slate-200 text-sm">
+                    </div>
+                    <div class="sm:col-span-2">
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">{{ __('dental.schedule.block_reason') }}</label>
+                        <input type="text" name="reason" value="{{ old('reason') }}" placeholder="{{ __('dental.schedule.full_day') }}" class="w-full rounded-xl border-slate-200 text-sm">
+                    </div>
+                    <div class="sm:col-span-1">
+                        <button type="submit" class="w-full px-3 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-sm font-bold" title="{{ __('dental.schedule.add_block') }}">
+                            +
+                        </button>
+                    </div>
+                </form>
+            </div>
+        @endif
+
+        @if(($blocks ?? collect())->isEmpty())
+            <div class="px-5 py-8 text-center text-sm text-slate-400">{{ __('dental.schedule.no_blocks') }}</div>
+        @else
+            <div class="divide-y divide-slate-100">
+                @foreach($blocks as $block)
+                    <div class="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+                        <div class="flex flex-wrap items-center gap-2 text-xs">
+                            <span class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-900 font-bold tabular-nums">
+                                {{ $block->block_date?->format('Y-m-d') }}
+                            </span>
+                            @if($block->doctor_id)
+                                <span class="px-2 py-0.5 rounded-full bg-primary-50 text-primary-700 font-semibold">
+                                    {{ __('dental.common.dr_prefix') }} {{ $block->doctor?->user?->name ?? '—' }}
+                                </span>
+                            @else
+                                <span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-semibold">
+                                    {{ __('dental.schedule.block_scope_clinic') }}
+                                </span>
+                            @endif
+                            <span class="text-slate-600 font-medium tabular-nums">
+                                @if($block->isFullDay())
+                                    {{ __('dental.schedule.full_day') }}
+                                @else
+                                    {{ \Carbon\Carbon::parse($block->start_time)->format('H:i') }} – {{ \Carbon\Carbon::parse($block->end_time)->format('H:i') }}
+                                @endif
+                            </span>
+                            @if($block->reason)
+                                <span class="text-slate-500">• {{ $block->reason }}</span>
+                            @endif
+                        </div>
+
+                        @if($canManageSchedule)
+                            <form method="POST" action="{{ route('dental.availability.blocks.destroy', $block) }}">
+                                @csrf
+                                @method('DELETE')
+                                <button type="submit" class="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold">
+                                    {{ __('dental.common.delete') }}
+                                </button>
+                            </form>
+                        @endif
+                    </div>
+                @endforeach
+            </div>
+        @endif
+    {{-- Chairs / Operatories --}}
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-100">
+            <h2 class="text-sm font-bold text-slate-900">{{ __('dental.schedule.chairs_title') }}</h2>
+        </div>
+
+        @if($canManageSchedule)
+            <div class="px-5 py-4 border-b border-slate-100 bg-slate-50/50">
+                <form method="POST" action="{{ route('dental.availability.chairs.store') }}" class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
+                    @csrf
+                    <div class="sm:col-span-4">
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">{{ __('dental.schedule.chair_name') }}</label>
+                        <input type="text" name="name" value="{{ old('name') }}" required placeholder="{{ __('dental.schedule.chair_name') }}" class="w-full rounded-xl border-slate-200 text-sm">
+                    </div>
+                    <div class="sm:col-span-2">
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">{{ __('dental.schedule.chair_code') }}</label>
+                        <input type="text" name="code" value="{{ old('code') }}" placeholder="{{ __('dental.schedule.chair_code') }}" class="w-full rounded-xl border-slate-200 text-sm">
+                    </div>
+                    <div class="sm:col-span-4">
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">{{ __('dental.schedule.chair_notes') }}</label>
+                        <input type="text" name="notes" value="{{ old('notes') }}" class="w-full rounded-xl border-slate-200 text-sm">
+                    </div>
+                    <div class="sm:col-span-2">
+                        <button type="submit" class="w-full px-3 py-2 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-sm font-semibold">
+                            + {{ __('dental.schedule.add_chair') }}
+                        </button>
+                    </div>
+                </form>
+                @error('name')
+                    <p class="text-xs text-rose-600 mt-1">{{ $message }}</p>
+                @enderror
+            </div>
+        @endif
+
+        @if(($chairs ?? collect())->isEmpty())
+            <div class="px-5 py-8 text-center text-sm text-slate-400">{{ __('dental.schedule.no_chairs') }}</div>
+        @else
+            <div class="divide-y divide-slate-100">
+                @foreach($chairs as $chair)
+                    <div class="px-5 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="font-bold text-slate-900">{{ $chair->name }}</span>
+                            @if($chair->code)
+                                <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-mono">{{ $chair->code }}</span>
+                            @endif
+                            <span class="px-2 py-0.5 rounded-full font-semibold {{ $chair->is_active ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500' }}">
+                                {{ $chair->is_active ? __('dental.schedule.active') : __('dental.schedule.inactive') }}
+                            </span>
+                            @if($chair->notes)
+                                <span class="text-slate-500">• {{ $chair->notes }}</span>
+                            @endif
+                        </div>
+                        @if($canManageSchedule)
+                            <div class="flex items-center gap-1.5">
+                                <form method="POST" action="{{ route('dental.availability.chairs.toggle', $chair) }}">
+                                    @csrf
+                                    @method('PATCH')
+                                    <button type="submit" class="px-2.5 py-1 rounded-lg {{ $chair->is_active ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-emerald-700' }} font-semibold">
+                                        {{ $chair->is_active ? __('dental.schedule.inactive') : __('dental.schedule.active') }}
+                                    </button>
+                                </form>
+                                <form method="POST" action="{{ route('dental.availability.chairs.destroy', $chair) }}" onsubmit="return confirm('{{ __('dental.schedule.delete_chair_confirm') }}')">
+                                    @csrf
+                                    @method('DELETE')
+                                    <button type="submit" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold">
+                                        {{ __('dental.common.delete') }}
+                                    </button>
+                                </form>
+                            </div>
+                        @endif
                     </div>
                 @endforeach
             </div>

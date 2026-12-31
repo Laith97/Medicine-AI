@@ -4,6 +4,9 @@ namespace App\Http\Controllers\Dental;
 
 use App\Http\Controllers\Controller;
 use App\Models\AvailabilitySlot;
+use App\Models\Dental\DentalChair;
+use App\Models\Dental\DentalScheduleBlock;
+use App\Services\Dental\DentalSchedulingService;
 use App\Support\DentalClinicContext;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -28,6 +31,16 @@ class DentalScheduleController extends Controller
         $slotsByDay = $slots->groupBy('day_of_week');
         $doctorsById = $doctors->keyBy('id');
         $actingDoctor = $context->resolveDoctorForUser(Auth::user());
+        $blocks = DentalScheduleBlock::forClinic($context->clinic)
+            ->with('doctor.user')
+            ->whereDate('block_date', '>=', today()->subDays(7))
+            ->orderBy('block_date')
+            ->orderBy('start_time')
+            ->get();
+
+        $chairs = DentalChair::forClinic($context->clinic)
+            ->orderBy('name')
+            ->get();
 
         return view('dental.schedule.index', [
             'clinic' => $context->clinic,
@@ -36,6 +49,8 @@ class DentalScheduleController extends Controller
             'actingDoctor' => $actingDoctor,
             'slotsByDay' => $slotsByDay,
             'days' => self::DAYS,
+            'blocks' => $blocks,
+            'chairs' => $chairs,
         ]);
     }
 
@@ -138,6 +153,39 @@ class DentalScheduleController extends Controller
         return back()->with('dental_success', __('dental.schedule.deleted'));
     }
 
+    public function storeBlock(Request $request, DentalClinicContext $context): RedirectResponse
+    {
+        $doctorIds = $context->clinicDoctorIds();
+
+        $validated = $request->validate([
+            'doctor_id' => ['nullable', 'integer', Rule::in($doctorIds)],
+            'block_date' => ['required', 'date'],
+            'start_time' => ['nullable', 'required_with:end_time', 'date_format:H:i'],
+            'end_time' => ['nullable', 'required_with:start_time', 'date_format:H:i', 'after:start_time'],
+            'reason' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        DentalScheduleBlock::create([
+            'hospital_id' => $context->clinicId(),
+            'doctor_id' => ! empty($validated['doctor_id']) ? (int) $validated['doctor_id'] : null,
+            'block_date' => $validated['block_date'],
+            'start_time' => ! empty($validated['start_time']) ? $validated['start_time'] : null,
+            'end_time' => ! empty($validated['end_time']) ? $validated['end_time'] : null,
+            'reason' => ! empty($validated['reason']) ? trim($validated['reason']) : null,
+            'created_by' => Auth::id(),
+        ]);
+
+        return back()->with('dental_success', __('dental.schedule.block_saved'));
+    }
+
+    public function destroyBlock(DentalScheduleBlock $block, DentalClinicContext $context): RedirectResponse
+    {
+        $this->authorize('delete', $block);
+        $block->delete();
+
+        return back()->with('dental_success', __('dental.schedule.block_deleted'));
+    }
+
     public function updateAppointmentSettings(Request $request, DentalClinicContext $context): RedirectResponse
     {
         $doctor = $context->resolveDoctorForUser(Auth::user());
@@ -145,13 +193,68 @@ class DentalScheduleController extends Controller
 
         $validated = $request->validate([
             'auto_approve_appointments' => ['nullable', 'boolean'],
+            'commission_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
         ]);
 
-        $doctor->update([
+        $updates = [
             'auto_approve_appointments' => $request->boolean('auto_approve_appointments'),
-        ]);
+        ];
+
+        if (array_key_exists('commission_rate', $validated) && $validated['commission_rate'] !== null) {
+            $updates['dental_commission_rate'] = round((float) $validated['commission_rate'], 2);
+        }
+
+        $doctor->update($updates);
 
         return back()->with('dental_success', __('dental.schedule.settings_saved'));
+    }
+
+    public function storeChair(Request $request, DentalClinicContext $context): RedirectResponse
+    {
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:120'],
+            'code' => ['nullable', 'string', 'max:40'],
+            'notes' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $name = trim($validated['name']);
+        $exists = DentalChair::forClinic($context->clinic)->where('name', $name)->exists();
+        if ($exists) {
+            return back()->withInput()->withErrors(['name' => __('dental.schedule.chair_duplicate')]);
+        }
+
+        DentalChair::create([
+            'hospital_id' => $context->clinicId(),
+            'name' => $name,
+            'code' => ! empty($validated['code']) ? strtoupper(trim($validated['code'])) : null,
+            'notes' => ! empty($validated['notes']) ? trim($validated['notes']) : null,
+            'is_active' => true,
+        ]);
+
+        return back()->with('dental_success', __('dental.schedule.chair_saved'));
+    }
+
+    public function toggleChair(DentalChair $chair): RedirectResponse
+    {
+        $this->authorize('update', $chair);
+        $chair->update(['is_active' => ! $chair->is_active]);
+
+        return back()->with('dental_success', __('dental.schedule.chair_saved'));
+    }
+
+    public function destroyChair(DentalChair $chair): RedirectResponse
+    {
+        $this->authorize('delete', $chair);
+
+        if ($chair->appointments()->exists()) {
+            $chair->update(['is_active' => false]);
+
+            return back()->with('dental_success', __('dental.schedule.chair_deactivated_instead'));
+        }
+
+        $chair->delete();
+
+        return back()->with('dental_success', __('dental.schedule.chair_deleted'));
     }
 
     private function resolveDoctorId(?int $requestedDoctorId, DentalClinicContext $context): int

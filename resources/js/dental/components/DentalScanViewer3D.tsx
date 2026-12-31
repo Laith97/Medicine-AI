@@ -360,7 +360,7 @@ const DentalScanViewer3D: React.FC<DentalScanViewer3DProps> = ({
             {/* Toolbar */}
             <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 bg-slate-900/90 border-b border-slate-800">
                 <div className="flex flex-wrap items-center gap-2 min-w-0">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-sky-300">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-primary-300">
                         <Box className="w-4 h-4" />
                         {isAr ? 'عارض المسح ثلاثي الأبعاد' : '3D Scan Viewer'}
                     </span>
@@ -405,7 +405,7 @@ const DentalScanViewer3D: React.FC<DentalScanViewer3DProps> = ({
                             onClick={() => setPreset(p)}
                             className={`px-2 py-1 rounded-lg text-[10px] font-semibold border transition ${
                                 preset === p
-                                    ? 'bg-sky-500 text-white border-sky-400'
+                                    ? 'bg-primary-500 text-white border-primary-400'
                                     : 'bg-slate-800 text-slate-300 border-slate-700 hover:text-white'
                             }`}
                         >
@@ -455,7 +455,7 @@ const DentalScanViewer3D: React.FC<DentalScanViewer3DProps> = ({
                 <div ref={mountRef} className="w-full h-full cursor-grab active:cursor-grabbing" />
 
                 {loading && (
-                    <div className="absolute inset-0 flex items-center justify-center bg-slate-950/60 text-xs font-semibold text-sky-200 backdrop-blur-sm">
+                    <div className="absolute inset-0 flex items-center justify-center bg-slate-950/60 text-xs font-semibold text-primary-200 backdrop-blur-sm">
                         {isAr ? 'جاري تحميل المسح ثلاثي الأبعاد...' : 'Loading 3D scan...'}
                     </div>
                 )}
@@ -477,7 +477,7 @@ const DentalScanViewer3D: React.FC<DentalScanViewer3DProps> = ({
                         {uploadUrl && (
                             <a
                                 href={uploadUrl}
-                                className="pointer-events-auto text-[11px] font-semibold text-sky-400 hover:underline"
+                                className="pointer-events-auto text-[11px] font-semibold text-primary-400 hover:underline"
                             >
                                 {isAr ? 'الانتقال لملف المريض لرفع المسح ←' : 'Go to patient profile to upload →'}
                             </a>

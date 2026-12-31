@@ -9,6 +9,7 @@ use App\Models\Dental\DentalLabOrder;
 use App\Models\Dental\DentalProcedure;
 use App\Models\Dental\DentalToothFinding;
 use App\Models\Dental\DentalToothRecord;
+use App\Models\Dental\DentalTreatmentPlan;
 use App\Models\User;
 use App\Services\Dental\DentalChartPayloadService;
 use App\Services\Dental\DentalTreatmentPlanService;
@@ -27,32 +28,43 @@ class DentalChartController extends Controller
         protected DentalChartPayloadService $payloadService
     ) {}
 
-    public function index(DentalClinicContext $context)
+    public function index(Request $request, DentalClinicContext $context)
     {
+        $search = trim((string) $request->get('q', ''));
+
         $patients = $context->clinicPatientsQuery()
+            ->when($search !== '', function ($query) use ($search) {
+                $query->where(function ($sub) use ($search) {
+                    $sub->where('name', 'like', "%{$search}%")
+                        ->orWhere('phone', 'like', "%{$search}%")
+                        ->orWhere('email', 'like', "%{$search}%");
+                });
+            })
             ->orderByDesc('updated_at')
-            ->limit(30)
-            ->get();
+            ->paginate(24)
+            ->withQueryString();
 
-        return view('dental.chart.index', compact('patients'));
+        return view('dental.chart.index', compact('patients', 'search'));
     }
 
-    public function show(User $patient, DentalClinicContext $context)
+    public function show(Request $request, User $patient, DentalClinicContext $context)
     {
         abort_unless($context->canAccessPatient($patient), 403);
 
-        $initialState = $this->payloadService->buildChartPayload($context->clinic, $patient, $context, Auth::user());
-        $patients = $context->clinicPatientsQuery()->orderBy('name')->limit(100)->get(['id', 'name', 'phone']);
+        $planId = $request->filled('plan_id') ? (int) $request->query('plan_id') : null;
+        $initialState = $this->payloadService->buildChartPayload($context->clinic, $patient, $context, Auth::user(), $planId);
 
-        return view('dental.chart.show', compact('patient', 'initialState', 'patients'));
+        return view('dental.chart.show', compact('patient', 'initialState'));
     }
 
-    public function chartState(User $patient, DentalClinicContext $context): JsonResponse
+    public function chartState(Request $request, User $patient, DentalClinicContext $context): JsonResponse
     {
         abort_unless($context->canAccessPatient($patient), 403);
+
+        $planId = $request->filled('plan_id') ? (int) $request->query('plan_id') : null;
 
         return response()->json(
-            $this->payloadService->buildChartPayload($context->clinic, $patient, $context, Auth::user())
+            $this->payloadService->buildChartPayload($context->clinic, $patient, $context, Auth::user(), $planId)
         );
     }
 
@@ -66,6 +78,8 @@ class DentalChartController extends Controller
             'surface' => ['nullable', 'string', 'max:32'],
             'shade' => ['nullable', 'string', 'max:16'],
             'status' => ['required', Rule::in(DentalToothStatus::values())],
+            'phase' => ['nullable', 'integer', 'in:1,2,3'],
+            'treatment_plan_id' => ['nullable', 'integer'],
             'price' => ['nullable', 'numeric', 'min:0'],
             'notes' => ['nullable', 'string', 'max:1000'],
         ]);
@@ -74,7 +88,15 @@ class DentalChartController extends Controller
         $procedure = DentalProcedure::forClinic($clinic)->findOrFail($validated['procedure_id']);
         $doctor = $context->resolveDoctorForUser(Auth::user());
         $chart = $this->planService->getOrCreateChart($clinic, $patient, Auth::id());
-        $plan = $this->planService->getOrCreateActivePlan($clinic, $patient, $doctor);
+
+        $plan = null;
+        if (! empty($validated['treatment_plan_id'])) {
+            $plan = DentalTreatmentPlan::forClinic($clinic)
+                ->where('patient_id', $patient->id)
+                ->findOrFail((int) $validated['treatment_plan_id']);
+        } else {
+            $plan = $this->planService->getOrCreateActivePlan($clinic, $patient, $doctor);
+        }
 
         $record = DentalToothRecord::create([
             'hospital_id' => $clinic->id,
@@ -87,18 +109,19 @@ class DentalChartController extends Controller
             'procedure_id' => $procedure->id,
             'procedure_name_snapshot' => $procedure->localizedName(),
             'status' => $validated['status'],
+            'phase' => (int) ($validated['phase'] ?? 1),
             'price' => array_key_exists('price', $validated) && $validated['price'] !== null ? round((float) $validated['price'], 2) : (float) $procedure->default_price,
             'shade' => ! empty($validated['shade']) ? strtoupper($validated['shade']) : null,
             'notes' => $validated['notes'] ?? null,
             'completed_at' => $validated['status'] === DentalToothStatus::Completed->value ? now() : null,
         ]);
 
-        $this->planService->reconcileLedgerForPlan($plan);
+        $this->syncPlanLedger($plan);
 
         return response()->json([
             'success' => true,
             'record' => $this->payloadService->formatRecord($record->fresh('procedure')),
-            'state' => $this->payloadService->buildChartPayload($clinic, $patient, $context, Auth::user()),
+            'state' => $this->payloadService->buildChartPayload($clinic, $patient, $context, Auth::user(), $plan->id),
         ], 201);
     }
 
@@ -111,6 +134,7 @@ class DentalChartController extends Controller
             'surface' => ['nullable', 'string', 'max:32'],
             'shade' => ['nullable', 'string', 'max:16'],
             'status' => ['sometimes', Rule::in(DentalToothStatus::values())],
+            'phase' => ['sometimes', 'integer', 'in:1,2,3'],
             'price' => ['sometimes', 'numeric', 'min:0'],
             'notes' => ['nullable', 'string', 'max:1000'],
         ]);
@@ -126,6 +150,9 @@ class DentalChartController extends Controller
         }
         if (array_key_exists('shade', $validated)) {
             $record->shade = $validated['shade'] ? strtoupper($validated['shade']) : null;
+        }
+        if (isset($validated['phase'])) {
+            $record->phase = (int) $validated['phase'];
         }
         if (isset($validated['price'])) {
             $record->price = round((float) $validated['price'], 2);
@@ -143,12 +170,12 @@ class DentalChartController extends Controller
         $record->save();
 
         if ($record->treatmentPlan) {
-            $this->planService->reconcileLedgerForPlan($record->treatmentPlan);
+            $this->syncPlanLedger($record->treatmentPlan);
         }
 
         return response()->json([
             'success' => true,
-            'state' => $this->payloadService->buildChartPayload($context->clinic, $record->patient, $context, Auth::user()),
+            'state' => $this->payloadService->buildChartPayload($context->clinic, $record->patient, $context, Auth::user(), $record->treatment_plan_id),
         ]);
     }
 
@@ -161,12 +188,12 @@ class DentalChartController extends Controller
         $record->delete();
 
         if ($plan) {
-            $this->planService->reconcileLedgerForPlan($plan);
+            $this->syncPlanLedger($plan);
         }
 
         return response()->json([
             'success' => true,
-            'state' => $this->payloadService->buildChartPayload($context->clinic, $patient, $context, Auth::user()),
+            'state' => $this->payloadService->buildChartPayload($context->clinic, $patient, $context, Auth::user(), $plan?->id),
         ]);
     }
 
@@ -215,17 +242,76 @@ class DentalChartController extends Controller
         ]);
     }
 
-    public function printTreatmentPlan(User $patient, DentalClinicContext $context)
+    public function printTreatmentPlan(Request $request, User $patient, DentalClinicContext $context)
     {
         abort_unless($context->canAccessPatient($patient), 403);
 
-        $payload = $this->payloadService->buildChartPayload($context->clinic, $patient, $context, Auth::user());
+        $planId = $request->filled('plan_id') ? (int) $request->query('plan_id') : null;
+        $compareMode = $request->boolean('compare');
+        $payload = $this->payloadService->buildChartPayload($context->clinic, $patient, $context, Auth::user(), $planId);
+
+        $allPlans = $compareMode
+            ? DentalTreatmentPlan::forClinic($context->clinic)
+                ->where('patient_id', $patient->id)
+                ->with(['toothRecords.procedure'])
+                ->orderBy('id')
+                ->get()
+            : collect();
 
         return view('dental.chart.print-plan', [
             'clinic' => $context->clinic,
             'patient' => $patient,
             'payload' => $payload,
+            'compareMode' => $compareMode,
+            'allPlans' => $allPlans,
             'locale' => app()->getLocale(),
+        ]);
+    }
+
+    public function storeTreatmentPlanOption(Request $request, User $patient, DentalClinicContext $context): JsonResponse
+    {
+        abort_unless($context->canAccessPatient($patient), 403);
+
+        $validated = $request->validate([
+            'title' => ['required', 'string', 'max:255'],
+            'option_label' => ['nullable', 'string', 'max:64'],
+            'clone_from_plan_id' => ['nullable', 'integer'],
+        ]);
+
+        $cloneFrom = null;
+        if (! empty($validated['clone_from_plan_id'])) {
+            $cloneFrom = DentalTreatmentPlan::forClinic($context->clinic)
+                ->where('patient_id', $patient->id)
+                ->findOrFail((int) $validated['clone_from_plan_id']);
+        }
+
+        $plan = $this->planService->createPlanOption(
+            $context->clinic,
+            $patient,
+            $context->resolveDoctorForUser(Auth::user()),
+            $validated['title'],
+            $validated['option_label'] ?? null,
+            $cloneFrom
+        );
+
+        return response()->json([
+            'success' => true,
+            'plan' => $plan,
+            'state' => $this->payloadService->buildChartPayload($context->clinic, $patient, $context, Auth::user(), $plan->id),
+        ], 201);
+    }
+
+    public function acceptTreatmentPlanOption(DentalTreatmentPlan $plan, DentalClinicContext $context): JsonResponse
+    {
+        $this->authorize('update', $plan);
+
+        $accepted = $this->planService->acceptPlanOption($plan);
+        $patient = $accepted->patient;
+
+        return response()->json([
+            'success' => true,
+            'plan' => $accepted,
+            'state' => $this->payloadService->buildChartPayload($context->clinic, $patient, $context, Auth::user(), $accepted->id),
         ]);
     }
 
@@ -236,6 +322,7 @@ class DentalChartController extends Controller
         $validated = $request->validate([
             'dentition_type' => ['sometimes', 'in:adult,deciduous'],
             'discount_amount' => ['sometimes', 'numeric', 'min:0'],
+            'plan_id' => ['nullable', 'integer'],
             'notes' => ['nullable', 'string', 'max:2000'],
         ]);
 
@@ -250,16 +337,26 @@ class DentalChartController extends Controller
         $chart->updated_by = Auth::id();
         $chart->save();
 
+        $targetPlanId = isset($validated['plan_id']) ? (int) $validated['plan_id'] : null;
+
         if (isset($validated['discount_amount'])) {
-            $plan = $this->planService->getOrCreateActivePlan($clinic, $patient, $context->resolveDoctorForUser(Auth::user()));
+            if ($targetPlanId) {
+                $plan = DentalTreatmentPlan::forClinic($clinic)
+                    ->where('patient_id', $patient->id)
+                    ->findOrFail($targetPlanId);
+            } else {
+                $plan = $this->planService->getOrCreateActivePlan($clinic, $patient, $context->resolveDoctorForUser(Auth::user()));
+            }
+
             $plan->discount_amount = round((float) $validated['discount_amount'], 2);
             $plan->save();
-            $this->planService->reconcileLedgerForPlan($plan);
+            $this->syncPlanLedger($plan);
+            $targetPlanId = $plan->id;
         }
 
         return response()->json([
             'success' => true,
-            'state' => $this->payloadService->buildChartPayload($clinic, $patient, $context, Auth::user()),
+            'state' => $this->payloadService->buildChartPayload($clinic, $patient, $context, Auth::user(), $targetPlanId),
         ]);
     }
 
@@ -270,11 +367,26 @@ class DentalChartController extends Controller
         $validated = $request->validate([
             'installment_count' => ['required', 'integer', 'min:1', 'max:12'],
             'first_due_date' => ['nullable', 'date'],
+            'plan_id' => ['nullable', 'integer'],
         ]);
 
         $clinic = $context->clinic;
         $doctor = $context->resolveDoctorForUser(Auth::user());
-        $plan = $this->planService->getOrCreateActivePlan($clinic, $patient, $doctor);
+
+        if (! empty($validated['plan_id'])) {
+            $plan = DentalTreatmentPlan::forClinic($clinic)
+                ->where('patient_id', $patient->id)
+                ->findOrFail((int) $validated['plan_id']);
+        } else {
+            $plan = $this->planService->getOrCreateActivePlan($clinic, $patient, $doctor);
+        }
+
+        if ($plan->status !== 'active') {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'plan_id' => __('dental.chart.plan_not_active'),
+            ]);
+        }
+
         $installments = $this->planService->syncInstallments(
             $plan,
             (int) $validated['installment_count'],
@@ -284,8 +396,17 @@ class DentalChartController extends Controller
         return response()->json([
             'success' => true,
             'installments' => $installments->values(),
-            'state' => $this->payloadService->buildChartPayload($clinic, $patient, $context, Auth::user()),
+            'state' => $this->payloadService->buildChartPayload($clinic, $patient, $context, Auth::user(), $plan->id),
         ]);
+    }
+
+    private function syncPlanLedger(DentalTreatmentPlan $plan): void
+    {
+        if ($plan->status === 'active') {
+            $this->planService->reconcileLedgerForPlan($plan);
+        } else {
+            $this->planService->recalculatePlanTotals($plan);
+        }
     }
 
     public function storeLabOrder(Request $request, User $patient, DentalClinicContext $context): JsonResponse
@@ -299,6 +420,7 @@ class DentalChartController extends Controller
             'shade' => ['nullable', 'string', 'max:32'],
             'lab_name' => ['required', 'string', 'max:160'],
             'lab_whatsapp' => ['nullable', 'string', 'max:40'],
+            'lab_cost' => ['nullable', 'numeric', 'min:0'],
             'due_date' => ['nullable', 'date'],
             'notes' => ['nullable', 'string', 'max:1000'],
         ]);
@@ -320,6 +442,7 @@ class DentalChartController extends Controller
             'shade' => ! empty($validated['shade']) ? strtoupper($validated['shade']) : null,
             'lab_name' => $validated['lab_name'],
             'lab_whatsapp' => $validated['lab_whatsapp'] ?? null,
+            'lab_cost' => round((float) ($validated['lab_cost'] ?? 0), 2),
             'due_date' => $validated['due_date'] ?? now()->addDays(5)->toDateString(),
             'status' => DentalLabOrderStatus::Sent->value,
             'notes' => $validated['notes'] ?? null,
