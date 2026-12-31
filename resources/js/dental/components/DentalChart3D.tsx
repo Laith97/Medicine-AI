@@ -160,6 +160,10 @@ const DentalChart3D: React.FC<DentalChart3DProps> = ({
     };
 
     const handlePreset = (preset: CameraPreset) => {
+        if (preset === 'occlusal' && archFilter === 'both') {
+            setArchFilter('lower');
+            sceneRef.current?.setArchFilter('lower');
+        }
         sceneRef.current?.setCameraPreset(preset);
     };
 

@@ -47,6 +47,8 @@ export interface ToothPlacement {
     tooth: number;
     jaw: 'upper' | 'lower';
     kind: ToothKind;
+    t: number;
+    halfT: number;
     x: number;
     y: number;
     z: number;
@@ -202,14 +204,14 @@ function getToothDimensions(tooth: number): ToothDims {
 
     if (isUpper) {
         switch (unit) {
-            case 1: return { w: 0.74, h: 0.96, d: 0.50 };
-            case 2: return { w: 0.58, h: 0.88, d: 0.48 };
-            case 3: return { w: 0.66, h: 1.00, d: 0.58 };
+            case 1: return { w: 0.78, h: 1.00, d: 0.50 };
+            case 2: return { w: 0.58, h: 0.88, d: 0.46 };
+            case 3: return { w: 0.66, h: 1.02, d: 0.58 };
             case 4: return { w: 0.62, h: 0.84, d: 0.68 };
             case 5: return { w: 0.60, h: 0.82, d: 0.66 };
-            case 6: return { w: 0.88, h: 0.78, d: 0.84 };
-            case 7: return { w: 0.80, h: 0.74, d: 0.78 };
-            default: return { w: 0.72, h: 0.68, d: 0.70 };
+            case 6: return { w: 0.90, h: 0.78, d: 0.84 };
+            case 7: return { w: 0.82, h: 0.74, d: 0.78 };
+            default: return { w: 0.74, h: 0.68, d: 0.70 };
         }
     }
 
@@ -243,7 +245,9 @@ export function sampleArchCurve(
     const depth = isDeciduous
         ? (isUpper ? 2.35 : 2.15)
         : (isUpper ? 4.35 : 4.05);
-    const anteriorShift = isDeciduous ? 1.55 : 2.05;
+    const anteriorShift = isDeciduous
+        ? (isUpper ? 1.60 : 1.46)
+        : (isUpper ? 2.14 : 1.94);
 
     // Arch profile: rounded anterior incisors blending smoothly into slightly flared buccal posterior segments
     const absT = Math.abs(t);
@@ -286,7 +290,7 @@ function layoutSingleArch(
     dentitionType: 'adult' | 'deciduous',
 ): ToothPlacement[] {
     const isUpper = jaw === 'upper';
-    const baseGap = dentitionType === 'deciduous' ? 0.055 : 0.045;
+    const baseGap = dentitionType === 'deciduous' ? 0.022 : 0.012;
 
     // Sample arc length table so teeth are spaced by true anatomical widths
     const samples = 240;
@@ -337,14 +341,23 @@ function layoutSingleArch(
             const effW = dims.w * fitScale;
             const sMid = cursor + effW * 0.5;
             const t = sign * tForArcLength(sMid);
+            const tStart = tForArcLength(cursor);
+            const tEnd = tForArcLength(cursor + effW);
+            const halfT = Math.max(0.015, Math.abs(tEnd - tStart) * 0.5);
             const pt = sampleArchCurve(t, jaw, dentitionType);
             const unit = tooth % 10;
 
-            // Gentle curve of Spee + realistic anterior proclination (closed-bite baseline; jawOpen separates jaws in scene)
+            // Gentle curve of Spee + natural smile-arc vertical rhythm + anterior proclination
             const curveOfSpee = Math.sin(Math.abs(t) * Math.PI) * (dentitionType === 'deciduous' ? 0.04 : 0.08);
-            const baseY = isUpper
+            let baseY = isUpper
                 ? (dentitionType === 'deciduous' ? 0.46 : 0.56) + curveOfSpee
                 : (dentitionType === 'deciduous' ? -0.46 : -0.56) - curveOfSpee;
+
+            if (isUpper && unit === 2) {
+                baseY += 0.045;
+            } else if (isUpper && unit === 3) {
+                baseY -= 0.01;
+            }
 
             const tiltX = unit <= 2
                 ? (isUpper ? -0.14 : 0.10)
@@ -356,6 +369,8 @@ function layoutSingleArch(
                 tooth,
                 jaw,
                 kind: getToothKind(tooth),
+                t,
+                halfT,
                 x: pt.x,
                 y: baseY,
                 z: pt.z,

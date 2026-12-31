@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {
     ADULT_LOWER,
     ADULT_UPPER,
@@ -20,10 +19,10 @@ import {
     createLesionPatchGeometry,
     createOrthoBracketGeometry,
     createRootCanalGeometry,
-    createSelectionRingGeometry,
     createToothCrownGeometry,
     createToothRootGeometry,
 } from './DentalGeometryBuilder';
+import { createDentalTextureSet, type DentalTextureSet } from './DentalTextureFactory';
 
 export type ArchFilter = 'both' | 'upper' | 'lower';
 export type CameraPreset = 'front' | 'upper' | 'lower' | 'left' | 'right' | 'occlusal' | 'reset';
@@ -74,10 +73,9 @@ interface ToothNode {
     oldWorkBand: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
     orthoBracket: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
     statusDot: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
-    selectionRing: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
 }
 
-const DEFAULT_ENAMEL = '#f4efe3';
+const DEFAULT_ENAMEL = '#f7f3ea';
 const MISSING_GHOST = '#94a3b8';
 const DECAY_COLOR = '#4b2c1a';
 const OLD_WORK_COLOR = '#8c96a4';
@@ -85,7 +83,9 @@ const FILLING_COLOR = '#38bdf8';
 const CROWN_DEFAULT_TINT = '#a78bfa';
 const RCT_COLOR = '#f43f5e';
 const EXTRACT_COLOR = '#64748b';
-const SELECTION_COLOR = '#38bdf8';
+const SELECTED_BLUE = '#5590ff';
+const SELECTED_EMISSIVE = '#2563eb';
+const HOVER_EMISSIVE = '#38bdf8';
 
 const STATUS_DOT_HEX: Record<ToothStatus, string> = {
     planned: '#f59e0b',
@@ -99,7 +99,7 @@ function configureSurfacePatch(
     isUpper: boolean,
     isRightSide: boolean,
 ): void {
-    const ySign = isUpper ? -1 : 1; // direction toward occlusal/incisal apex
+    const ySign = isUpper ? -1 : 1;
     const occlY = isUpper ? -0.44 : 0.44;
     const midY = isUpper ? -0.06 : 0.06;
     const mesialDir = isRightSide ? 1 : -1;
@@ -107,30 +107,79 @@ function configureSurfacePatch(
     switch (slot) {
         case 'O':
             patch.position.set(0, occlY, 0.02);
-            patch.scale.set(1.22, 0.56, 1.12);
+            patch.scale.set(1.22, 0.42, 1.12);
             break;
         case 'M':
             patch.position.set(mesialDir * 0.44, midY + ySign * 0.08, 0.06);
-            patch.scale.set(0.58, 0.96, 0.80);
+            patch.scale.set(0.42, 0.96, 0.80);
             break;
         case 'D':
             patch.position.set(-mesialDir * 0.44, midY + ySign * 0.08, 0.06);
-            patch.scale.set(0.58, 0.96, 0.80);
+            patch.scale.set(0.42, 0.96, 0.80);
             break;
         case 'L':
             patch.position.set(0, midY, -0.39);
-            patch.scale.set(0.96, 0.82, 0.58);
+            patch.scale.set(0.96, 0.82, 0.42);
             break;
         case 'B':
         default:
             patch.position.set(0, midY, 0.42);
-            patch.scale.set(0.96, 0.82, 0.58);
+            patch.scale.set(0.96, 0.82, 0.42);
             break;
     }
 }
 
 function toSurfaceSlot(s: ToothSurface): SurfaceSlot {
     return s === 'I' ? 'O' : s;
+}
+
+/**
+ * Generates a lightweight custom clinical studio PMREM environment:
+ * dark charcoal enclosure with crisp overhead/front softbox panels, cool rim strips,
+ * and subtle warm lower oral bounce so wet enamel and mucosa show sharp reflections
+ * without flat white wash-out. Disposes all temporary resources immediately.
+ */
+function createClinicalStudioEnv(renderer: THREE.WebGLRenderer): THREE.WebGLRenderTarget {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    pmrem.compileEquirectangularShader();
+
+    const envScene = new THREE.Scene();
+    const disposables: Array<{ dispose: () => void }> = [];
+
+    const roomGeo = new THREE.BoxGeometry(24, 18, 24);
+    const roomMat = new THREE.MeshBasicMaterial({ color: '#0b1220', side: THREE.BackSide });
+    envScene.add(new THREE.Mesh(roomGeo, roomMat));
+    disposables.push(roomGeo, roomMat);
+
+    const addPanel = (
+        w: number,
+        h: number,
+        color: THREE.Color,
+        pos: [number, number, number],
+        lookAt: [number, number, number] = [0, 0, 0],
+    ) => {
+        const geo = new THREE.PlaneGeometry(w, h);
+        const mat = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.set(pos[0], pos[1], pos[2]);
+        mesh.lookAt(lookAt[0], lookAt[1], lookAt[2]);
+        envScene.add(mesh);
+        disposables.push(geo, mat);
+    };
+
+    // Main overhead dental operatory softbox
+    addPanel(10, 4.5, new THREE.Color(2.4, 2.38, 2.32), [2.5, 7.2, 5.5]);
+    // Crisp front-left fill softbox strip
+    addPanel(5.5, 7.5, new THREE.Color(1.45, 1.52, 1.65), [-7.5, 2.8, 6.2]);
+    // Cool rear rim strip for edge definition
+    addPanel(12, 3.0, new THREE.Color(0.95, 1.35, 1.85), [-2.0, 4.0, -9.0]);
+    // Subtle warm lower oral bounce
+    addPanel(14, 10, new THREE.Color(0.55, 0.28, 0.34), [0, -7.2, 2.0]);
+
+    const target = pmrem.fromScene(envScene, 0.03);
+    for (const d of disposables) d.dispose();
+    pmrem.dispose();
+    return target;
 }
 
 export class DentalArchScene {
@@ -141,11 +190,14 @@ export class DentalArchScene {
     private camera: THREE.PerspectiveCamera;
     private controls: OrbitControls;
     private pmremTarget: THREE.WebGLRenderTarget;
+    private textures: DentalTextureSet;
     private archRoot: THREE.Group;
     private upperGroup: THREE.Group;
     private lowerGroup: THREE.Group;
     private upperOverlayGroup: THREE.Group;
     private lowerOverlayGroup: THREE.Group;
+    private upperGumMesh: THREE.Mesh | null = null;
+    private lowerGumMesh: THREE.Mesh | null = null;
     private hitMeshes: THREE.Mesh[] = [];
     private toothNodes = new Map<number, ToothNode>();
 
@@ -157,7 +209,6 @@ export class DentalArchScene {
     private implantGeom: THREE.BufferGeometry;
     private bracketGeom: THREE.BufferGeometry;
     private patchGeom: THREE.BufferGeometry;
-    private ringGeom: THREE.BufferGeometry;
     private dotGeom: THREE.BufferGeometry;
     private rctAccessGeom: THREE.BufferGeometry;
     private oldWorkGeom: THREE.BufferGeometry;
@@ -185,7 +236,7 @@ export class DentalArchScene {
     private camAnimActive = false;
     private camTargetPos = new THREE.Vector3(0, 0.55, 10.6);
     private camTargetLook = new THREE.Vector3(0, 0.0, 0.1);
-    private minDistance = 4.4;
+    private minDistance = 4.2;
     private maxDistance = 17.5;
 
     // Pointer / raycast scratch objects
@@ -230,35 +281,50 @@ export class DentalArchScene {
         this.renderer.domElement.style.touchAction = 'pan-y';
         this.renderer.outputColorSpace = THREE.SRGBColorSpace;
         this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-        this.renderer.toneMappingExposure = 1.08;
+        this.renderer.toneMappingExposure = 0.96;
+        this.renderer.shadowMap.enabled = true;
+        this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
         container.appendChild(this.renderer.domElement);
 
         this.scene = new THREE.Scene();
 
-        // Studio clinical environment reflections
-        const pmrem = new PMREMGeneratorSafe(this.renderer);
-        this.pmremTarget = pmrem.target;
+        // Custom clinical studio softbox PMREM reflections
+        this.pmremTarget = createClinicalStudioEnv(this.renderer);
         this.scene.environment = this.pmremTarget.texture;
+
+        // Procedural stippled gingiva & micro-textured enamel PBR maps
+        this.textures = createDentalTextureSet(this.renderer.capabilities.getMaxAnisotropy());
 
         const startDist = initialDentition === 'deciduous' ? 8.4 : 10.6;
         this.camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 100);
         this.camera.position.set(0, 0.55, startDist);
         this.camTargetPos.set(0, 0.55, startDist);
 
-        // 3-point clinical studio lighting
-        const hemi = new THREE.HemisphereLight('#ffffff', '#334155', 1.0);
+        // Balanced clinical studio lighting with tight soft key shadow
+        const hemi = new THREE.HemisphereLight('#f8fafc', '#3d222b', 0.58);
         this.scene.add(hemi);
 
-        const keyLight = new THREE.DirectionalLight('#fffaf2', 1.45);
-        keyLight.position.set(5, 8, 9);
+        const keyLight = new THREE.DirectionalLight('#fff9f2', 1.65);
+        keyLight.position.set(4.5, 7.5, 8.5);
+        keyLight.castShadow = true;
+        keyLight.shadow.mapSize.set(1024, 1024);
+        keyLight.shadow.camera.left = -5.5;
+        keyLight.shadow.camera.right = 5.5;
+        keyLight.shadow.camera.top = 5.5;
+        keyLight.shadow.camera.bottom = -5.5;
+        keyLight.shadow.camera.near = 2;
+        keyLight.shadow.camera.far = 22;
+        keyLight.shadow.bias = -0.0004;
+        keyLight.shadow.normalBias = 0.025;
+        keyLight.shadow.radius = 3;
         this.scene.add(keyLight);
 
-        const rimLight = new THREE.DirectionalLight('#bae6fd', 0.78);
-        rimLight.position.set(-7, 4, -6);
+        const rimLight = new THREE.DirectionalLight('#93c5fd', 0.80);
+        rimLight.position.set(-6.5, 3.5, -6.0);
         this.scene.add(rimLight);
 
-        const fillLight = new THREE.PointLight('#fce7f3', 0.48, 25);
-        fillLight.position.set(-4, -3, 7);
+        const fillLight = new THREE.PointLight('#fff1f2', 0.35, 22);
+        fillLight.position.set(-3.5, -2.5, 7.5);
         this.scene.add(fillLight);
 
         this.controls = new OrbitControls(this.camera, this.renderer.domElement);
@@ -280,20 +346,26 @@ export class DentalArchScene {
         this.implantGeom = createImplantFixtureGeometry();
         this.bracketGeom = createOrthoBracketGeometry();
         this.patchGeom = createLesionPatchGeometry();
-        this.ringGeom = createSelectionRingGeometry();
-        this.dotGeom = new THREE.SphereGeometry(0.10, 12, 10);
-        this.rctAccessGeom = new THREE.SphereGeometry(0.12, 12, 10);
+        this.dotGeom = new THREE.SphereGeometry(0.068, 12, 10);
+        this.rctAccessGeom = new THREE.SphereGeometry(0.11, 12, 10);
         this.oldWorkGeom = new THREE.CylinderGeometry(0.36, 0.34, 0.18, 20);
 
         // Shared materials
         this.gingivaMaterial = new THREE.MeshPhysicalMaterial({
-            color: '#d97c88',
-            roughness: 0.36,
-            metalness: 0.02,
-            clearcoat: 0.50,
-            clearcoatRoughness: 0.28,
-            sheen: 0.35,
-            sheenColor: new THREE.Color('#fda4af'),
+            color: '#ffffff',
+            vertexColors: true,
+            map: this.textures.gingivaMap,
+            bumpMap: this.textures.gingivaBumpMap,
+            bumpScale: 0.024,
+            roughnessMap: this.textures.gingivaRoughnessMap,
+            roughness: 0.48,
+            metalness: 0.0,
+            clearcoat: 0.55,
+            clearcoatRoughness: 0.22,
+            sheen: 0.42,
+            sheenRoughness: 0.60,
+            sheenColor: new THREE.Color('#ffccd5'),
+            envMapIntensity: 0.68,
             opacity: 1.0,
             transparent: false,
             depthWrite: true,
@@ -314,7 +386,7 @@ export class DentalArchScene {
         this.sharedBracketMat = new THREE.MeshStandardMaterial({
             color: '#e2e8f0',
             metalness: 0.94,
-            roughness: 0.18,
+            roughness: 0.16,
         });
 
         this.sharedWireMat = new THREE.MeshStandardMaterial({
@@ -325,9 +397,10 @@ export class DentalArchScene {
 
         this.sharedBridgeMat = new THREE.MeshPhysicalMaterial({
             color: '#f2ead9',
-            roughness: 0.18,
-            clearcoat: 0.85,
-            clearcoatRoughness: 0.14,
+            roughness: 0.16,
+            clearcoat: 0.95,
+            clearcoatRoughness: 0.10,
+            envMapIntensity: 0.80,
         });
 
         this.sharedDecayMat = new THREE.MeshStandardMaterial({
@@ -479,10 +552,11 @@ export class DentalArchScene {
                 node.fillingPatches[slot].material.dispose();
             }
             node.statusDot.material.dispose();
-            node.selectionRing.material.dispose();
         }
         this.toothNodes.clear();
         this.hitMeshes = [];
+        this.upperGumMesh = null;
+        this.lowerGumMesh = null;
 
         while (this.upperGroup.children.length > 0) {
             this.upperGroup.remove(this.upperGroup.children[0]);
@@ -507,17 +581,26 @@ export class DentalArchScene {
         this.clearArchMeshes();
         this.dentitionType = type;
 
-        this.upperGingivaGeom = createGingivaArchGeometry('upper', type);
-        this.lowerGingivaGeom = createGingivaArchGeometry('lower', type);
+        const layout = computeArchLayout(type);
+        const upperPlacements = layout.filter((p) => p.jaw === 'upper');
+        const lowerPlacements = layout.filter((p) => p.jaw === 'lower');
+
+        this.upperGingivaGeom = createGingivaArchGeometry('upper', type, upperPlacements);
+        this.lowerGingivaGeom = createGingivaArchGeometry('lower', type, lowerPlacements);
 
         const upperGum = new THREE.Mesh(this.upperGingivaGeom, this.gingivaMaterial);
         const lowerGum = new THREE.Mesh(this.lowerGingivaGeom, this.gingivaMaterial);
+        upperGum.castShadow = true;
+        upperGum.receiveShadow = true;
+        lowerGum.castShadow = true;
+        lowerGum.receiveShadow = true;
         upperGum.renderOrder = 2;
         lowerGum.renderOrder = 2;
+        this.upperGumMesh = upperGum;
+        this.lowerGumMesh = lowerGum;
         this.upperGroup.add(upperGum);
         this.lowerGroup.add(lowerGum);
 
-        const layout = computeArchLayout(type);
         for (const p of layout) {
             const isUpper = p.jaw === 'upper';
             const geomKey = `${p.kind}_${isUpper ? 'u' : 'l'}`;
@@ -532,17 +615,25 @@ export class DentalArchScene {
             group.rotation.x = p.tiltX;
             group.scale.set(p.scaleX, p.scaleY, p.scaleZ);
 
-            // Enamel crown
+            // Wet glossy enamel crown with vertex-color cervical/interproximal/fossa AO
             const crownMat = new THREE.MeshPhysicalMaterial({
                 color: DEFAULT_ENAMEL,
-                roughness: 0.20,
-                metalness: 0.02,
-                clearcoat: 0.84,
-                clearcoatRoughness: 0.14,
+                vertexColors: true,
+                bumpMap: this.textures.enamelBumpMap,
+                bumpScale: 0.0025,
+                roughnessMap: this.textures.enamelRoughnessMap,
+                roughness: 0.16,
+                metalness: 0.0,
+                ior: 1.62,
+                clearcoat: 1.0,
+                clearcoatRoughness: 0.08,
+                envMapIntensity: 0.78,
                 transparent: false,
                 opacity: 1.0,
             });
             const crownMesh = new THREE.Mesh(crownGeom, crownMat);
+            crownMesh.castShadow = true;
+            crownMesh.receiveShadow = true;
             crownMesh.userData.toothNumber = p.tooth;
             group.add(crownMesh);
             this.hitMeshes.push(crownMesh);
@@ -557,13 +648,14 @@ export class DentalArchScene {
                 color: '#fafaf6',
                 roughness: 0.12,
                 clearcoat: 1.0,
-                clearcoatRoughness: 0.08,
+                clearcoatRoughness: 0.06,
                 transparent: true,
                 opacity: 0.92,
+                envMapIntensity: 0.80,
             });
             const veneerShell = new THREE.Mesh(crownGeom, veneerMat);
-            veneerShell.scale.set(1.03, 1.0, 0.36);
-            veneerShell.position.set(0, 0, 0.35);
+            veneerShell.scale.set(1.025, 1.0, 0.34);
+            veneerShell.position.set(0, 0, 0.36);
             veneerShell.visible = false;
             group.add(veneerShell);
 
@@ -587,8 +679,8 @@ export class DentalArchScene {
 
                 const fMat = new THREE.MeshPhysicalMaterial({
                     color: FILLING_COLOR,
-                    roughness: 0.26,
-                    clearcoat: 0.62,
+                    roughness: 0.24,
+                    clearcoat: 0.72,
                 });
                 const fPatch = new THREE.Mesh(this.patchGeom, fMat);
                 configureSurfacePatch(fPatch, slot, isUpper, p.isRightSide);
@@ -597,7 +689,7 @@ export class DentalArchScene {
                 fillingPatches[slot] = fPatch;
             }
 
-            // Endodontic root canal inside root (visible in X-Ray mode) + occlusal access indicator (always visible)
+            // Endodontic root canal inside root (X-Ray mode) + occlusal access indicator
             const rctCanalMesh = new THREE.Mesh(isUpper ? this.rctUpperGeom : this.rctLowerGeom, this.sharedRctMat);
             rctCanalMesh.scale.set(1.35, 1.0, 1.35);
             rctCanalMesh.renderOrder = 3;
@@ -615,13 +707,14 @@ export class DentalArchScene {
             oldWorkBand.visible = false;
             group.add(oldWorkBand);
 
-            // Orthodontic bracket on labial face
+            // Sculpted twin-wing metallic orthodontic bracket on labial face
             const orthoBracket = new THREE.Mesh(this.bracketGeom, this.sharedBracketMat);
             orthoBracket.position.set(0, isUpper ? -0.02 : 0.02, 0.50);
+            orthoBracket.castShadow = true;
             orthoBracket.visible = false;
             group.add(orthoBracket);
 
-            // Status indicator dot on buccal surface (round aspect ratio compensated for tooth scale)
+            // Subtle status indicator dot on buccal surface (aspect-ratio compensated)
             const statusMat = new THREE.MeshStandardMaterial({
                 color: '#f59e0b',
                 emissive: new THREE.Color('#f59e0b'),
@@ -631,21 +724,9 @@ export class DentalArchScene {
             const statusDot = new THREE.Mesh(this.dotGeom, statusMat);
             const avgS = (p.scaleX + p.scaleY + p.scaleZ) / 3;
             statusDot.scale.set(avgS / p.scaleX, avgS / p.scaleY, avgS / p.scaleZ);
-            statusDot.position.set(0, isUpper ? -0.32 : 0.32, 0.46);
+            statusDot.position.set(0, isUpper ? -0.32 : 0.32, 0.44);
             statusDot.visible = false;
             group.add(statusDot);
-
-            // Selection highlight ring positioned cleanly on exposed cervical collar
-            const ringMat = new THREE.MeshBasicMaterial({
-                color: SELECTION_COLOR,
-                transparent: true,
-                opacity: 0.95,
-            });
-            const selectionRing = new THREE.Mesh(this.ringGeom, ringMat);
-            selectionRing.position.set(0, isUpper ? 0.06 : -0.06, 0.02);
-            selectionRing.scale.set(1.04, 1.0, 1.06);
-            selectionRing.visible = false;
-            group.add(selectionRing);
 
             const targetParent = isUpper ? this.upperGroup : this.lowerGroup;
             targetParent.add(group);
@@ -664,7 +745,6 @@ export class DentalArchScene {
                 oldWorkBand,
                 orthoBracket,
                 statusDot,
-                selectionRing,
             });
         }
 
@@ -713,7 +793,6 @@ export class DentalArchScene {
                 if (!node) continue;
                 const pt = new THREE.Vector3(0, isUpper ? -0.02 : 0.02, 0.56);
                 node.group.localToWorld(pt);
-                // Convert back into jaw group local coordinates so jaw open/close moves wire seamlessly
                 node.group.parent?.worldToLocal(pt);
                 bracketPoints.push(pt);
             }
@@ -765,11 +844,14 @@ export class DentalArchScene {
         this.gingivaMaterial.depthWrite = !isTransparent;
         this.gingivaMaterial.needsUpdate = true;
 
-        // In X-Ray mode (< 0.72), gently fade dentin roots so endodontic root canals shine clearly inside!
-        const xrayRoots = clamped < 0.72;
-        this.sharedRootMat.transparent = xrayRoots;
-        this.sharedRootMat.opacity = xrayRoots ? 0.36 : 1.0;
-        this.sharedRootMat.depthWrite = !xrayRoots;
+        // In X-Ray mode (< 0.72), fade dentin roots and disable gum shadow casting so internal anatomy shines clearly
+        const xrayMode = clamped < 0.72;
+        if (this.upperGumMesh) this.upperGumMesh.castShadow = !xrayMode;
+        if (this.lowerGumMesh) this.lowerGumMesh.castShadow = !xrayMode;
+
+        this.sharedRootMat.transparent = xrayMode;
+        this.sharedRootMat.opacity = xrayMode ? 0.36 : 1.0;
+        this.sharedRootMat.depthWrite = !xrayMode;
         this.sharedRootMat.needsUpdate = true;
     }
 
@@ -824,9 +906,6 @@ export class DentalArchScene {
                 node.decayPatches[slot].visible = false;
                 node.fillingPatches[slot].visible = false;
             }
-            node.selectionRing.visible = isSelected || isHovered;
-            node.selectionRing.material.color.set(isSelected ? SELECTION_COLOR : '#94a3b8');
-            node.selectionRing.material.opacity = isSelected ? 0.95 : 0.6;
 
             // Missing tooth vs present tooth
             if (vis.isMissing && vis.treatmentStyle !== 'implant' && vis.treatmentStyle !== 'bridge') {
@@ -837,16 +916,15 @@ export class DentalArchScene {
                 crownMat.depthWrite = false;
                 crownMat.roughness = 0.7;
                 crownMat.clearcoat = 0.0;
-                crownMat.emissive.set(isSelected ? SELECTION_COLOR : '#000000');
+                crownMat.emissive.set(isSelected ? SELECTED_BLUE : '#000000');
                 crownMat.emissiveIntensity = isSelected ? 0.25 : 0.0;
             } else {
-                // Hide biological root on titanium implants so screw shows cleanly inside jawbone
                 node.rootMesh.visible = vis.treatmentStyle !== 'implant' && !vis.isMissing;
                 crownMat.transparent = false;
                 crownMat.opacity = 1.0;
                 crownMat.depthWrite = true;
-                crownMat.roughness = 0.20;
-                crownMat.clearcoat = 0.84;
+                crownMat.roughness = 0.16;
+                crownMat.clearcoat = 1.0;
 
                 if (vis.treatmentStyle === 'implant') {
                     node.implantMesh.visible = true;
@@ -855,12 +933,15 @@ export class DentalArchScene {
                     crownMat.opacity = 0.88;
                 } else if (vis.treatmentStyle === 'crown' || vis.treatmentStyle === 'bridge') {
                     crownMat.color.set(vis.shadeHex ?? CROWN_DEFAULT_TINT);
-                    crownMat.roughness = 0.14;
-                    crownMat.clearcoat = 0.95;
+                    crownMat.roughness = 0.12;
+                    crownMat.clearcoat = 1.0;
                 } else if (vis.treatmentStyle === 'veneer') {
-                    crownMat.color.set(vis.shadeHex ?? '#fafaf6');
+                    const veneerColor = vis.shadeHex ?? '#fafaf6';
+                    crownMat.color.set(veneerColor);
                     node.veneerShell.visible = true;
-                    node.veneerShell.material.color.set(vis.shadeHex ?? '#fafaf6');
+                    node.veneerShell.material.color.set(
+                        isSelected && !params.previewShade ? SELECTED_BLUE : veneerColor,
+                    );
                 } else if (vis.treatmentStyle === 'extraction_planned') {
                     crownMat.color.set(EXTRACT_COLOR);
                     crownMat.transparent = true;
@@ -876,12 +957,17 @@ export class DentalArchScene {
                     crownMat.color.set(DEFAULT_ENAMEL);
                 }
 
-                if (isSelected) {
-                    crownMat.emissive.set(SELECTION_COLOR);
-                    crownMat.emissiveIntensity = 0.26;
-                } else if (isHovered) {
-                    crownMat.emissive.set('#60a5fa');
+                // Clean anatomical blue highlight on selected tooth (preserving shade accuracy during live shade preview)
+                if (isSelected && !params.previewShade) {
+                    crownMat.color.set(SELECTED_BLUE);
+                    crownMat.emissive.set(SELECTED_EMISSIVE);
+                    crownMat.emissiveIntensity = 0.18;
+                } else if (isSelected && params.previewShade) {
+                    crownMat.emissive.set(HOVER_EMISSIVE);
                     crownMat.emissiveIntensity = 0.14;
+                } else if (isHovered) {
+                    crownMat.emissive.set(HOVER_EMISSIVE);
+                    crownMat.emissiveIntensity = 0.16;
                 } else if (vis.hasRootCanal) {
                     crownMat.emissive.set(RCT_COLOR);
                     crownMat.emissiveIntensity = 0.08;
@@ -913,7 +999,7 @@ export class DentalArchScene {
                 }
             }
 
-            // Endodontic root canal (both inside root for X-Ray mode + small access indicator)
+            // Endodontic root canal (inside root for X-Ray mode + small access indicator)
             if (vis.hasRootCanal && !vis.isMissing) {
                 node.rctCanalMesh.visible = true;
                 node.rctAccessDot.visible = true;
@@ -1024,9 +1110,9 @@ export class DentalArchScene {
             const jawVisible = isUpper ? this.upperGroup.visible : this.lowerGroup.visible;
             if (!jawVisible) continue;
 
-            // Compute buccal normal facing toward camera to dim occluded posterior labels
+            // Anchor FDI label cleanly on attached gingiva above/below cervical margin
             node.group.updateWorldMatrix(true, false);
-            this.scratchVec.set(0, isUpper ? 0.58 : -0.58, 0.48);
+            this.scratchVec.set(0, isUpper ? 0.64 : -0.64, 0.50);
             node.group.localToWorld(this.scratchVec);
 
             this.scratchNormal.set(0, 0, 1).transformDirection(node.group.matrixWorld);
@@ -1118,7 +1204,6 @@ export class DentalArchScene {
         this.implantGeom.dispose();
         this.bracketGeom.dispose();
         this.patchGeom.dispose();
-        this.ringGeom.dispose();
         this.dotGeom.dispose();
         this.rctAccessGeom.dispose();
         this.oldWorkGeom.dispose();
@@ -1133,6 +1218,7 @@ export class DentalArchScene {
         this.sharedOldWorkMat.dispose();
         this.sharedRctMat.dispose();
 
+        this.textures.dispose();
         this.pmremTarget.dispose();
         this.controls.dispose();
         this.renderer.dispose();
@@ -1140,17 +1226,5 @@ export class DentalArchScene {
         if (dom.parentNode === this.container) {
             this.container.removeChild(dom);
         }
-    }
-}
-
-class PMREMGeneratorSafe {
-    public target: THREE.WebGLRenderTarget;
-
-    constructor(renderer: THREE.WebGLRenderer) {
-        const pmrem = new THREE.PMREMGenerator(renderer);
-        const roomEnv = new RoomEnvironment();
-        this.target = pmrem.fromScene(roomEnv, 0.04);
-        roomEnv.dispose();
-        pmrem.dispose();
     }
 }
